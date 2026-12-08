@@ -1,0 +1,559 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import { collection, doc, getDoc, limit, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { auth, db, googleProvider, handleFirestoreError } from '../lib/firebase';
+import {
+  buildSafePortalConfigPayload,
+  DEFAULT_PORTAL_CONFIG,
+  DPSC_AUTH_EMAIL,
+  DPSC_LOGIN_ID,
+  isLegacyGaighataPortalConfig,
+  isValidJudgeLoginId,
+  JUDGE_AUTH_DOMAIN,
+  judgeLoginIdToAuthEmail,
+  mergeOfficialPanchayats,
+  normalizeJudgeLoginId,
+  PORTAL_CONFIG_DOC_ID,
+  PRIMARY_ADMIN_EMAIL,
+  SI_AUTH_EMAIL,
+  SI_LOGIN_ID,
+} from '../data/defaults';
+import {
+  getLastOfflineSyncTime,
+  loadCachedLiveNotices,
+  loadCachedPortalConfig,
+  loadCachedPublishedResults,
+  saveCachedLiveNotices,
+  saveCachedPortalConfig,
+  saveCachedPublishedResults,
+} from '../lib/offlineCache';
+import {
+  OperationType,
+  type EventResultRecord,
+  type HomeDignitaryRecord,
+  type JudgeAccountRecord,
+  type LiveNotice,
+  type PanchayatId,
+  type PanchayatLockRecord,
+  type PortalConfig,
+  type StaffAccessRecord,
+} from '../types/sports';
+
+interface SiSignInResult {
+  ok: boolean;
+  needsFirebaseSetup?: boolean;
+  message?: string;
+}
+
+interface JudgeSignInResult {
+  ok: boolean;
+  needsFirebaseSetup?: boolean;
+  message?: string;
+}
+
+interface FirebaseContextValue {
+  user: User | null;
+  authReady: boolean;
+  roleLoading: boolean;
+  isAdmin: boolean;
+  isPrimaryAdmin: boolean;
+  isSiOfficial: boolean;
+  hasAdminConsoleAccess: boolean;
+  staffAccess: StaffAccessRecord | null;
+  isActiveStaff: boolean;
+  judgeAccount: JudgeAccountRecord | null;
+  isActiveJudge: boolean;
+  portalConfig: PortalConfig;
+  configLoadedFromDb: boolean;
+  publishedResults: EventResultRecord[];
+  liveNotices: LiveNotice[];
+  homeDignitaries: HomeDignitaryRecord[];
+  panchayatLocks: Partial<Record<PanchayatId, PanchayatLockRecord>>;
+  lastSyncedAt: string | null;
+  saveOfflineSnapshotNow: () => string | null;
+  signInWithGoogle: () => Promise<User | null>;
+  signInAsSi: (loginId: string, password: string) => Promise<SiSignInResult>;
+  signInAsJudge: (loginId: string, password: string) => Promise<JudgeSignInResult>;
+  signOutUser: () => Promise<void>;
+  refreshRoleAccess: () => Promise<void>;
+  authError: string | null;
+  clearAuthError: () => void;
+}
+
+const FirebaseContext = createContext<FirebaseContextValue | null>(null);
+
+export function FirebaseProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [roleLoading, setRoleLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isPrimaryAdmin, setIsPrimaryAdmin] = useState(false);
+  const [isSiOfficial, setIsSiOfficial] = useState(false);
+  const [staffAccess, setStaffAccess] = useState<StaffAccessRecord | null>(null);
+  const [judgeAccount, setJudgeAccount] = useState<JudgeAccountRecord | null>(null);
+  const [portalConfig, setPortalConfig] = useState<PortalConfig>(() => loadCachedPortalConfig());
+  const [configLoadedFromDb, setConfigLoadedFromDb] = useState(false);
+  const [publishedResults, setPublishedResults] = useState<EventResultRecord[]>(() => loadCachedPublishedResults());
+  const [liveNotices, setLiveNotices] = useState<LiveNotice[]>(() => loadCachedLiveNotices());
+  const [homeDignitaries, setHomeDignitaries] = useState<HomeDignitaryRecord[]>([]);
+  const [panchayatLocks, setPanchayatLocks] = useState<Partial<Record<PanchayatId, PanchayatLockRecord>>>({});
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => getLastOfflineSyncTime());
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const resolveRoles = async (currentUser: User | null) => {
+    if (!currentUser) {
+      setIsAdmin(false);
+      setIsPrimaryAdmin(false);
+      setIsSiOfficial(false);
+      setStaffAccess(null);
+      setJudgeAccount(null);
+      setRoleLoading(false);
+      return;
+    }
+
+    setRoleLoading(true);
+    const emailLower = (currentUser.email || '').trim().toLowerCase();
+    const isJudgeAuthEmail = emailLower.endsWith(`@${JUDGE_AUTH_DOMAIN}`);
+
+    if (isJudgeAuthEmail) {
+      setIsPrimaryAdmin(false);
+      setIsSiOfficial(false);
+      setIsAdmin(false);
+      setStaffAccess(null);
+      try {
+        const judgeSnap = await getDoc(doc(db, 'judgeAccounts', currentUser.uid));
+        if (judgeSnap.exists()) {
+          const data = judgeSnap.data() as JudgeAccountRecord;
+          setJudgeAccount(data.active ? data : null);
+        } else {
+          setJudgeAccount(null);
+        }
+      } catch {
+        setJudgeAccount(null);
+      }
+      setRoleLoading(false);
+      return;
+    }
+
+    setJudgeAccount(null);
+    const verified = Boolean(currentUser.emailVerified);
+    const primary = verified && emailLower === PRIMARY_ADMIN_EMAIL;
+    const siOfficial = emailLower === DPSC_AUTH_EMAIL || emailLower === SI_AUTH_EMAIL;
+    setIsPrimaryAdmin(primary);
+    setIsSiOfficial(siOfficial);
+
+    let adminFlag = primary;
+    if (!primary && !siOfficial && verified) {
+      try {
+        const adminSnap = await getDoc(doc(db, 'admins', currentUser.uid));
+        adminFlag = adminSnap.exists();
+      } catch {
+        adminFlag = false;
+      }
+    }
+    setIsAdmin(adminFlag);
+
+    if (verified && emailLower) {
+      try {
+        const staffSnap = await getDoc(doc(db, 'staffAccess', emailLower));
+        if (staffSnap.exists()) {
+          const data = staffSnap.data() as StaffAccessRecord;
+          setStaffAccess(data.active ? data : null);
+        } else {
+          setStaffAccess(null);
+        }
+      } catch {
+        setStaffAccess(null);
+      }
+    } else {
+      setStaffAccess(null);
+    }
+
+    setRoleLoading(false);
+  };
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+      setAuthReady(true);
+      void resolveRoles(u);
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const q = query(collection(db, 'homeDignitaries'), where('active', '==', true), limit(24));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<HomeDignitaryRecord, 'id'>) }))
+          .sort((a, b) => {
+            if (a.displayOrder !== b.displayOrder) return a.displayOrder - b.displayOrder;
+            return a.fullName.localeCompare(b.fullName);
+          });
+        setHomeDignitaries(list);
+      },
+      (err) => {
+        console.warn('homeDignitaries listener offline/error:', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, 'portalConfig', PORTAL_CONFIG_DOC_ID),
+      (snap) => {
+        if (snap.exists()) {
+          const raw = snap.data() as Partial<PortalConfig>;
+          const isLegacyCircleDoc = isLegacyGaighataPortalConfig(raw);
+          const mergedBase = isLegacyCircleDoc
+            ? {
+                ...raw,
+                seasonLabel: DEFAULT_PORTAL_CONFIG.seasonLabel,
+                circleName: DEFAULT_PORTAL_CONFIG.circleName,
+                districtLabel: DEFAULT_PORTAL_CONFIG.districtLabel,
+                venue: DEFAULT_PORTAL_CONFIG.venue,
+                eventDates: DEFAULT_PORTAL_CONFIG.eventDates,
+                announcement: DEFAULT_PORTAL_CONFIG.announcement,
+                panchayats: DEFAULT_PORTAL_CONFIG.panchayats,
+              }
+            : raw;
+
+          const normalizedConfig: PortalConfig = {
+            ...DEFAULT_PORTAL_CONFIG,
+            ...mergedBase,
+            submissionDeadlineIso:
+              typeof mergedBase.submissionDeadlineIso === 'string' && mergedBase.submissionDeadlineIso.trim()
+                ? mergedBase.submissionDeadlineIso.trim()
+                : DEFAULT_PORTAL_CONFIG.submissionDeadlineIso,
+            submissionDeadlineLabel:
+              typeof mergedBase.submissionDeadlineLabel === 'string' && mergedBase.submissionDeadlineLabel.trim()
+                ? mergedBase.submissionDeadlineLabel.trim()
+                : DEFAULT_PORTAL_CONFIG.submissionDeadlineLabel,
+            groups:
+              Array.isArray(mergedBase.groups) && mergedBase.groups.length > 0
+                ? mergedBase.groups
+                : DEFAULT_PORTAL_CONFIG.groups,
+            events:
+              Array.isArray(mergedBase.events) && mergedBase.events.length > 0
+                ? mergedBase.events
+                : DEFAULT_PORTAL_CONFIG.events,
+            panchayats: mergeOfficialPanchayats(mergedBase.panchayats),
+            committeeMembers: Array.isArray(mergedBase.committeeMembers) ? mergedBase.committeeMembers : [],
+            websiteDesigner: typeof mergedBase.websiteDesigner === 'string' ? mergedBase.websiteDesigner : '',
+          };
+          setPortalConfig(normalizedConfig);
+          setConfigLoadedFromDb(true);
+          const synced = saveCachedPortalConfig(normalizedConfig);
+          if (synced) setLastSyncedAt(synced);
+
+          // Automatically upgrade legacy Circle config doc to North 24 Parganas District config when an Admin loads
+          if (isLegacyCircleDoc && isAdmin && user) {
+            void setDoc(
+              doc(db, 'portalConfig', PORTAL_CONFIG_DOC_ID),
+              buildSafePortalConfigPayload(normalizedConfig, user.uid, serverTimestamp())
+            ).catch(() => {
+              // Non-fatal background upgrade
+            });
+          }
+        } else {
+          setPortalConfig(DEFAULT_PORTAL_CONFIG);
+          setConfigLoadedFromDb(false);
+        }
+      },
+      (err) => {
+        console.warn('portalConfig listener offline/error (using cached schedule):', err);
+      }
+    );
+    return () => unsub();
+  }, [isAdmin, user]);
+
+  useEffect(() => {
+    const q = query(collection(db, 'results'), where('published', '==', true));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<EventResultRecord, 'id'>) }));
+        setPublishedResults(list);
+        const synced = saveCachedPublishedResults(list);
+        if (synced) setLastSyncedAt(synced);
+      },
+      (err) => {
+        const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+        const isOfflineErr =
+          (typeof navigator !== 'undefined' && !navigator.onLine) ||
+          msg.includes('offline') ||
+          msg.includes('unavailable') ||
+          msg.includes('network');
+        if (isOfflineErr) {
+          console.warn('results listener offline (serving cached results):', err);
+          return;
+        }
+        handleFirestoreError(err, OperationType.LIST, 'results');
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const q = query(collection(db, 'liveNotices'), where('active', '==', true));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<LiveNotice, 'id'>) }))
+          .sort((a, b) => {
+            if (a.priority !== b.priority) return a.priority === 'urgent' ? -1 : 1;
+            const aSec = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+            const bSec = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+            return bSec - aSec;
+          });
+        setLiveNotices(list);
+        saveCachedLiveNotices(list);
+      },
+      (err) => {
+        console.warn('liveNotices listener offline/error (using cached notices):', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const hasOfficialAccess = isAdmin || isSiOfficial;
+    const locksSource = hasOfficialAccess
+      ? collection(db, 'panchayatLocks')
+      : query(collection(db, 'panchayatLocks'), where('closed', '==', true));
+    const unsub = onSnapshot(
+      locksSource,
+      (snap) => {
+        const next: Partial<Record<PanchayatId, PanchayatLockRecord>> = {};
+        snap.docs.forEach((d) => {
+          const data = d.data() as PanchayatLockRecord;
+          if (data?.panchayatId) {
+            next[data.panchayatId] = data;
+          }
+        });
+        setPanchayatLocks(next);
+      },
+      (err) => {
+        console.warn('panchayatLocks listener offline/error:', err);
+      }
+    );
+    return () => unsub();
+  }, [isAdmin, isSiOfficial]);
+
+  const signInWithGoogle = async () => {
+    setAuthError(null);
+    try {
+      const res = await signInWithPopup(auth, googleProvider);
+      return res.user;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to sign in with Google.';
+      if (!message.includes('popup-closed-by-user')) {
+        setAuthError(message);
+      }
+      return null;
+    }
+  };
+
+  const signInAsSi = async (loginId: string, password: string): Promise<SiSignInResult> => {
+    setAuthError(null);
+    const cleanId = loginId.trim().toLowerCase();
+    const isDpscId = cleanId === DPSC_LOGIN_ID || cleanId === DPSC_AUTH_EMAIL;
+    const isLegacySiId = cleanId === SI_LOGIN_ID || cleanId === SI_AUTH_EMAIL;
+
+    if (!isDpscId && !isLegacySiId) {
+      return {
+        ok: false,
+        message: 'Invalid Login ID or password. Please check your official DPSC / District Official credentials.',
+      };
+    }
+    if (!password || password.length < 6) {
+      return {
+        ok: false,
+        message: 'Enter the official DPSC account password.',
+      };
+    }
+
+    const authEmailToUse = isDpscId ? DPSC_AUTH_EMAIL : SI_AUTH_EMAIL;
+
+    try {
+      await signInWithEmailAndPassword(auth, authEmailToUse, password);
+      return { ok: true };
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+        return {
+          ok: false,
+          needsFirebaseSetup: true,
+          message:
+            'Email/Password sign-in is not yet enabled in Firebase Authentication. Ask the Primary District Admin to enable it in Firebase Console.',
+        };
+      }
+      if (code === 'auth/user-not-found') {
+        return {
+          ok: false,
+          needsFirebaseSetup: true,
+          message:
+            'The DPSC Official account has not been activated in Firebase Authentication yet. Ask the Primary District Admin to create it in Firebase Console.',
+        };
+      }
+      if (code === 'auth/too-many-requests') {
+        return {
+          ok: false,
+          message: 'Too many failed sign-in attempts. Please wait a few minutes and try again.',
+        };
+      }
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+        return {
+          ok: false,
+          needsFirebaseSetup: true,
+          message:
+            'Invalid Login ID or password. Confirm Email/Password sign-in is enabled and the DPSC Official user account exists in Firebase Console.',
+        };
+      }
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : 'Unable to sign in as DPSC Official.',
+      };
+    }
+  };
+
+  const signInAsJudge = async (loginId: string, password: string): Promise<JudgeSignInResult> => {
+    setAuthError(null);
+    const cleanId = normalizeJudgeLoginId(loginId);
+    if (!isValidJudgeLoginId(cleanId)) {
+      return {
+        ok: false,
+        message: 'Enter a valid Judge Login ID (3–32 letters, numbers, dots, hyphens, or underscores).',
+      };
+    }
+    if (!password || password.length < 6) {
+      return {
+        ok: false,
+        message: 'Enter your assigned Judge password (at least 6 characters).',
+      };
+    }
+
+    try {
+      const cred = await signInWithEmailAndPassword(auth, judgeLoginIdToAuthEmail(cleanId), password);
+      const judgeSnap = await getDoc(doc(db, 'judgeAccounts', cred.user.uid));
+      if (!judgeSnap.exists()) {
+        await signOut(auth);
+        return {
+          ok: false,
+          message: 'This login is not registered as an active Judge account. Contact the District Admin.',
+        };
+      }
+      const record = judgeSnap.data() as JudgeAccountRecord;
+      if (!record.active) {
+        await signOut(auth);
+        return {
+          ok: false,
+          message: 'Your Judge login has been deactivated by the District Admin.',
+        };
+      }
+      setJudgeAccount(record);
+      return { ok: true };
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+        return {
+          ok: false,
+          needsFirebaseSetup: true,
+          message:
+            'Password sign-in is not yet enabled in Firebase Authentication. Ask the District Admin to enable Email/Password sign-in once in Firebase Console.',
+        };
+      }
+      if (code === 'auth/too-many-requests') {
+        return {
+          ok: false,
+          message: 'Too many failed login attempts. Please wait a few minutes and try again.',
+        };
+      }
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
+        return {
+          ok: false,
+          message: 'Invalid Judge Login ID or password. Verify the credentials issued by District Admin.',
+        };
+      }
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : 'Unable to sign in to Judges Result Entry.',
+      };
+    }
+  };
+
+  const signOutUser = async () => {
+    setAuthError(null);
+    setJudgeAccount(null);
+    await signOut(auth);
+  };
+
+  const refreshRoleAccess = async () => {
+    await resolveRoles(auth.currentUser);
+  };
+
+  const saveOfflineSnapshotNow = () => {
+    const synced = saveCachedPortalConfig(portalConfig);
+    saveCachedPublishedResults(publishedResults);
+    saveCachedLiveNotices(liveNotices);
+    if (synced) setLastSyncedAt(synced);
+    return synced;
+  };
+
+  return (
+    <FirebaseContext.Provider
+      value={{
+        user,
+        authReady,
+        roleLoading,
+        isAdmin,
+        isPrimaryAdmin,
+        isSiOfficial,
+        hasAdminConsoleAccess: isAdmin || isSiOfficial,
+        staffAccess,
+        isActiveStaff: Boolean(staffAccess?.active),
+        judgeAccount,
+        isActiveJudge: Boolean(judgeAccount?.active),
+        portalConfig,
+        configLoadedFromDb,
+        publishedResults,
+        liveNotices,
+        homeDignitaries,
+        panchayatLocks,
+        lastSyncedAt,
+        saveOfflineSnapshotNow,
+        signInWithGoogle,
+        signInAsSi,
+        signInAsJudge,
+        signOutUser,
+        refreshRoleAccess,
+        authError,
+        clearAuthError: () => setAuthError(null),
+      }}
+    >
+      {children}
+    </FirebaseContext.Provider>
+  );
+}
+
+export function useFirebase(): FirebaseContextValue {
+  const ctx = useContext(FirebaseContext);
+  if (!ctx) {
+    throw new Error('useFirebase must be used inside FirebaseProvider');
+  }
+  return ctx;
+}

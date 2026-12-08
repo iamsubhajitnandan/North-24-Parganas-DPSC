@@ -1,0 +1,621 @@
+{
+  "entities": {
+    "PortalConfig": {
+      "title": "PortalConfig",
+      "description": "Global tournament settings, participating North 24 Parganas Circle definitions, age group cutoffs, sports events, and District Sports Committee roster for North 24 Parganas 42nd Annual Sports 2026.",
+      "type": "object",
+      "properties": {
+        "seasonLabel": { "type": "string", "maxLength": 140 },
+        "circleName": { "type": "string", "maxLength": 140 },
+        "districtLabel": { "type": "string", "maxLength": 140 },
+        "venue": { "type": "string", "maxLength": 180 },
+        "eventDates": { "type": "string", "maxLength": 100 },
+        "announcement": { "type": "string", "maxLength": 600 },
+        "registrationOpen": { "type": "boolean" },
+        "strictValidation": { "type": "boolean" },
+        "maxStateParticipations": { "type": "number" },
+        "submissionDeadlineIso": { "type": "string", "maxLength": 40 },
+        "submissionDeadlineLabel": { "type": "string", "maxLength": 140 },
+        "websiteDesigner": { "type": "string", "maxLength": 120 },
+        "groups": { "type": "array" },
+        "events": { "type": "array" },
+        "panchayats": { "type": "array" },
+        "committeeMembers": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["seasonLabel", "circleName", "venue", "eventDates", "registrationOpen", "strictValidation", "maxStateParticipations", "groups", "events", "panchayats"]
+    },
+    "PanchayatCoordinator": {
+      "title": "PanchayatCoordinator",
+      "description": "Directory record for an official participating Circle Convenor / SI Office under North 24 Parganas DPSC.",
+      "type": "object",
+      "properties": {
+        "panchayatId": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-z0-9][a-z0-9_\\-]+$" },
+        "panchayatName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "coordinatorName": { "type": "string", "maxLength": 120 },
+        "coordinatorEmail": { "type": "string", "maxLength": 160 },
+        "coordinatorPhone": { "type": "string", "maxLength": 24 },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["panchayatId", "panchayatName", "coordinatorName", "coordinatorEmail", "active", "updatedAt", "updatedBy"]
+    },
+    "Registration": {
+      "title": "Registration",
+      "description": "Participating Circle participant batch submission (direct Circle Convenor creation when open; District Admin & DPSC Official read, approval, edit, and delete).",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "minLength": 6, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "panchayatId": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-z0-9][a-z0-9_\\-]+$" },
+        "panchayatName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "coordinatorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "coordinatorEmail": { "type": "string", "maxLength": 160 },
+        "coordinatorName": { "type": "string", "maxLength": 120 },
+        "schoolName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "udiseCode": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "circleName": { "type": "string", "maxLength": 140 },
+        "headTeacherName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "headTeacherPhone": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "headTeacherEmail": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["submitted", "under_review", "approved", "action_required"] },
+        "adminRemarks": { "type": "string", "maxLength": 500 },
+        "studentCount": { "type": "number" },
+        "boysCount": { "type": "number" },
+        "girlsCount": { "type": "number" },
+        "groupACount": { "type": "number" },
+        "groupBCount": { "type": "number" },
+        "groupCCount": { "type": "number" },
+        "flaggedCount": { "type": "number" },
+        "chestNumbersAssigned": { "type": "boolean" },
+        "statusHistory": { "type": "array", "description": "Chronological time-wise movement log of the reference number (max 30 entries)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "panchayatId", "panchayatName", "coordinatorUid", "coordinatorEmail", "coordinatorName", "schoolName", "udiseCode", "circleName", "headTeacherName", "headTeacherPhone", "status", "studentCount", "boysCount", "girlsCount", "groupACount", "groupBCount", "groupCCount", "flaggedCount", "chestNumbersAssigned", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Competitor student entry (1st or 2nd Position qualifier from Sub-Division Sports) with School Name and Circle under one of the 5 Sub-Divisions of North 24 Parganas DPSC.",
+      "type": "object",
+      "properties": {
+        "registrationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "refCode": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "panchayatId": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-z0-9][a-z0-9_\\-]+$" },
+        "panchayatName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "schoolName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "circleName": { "type": "string", "maxLength": 100 },
+        "subDivisionPosition": { "type": "string", "enum": ["", "1st", "2nd"] },
+        "coordinatorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "className": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "fatherName": { "type": "string", "maxLength": 120 },
+        "penId": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^(NA|[a-zA-Z0-9\\-]{4,32})$" },
+        "dob": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "gender": { "type": "string", "enum": ["Boys", "Girls"] },
+        "groupCode": { "type": "string", "enum": ["A", "B", "C"] },
+        "eventIds": { "type": "array" },
+        "previousStateParticipations": { "type": "number" },
+        "chestNumber": { "type": "string", "maxLength": 24 },
+        "warnings": { "type": "array" },
+        "extraordinaryOverride": { "type": "string", "enum": ["none", "admin_approved", "gymnastics_pending"] },
+        "extraordinaryReason": { "type": "string", "maxLength": 400 },
+        "extraordinaryApprovedBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registrationId", "refCode", "panchayatId", "panchayatName", "schoolName", "coordinatorUid", "fullName", "className", "penId", "dob", "gender", "groupCode", "eventIds", "previousStateParticipations", "chestNumber", "warnings", "createdAt", "updatedAt"]
+    },
+    "TrackingProjection": {
+      "title": "TrackingProjection",
+      "description": "Public non-PII status and admit-slip projection keyed by reference code.",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "registrationId": { "type": "string", "maxLength": 128 },
+        "panchayatId": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-z0-9][a-z0-9_\\-]+$" },
+        "panchayatName": { "type": "string", "maxLength": 100 },
+        "schoolName": { "type": "string", "maxLength": 160 },
+        "udiseCode": { "type": "string", "maxLength": 20 },
+        "headTeacherName": { "type": "string", "maxLength": 120 },
+        "coordinatorName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["submitted", "under_review", "approved", "action_required"] },
+        "adminRemarks": { "type": "string", "maxLength": 500 },
+        "studentCount": { "type": "number" },
+        "boysCount": { "type": "number" },
+        "girlsCount": { "type": "number" },
+        "groupACount": { "type": "number" },
+        "groupBCount": { "type": "number" },
+        "groupCCount": { "type": "number" },
+        "chestNumbersAssigned": { "type": "boolean" },
+        "students": { "type": "array" },
+        "statusHistory": { "type": "array", "description": "Chronological time-wise movement log of the reference number (max 30 entries)." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "registrationId", "panchayatId", "panchayatName", "schoolName", "udiseCode", "status", "studentCount", "boysCount", "girlsCount", "groupACount", "groupBCount", "groupCCount", "chestNumbersAssigned", "students", "updatedAt"]
+    },
+    "EventResult": {
+      "title": "EventResult",
+      "description": "Official competition outcome for a Group A/B/C Boys or Girls event.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 60 },
+        "eventName": { "type": "string", "maxLength": 100 },
+        "groupCode": { "type": "string", "enum": ["A", "B", "C"] },
+        "gender": { "type": "string", "enum": ["Boys", "Girls"] },
+        "firstPlace": { "type": "object" },
+        "secondPlace": { "type": "object" },
+        "thirdPlace": { "type": "object" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["eventId", "eventName", "groupCode", "gender", "firstPlace", "secondPlace", "thirdPlace", "published", "updatedAt", "updatedBy"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "District Co-Admin user authorized by the Primary District Admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "name": { "type": "string", "maxLength": 120 },
+        "addedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "addedBy", "createdAt"]
+    },
+    "StaffRole": {
+      "title": "StaffRole",
+      "description": "Custom sports-day ground duty role definition.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 260 },
+        "permissions": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "permissions", "updatedAt"]
+    },
+    "StaffAccess": {
+      "title": "StaffAccess",
+      "description": "Email-keyed sports-day ground officer access record with granular permissions.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "userId": { "type": "string", "maxLength": 60 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "roleId": { "type": "string", "maxLength": 80 },
+        "roleName": { "type": "string", "maxLength": 80 },
+        "assignedDesk": { "type": "string", "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "permissions": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "userId", "fullName", "roleId", "roleName", "active", "permissions", "updatedAt"]
+    },
+    "FieldRoster": {
+      "title": "FieldRoster",
+      "description": "Synced school and participant roster for sports day field operations.",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "maxLength": 40 },
+        "panchayatId": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-z0-9][a-z0-9_\\-]+$" },
+        "panchayatName": { "type": "string", "maxLength": 100 },
+        "schoolName": { "type": "string", "maxLength": 160 },
+        "udiseCode": { "type": "string", "maxLength": 20 },
+        "active": { "type": "boolean" },
+        "students": { "type": "array" },
+        "syncedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "panchayatId", "panchayatName", "schoolName", "active", "students", "syncedAt"]
+    },
+    "SchoolAttendance": {
+      "title": "SchoolAttendance",
+      "description": "Live sports-day reporting desk attendance record for a school.",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "maxLength": 40 },
+        "panchayatName": { "type": "string", "maxLength": 100 },
+        "schoolName": { "type": "string", "maxLength": 160 },
+        "attendanceStatus": { "type": "string", "enum": ["present", "absent", "pending"] },
+        "escortTeacherName": { "type": "string", "maxLength": 120 },
+        "documentsVerified": { "type": "boolean" },
+        "chestCollected": { "type": "boolean" },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "recordedBy": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "panchayatName", "schoolName", "attendanceStatus", "documentsVerified", "chestCollected", "recordedBy", "updatedAt"]
+    },
+    "ParticipantAttendance": {
+      "title": "ParticipantAttendance",
+      "description": "Call-room and ground attendance status for an individual competitor.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "refCode": { "type": "string", "maxLength": 40 },
+        "panchayatName": { "type": "string", "maxLength": 100 },
+        "schoolName": { "type": "string", "maxLength": 160 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "chestNumber": { "type": "string", "maxLength": 24 },
+        "groupCode": { "type": "string", "enum": ["A", "B", "C"] },
+        "gender": { "type": "string", "enum": ["Boys", "Girls"] },
+        "status": { "type": "string", "enum": ["present", "call_room", "absent", "pending"] },
+        "recordedBy": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "refCode", "panchayatName", "schoolName", "fullName", "groupCode", "gender", "status", "recordedBy", "updatedAt"]
+    },
+    "TeacherAttendance": {
+      "title": "TeacherAttendance",
+      "description": "Teacher, Escort, and Official reporting attendance log.",
+      "type": "object",
+      "properties": {
+        "teacherName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "designation": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "schoolOrUnit": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "panchayatName": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["present", "absent", "on_duty"] },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "recordedBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teacherName", "designation", "schoolOrUnit", "status", "recordedBy", "createdAt", "updatedAt"]
+    },
+    "FieldEntry": {
+      "title": "FieldEntry",
+      "description": "Track and field judge measurement / outcome entry.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 60 },
+        "eventName": { "type": "string", "maxLength": 100 },
+        "groupCode": { "type": "string", "enum": ["A", "B", "C"] },
+        "gender": { "type": "string", "enum": ["Boys", "Girls"] },
+        "round": { "type": "string", "maxLength": 40 },
+        "chestNumber": { "type": "string", "maxLength": 24 },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "schoolName": { "type": "string", "maxLength": 160 },
+        "panchayatName": { "type": "string", "maxLength": 100 },
+        "performance": { "type": "string", "maxLength": 60 },
+        "attempts": { "type": "array", "description": "Up to 8 jump distance or height entries for Long Jump and High Jump judge marking sheets." },
+        "outcome": { "type": "string", "enum": ["1st", "2nd", "3rd", "qualified", "participated", "dns_foul"] },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "recordedBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "eventName", "groupCode", "gender", "round", "studentName", "outcome", "recordedBy", "createdAt", "updatedAt"]
+    },
+    "LiveNotice": {
+      "title": "LiveNotice",
+      "description": "Admin-managed live scrolling ticker notice showcased on the front page.",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "priority": { "type": "string", "enum": ["normal", "urgent"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["text", "priority", "active", "createdAt", "updatedAt", "updatedBy"]
+    },
+    "CertificateStatus": {
+      "title": "CertificateStatus",
+      "description": "Certificate writing desk written/pending tracking record strictly linked to a declared EventResult.",
+      "type": "object",
+      "properties": {
+        "certKey": { "type": "string", "maxLength": 128 },
+        "resultId": { "type": "string", "maxLength": 128 },
+        "eventId": { "type": "string", "maxLength": 60 },
+        "eventName": { "type": "string", "maxLength": 100 },
+        "groupCode": { "type": "string", "enum": ["A", "B", "C"] },
+        "gender": { "type": "string", "enum": ["Boys", "Girls"] },
+        "place": { "type": "string", "enum": ["1st", "2nd", "3rd"] },
+        "written": { "type": "boolean" },
+        "writtenBy": { "type": "string", "maxLength": 120 },
+        "remarks": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["certKey", "resultId", "eventId", "eventName", "groupCode", "gender", "place", "written", "writtenBy", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable timestamped audit trail of key actions performed by Circle Convenors, DPSC Officials, District Admins, and Ground Staff.",
+      "type": "object",
+      "properties": {
+        "actorRole": { "type": "string", "enum": ["coordinator", "si", "admin", "staff"] },
+        "actorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "submission",
+            "edit",
+            "status_change",
+            "delete",
+            "certificate_generated",
+            "result_saved",
+            "config_updated",
+            "chest_assigned",
+            "notice_updated",
+            "convenor_updated"
+          ]
+        },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "details": { "type": "string", "maxLength": 500 },
+        "panchayatName": { "type": "string", "maxLength": 100 },
+        "refCode": { "type": "string", "maxLength": 40 },
+        "registrationId": { "type": "string", "maxLength": 128 },
+        "undoSnapshot": { "type": "string", "maxLength": 80000 },
+        "reverted": { "type": "boolean" },
+        "revertedBy": { "type": "string", "maxLength": 120 },
+        "revertedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorRole", "actorName", "actorId", "actionType", "title", "details", "createdAt"]
+    },
+    "PanchayatLock": {
+      "title": "PanchayatLock",
+      "description": "Per-Sub-Division submission lock state. Automatically closed when a Sub-Division Co-Ordinator submits their participant list; only District Admin / DPSC Official can reopen it if required.",
+      "type": "object",
+      "properties": {
+        "panchayatId": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-z0-9][a-z0-9_\\-]+$" },
+        "panchayatName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "closed": { "type": "boolean" },
+        "lastRefCode": { "type": "string", "maxLength": 40 },
+        "lastRegistrationId": { "type": "string", "maxLength": 128 },
+        "closedBy": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["panchayatId", "panchayatName", "closed", "closedBy", "updatedAt"]
+    },
+    "DistrictOfficial": {
+      "title": "DistrictOfficial",
+      "description": "Official District Sports Meet personnel record (Chairman, Secretary, D.I, A.I, S.I, DPSC Staff, Co-Ordinators, Joint Co-Ordinators, Technical Judges) for directory management and CR80 Identity Card generation.",
+      "type": "object",
+      "properties": {
+        "officialCode": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "post": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "departmentOrUnit": { "type": "string", "maxLength": 160 },
+        "subDivision": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "email": { "type": "string", "maxLength": 160 },
+        "photoDataUrl": { "type": "string", "maxLength": 70000 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["officialCode", "fullName", "post", "active", "createdAt", "updatedAt", "updatedBy"]
+    },
+    "JudgeAccount": {
+      "title": "JudgeAccount",
+      "description": "Authorized Technical Judge account created by District Admin using Login ID and Password (no email required; passwords are never stored in Firestore).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "loginId": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[a-z0-9][a-z0-9_.\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "assignedGround": { "type": "string", "maxLength": 120 },
+        "assignedGroup": { "type": "string", "enum": ["ALL", "A", "B", "C"] },
+        "assignedGender": { "type": "string", "enum": ["ALL", "Boys", "Girls"] },
+        "assignedEventIds": { "type": "array" },
+        "phone": { "type": "string", "maxLength": 24 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "loginId", "fullName", "assignedGroup", "assignedGender", "assignedEventIds", "active", "createdAt", "updatedAt", "createdBy"]
+    },
+    "JudgeResultSubmission": {
+      "title": "JudgeResultSubmission",
+      "description": "Provisional competition result submitted by an authenticated Judge awaiting District Admin approval before publishing to official live results.",
+      "type": "object",
+      "properties": {
+        "slotKey": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "eventName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "groupCode": { "type": "string", "enum": ["A", "B", "C"] },
+        "gender": { "type": "string", "enum": ["Boys", "Girls"] },
+        "firstPlace": { "type": "object" },
+        "secondPlace": { "type": "object" },
+        "thirdPlace": { "type": "object" },
+        "judgeUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "judgeLoginId": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "judgeName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "judgeNotes": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminRemarks": { "type": "string", "maxLength": 500 },
+        "reviewedBy": { "type": "string", "maxLength": 120 },
+        "publishedToLive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slotKey", "eventId", "eventName", "groupCode", "gender", "firstPlace", "secondPlace", "thirdPlace", "judgeUid", "judgeLoginId", "judgeName", "status", "createdAt", "updatedAt"]
+    },
+    "HomeDignitary": {
+      "title": "HomeDignitary",
+      "description": "Official dignitary portrait and protocol card showcased on the public Home Page (e.g., Hon'ble Chief Minister of West Bengal, Hon'ble Education Minister, Chairman DPSC, D.I., etc.). Managed exclusively by District Admin and DPSC Officials.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "designation": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "departmentOrSubtitle": { "type": "string", "maxLength": 180 },
+        "message": { "type": "string", "maxLength": 240 },
+        "photoDataUrl": { "type": "string", "maxLength": 70000 },
+        "displayOrder": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["fullName", "designation", "displayOrder", "active", "createdAt", "updatedAt", "updatedBy"]
+    },
+    "RoomAllocation": {
+      "title": "RoomAllocation",
+      "description": "Pre-Sports Day room, rest-hall, and pavilion allocation by Sub-Division, Circle(s), Participant gender/group, Co-Ordinators, Officials, Judges, and VIPs. Strictly managed by District Admin and DPSC Officials.",
+      "type": "object",
+      "properties": {
+        "buildingOrBlock": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "roomNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "floor": { "type": "string", "maxLength": 40 },
+        "category": {
+          "type": "string",
+          "enum": ["participants", "coordinators", "officials", "judges", "vip_dignitaries", "medical_control", "girls_rest", "boys_rest"]
+        },
+        "subDivisionId": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "subDivisionName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "circleNames": { "type": "array", "description": "Assigned Circle names within the Sub-Division (max 25)." },
+        "genderRestriction": { "type": "string", "enum": ["Boys", "Girls", "Mixed", "Officials"] },
+        "capacity": { "type": "number" },
+        "allocatedCount": { "type": "number" },
+        "coordinatorOrInCharge": { "type": "string", "maxLength": 120 },
+        "contactPhone": { "type": "string", "maxLength": 24 },
+        "facilities": { "type": "string", "maxLength": 240 },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["planned", "ready", "occupied"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["buildingOrBlock", "roomNumber", "category", "subDivisionId", "subDivisionName", "circleNames", "genderRestriction", "capacity", "allocatedCount", "status", "createdAt", "updatedAt", "updatedBy"]
+    },
+    "FoodCouponAllocation": {
+      "title": "FoodCouponAllocation",
+      "description": "Pre-Sports Day food coupon packet allocation (Breakfast, Lunch, Tiffin/Snacks, Tea/Water) by Sub-Division, Circle, Participants, Co-Ordinators, Escorts, Officials, Judges, and VIPs. Strictly managed by District Admin and DPSC Officials.",
+      "type": "object",
+      "properties": {
+        "allocationCode": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "subDivisionId": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "subDivisionName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "circleName": { "type": "string", "maxLength": 100 },
+        "recipientGroup": {
+          "type": "string",
+          "enum": ["participants", "coordinators", "escort_teachers", "officials", "judges", "vip_dignitaries", "volunteers_staff"]
+        },
+        "recipientLabel": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "inChargeName": { "type": "string", "maxLength": 120 },
+        "inChargePhone": { "type": "string", "maxLength": 24 },
+        "mealDay": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "breakfastCount": { "type": "number" },
+        "lunchCount": { "type": "number" },
+        "tiffinSnacksCount": { "type": "number" },
+        "teaWaterCount": { "type": "number" },
+        "totalCoupons": { "type": "number" },
+        "serialPrefix": { "type": "string", "maxLength": 32 },
+        "counterLocation": { "type": "string", "maxLength": 120 },
+        "distributionStatus": { "type": "string", "enum": ["planned", "printed", "handed_over"] },
+        "handedOverTo": { "type": "string", "maxLength": 120 },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["allocationCode", "subDivisionId", "subDivisionName", "recipientGroup", "recipientLabel", "mealDay", "breakfastCount", "lunchCount", "tiffinSnacksCount", "teaWaterCount", "totalCoupons", "distributionStatus", "createdAt", "updatedAt", "updatedBy"]
+    }
+  },
+  "firestore": {
+    "/portalConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PortalConfig" },
+      "description": "Publicly readable District Sports tournament configuration, writable only by District Admins and DPSC Officials."
+    },
+    "/panchayatCoordinators/{panchayatId}": {
+      "schema": { "$ref": "#/entities/PanchayatCoordinator" },
+      "description": "Directory of official participating Circle Convenors across North 24 Parganas DPSC."
+    },
+    "/registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/Registration" },
+      "description": "Participating Circle team submissions (direct create when open; District Admin & DPSC Official read, approval, edit, and delete)."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Competitor student entries with individual School Name per participant (atomic create with parent registration; District Admin & DPSC Official read, edit, delete)."
+    },
+    "/tracking/{refCode}": {
+      "schema": { "$ref": "#/entities/TrackingProjection" },
+      "description": "Public non-PII status & admit-slip lookup keyed by reference number."
+    },
+    "/results/{resultId}": {
+      "schema": { "$ref": "#/entities/EventResult" },
+      "description": "Event results (published rows publicly readable; all rows manageable by District Admins & DPSC Officials)."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "District Co-Admin registry managed by Primary Admin."
+    },
+    "/staffRoles/{roleId}": {
+      "schema": { "$ref": "#/entities/StaffRole" },
+      "description": "Custom sports-day field duty role definitions."
+    },
+    "/staffAccess/{emailKey}": {
+      "schema": { "$ref": "#/entities/StaffAccess" },
+      "description": "Email-indexed ground officer access and permissions."
+    },
+    "/fieldRoster/{refCode}": {
+      "schema": { "$ref": "#/entities/FieldRoster" },
+      "description": "Synced Circle & participant field roster for ground staff operations."
+    },
+    "/schoolAttendance/{refCode}": {
+      "schema": { "$ref": "#/entities/SchoolAttendance" },
+      "description": "Live sports-day Circle / Team reporting attendance."
+    },
+    "/participantAttendance/{studentId}": {
+      "schema": { "$ref": "#/entities/ParticipantAttendance" },
+      "description": "Live call-room and ground participant attendance."
+    },
+    "/teacherAttendance/{recordId}": {
+      "schema": { "$ref": "#/entities/TeacherAttendance" },
+      "description": "Live teacher, escort, and official duty attendance log."
+    },
+    "/fieldEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/FieldEntry" },
+      "description": "Live track and field judge score/outcome entries."
+    },
+    "/liveNotices/{noticeId}": {
+      "schema": { "$ref": "#/entities/LiveNotice" },
+      "description": "Admin-managed live scrolling notices displayed on the front page."
+    },
+    "/certificateStatus/{certKey}": {
+      "schema": { "$ref": "#/entities/CertificateStatus" },
+      "description": "Certificate writing desk written/pending tracking records strictly bound to declared event results."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable timestamped audit logs of Circle Convenor submissions, DPSC Official/Admin edits, and certificate generations (Admin-only read)."
+    },
+    "/panchayatLocks/{panchayatId}": {
+      "schema": { "$ref": "#/entities/PanchayatLock" },
+      "description": "Per-Sub-Division submission open/closed lock state. Auto-closes atomically on Sub-Division Co-Ordinator submission; reopened only by District Admin / DPSC Official."
+    },
+    "/districtOfficials/{officialId}": {
+      "schema": { "$ref": "#/entities/DistrictOfficial" },
+      "description": "District Sports Meet Officials directory managed exclusively by District Admin and DPSC Officials for CR80 Identity Card generation."
+    },
+    "/judgeAccounts/{judgeUid}": {
+      "schema": { "$ref": "#/entities/JudgeAccount" },
+      "description": "Authorized Judges directory created by District Admin / DPSC Official with Login ID (no email required). Active status gates Judges Result Entry access."
+    },
+    "/judgeResultSubmissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/JudgeResultSubmission" },
+      "description": "Provisional podium results submitted exclusively by authenticated Judges for District Admin review and approval before publishing to official results."
+    },
+    "/homeDignitaries/{dignitaryId}": {
+      "schema": { "$ref": "#/entities/HomeDignitary" },
+      "description": "Official dignitary portraits and names showcased on the public Home Page (active entries publicly readable; managed strictly by District Admin and DPSC Officials)."
+    },
+    "/roomAllocations/{allocationId}": {
+      "schema": { "$ref": "#/entities/RoomAllocation" },
+      "description": "Pre-Sports Day room and hall allocation records by Sub-Division, Circle, Participants, Co-Ordinators, Officials, and Judges (District Admin & DPSC Official only)."
+    },
+    "/foodCouponAllocations/{allocationId}": {
+      "schema": { "$ref": "#/entities/FoodCouponAllocation" },
+      "description": "Pre-Sports Day food coupon packet allocation records by Sub-Division, Circle, Participants, Co-Ordinators, Escorts, Officials, and Judges (District Admin & DPSC Official only)."
+    }
+  }
+}

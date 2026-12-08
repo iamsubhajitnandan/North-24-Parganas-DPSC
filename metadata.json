@@ -1,0 +1,8 @@
+{
+  "name": "North 24 Parganas DPSC",
+  "description": "Office website for North 24 Parganas DPSC Sports Committee 2026",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

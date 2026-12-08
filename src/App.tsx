@@ -1,0 +1,190 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { Footer, Header, PageBackBar } from './components/Layout';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { FirebaseProvider } from './context/FirebaseContext';
+import { ToastProvider } from './context/ToastContext';
+import { AdminConsolePage } from './pages/AdminConsolePage';
+import { GuidePage } from './pages/GuidePage';
+import { HomePage } from './pages/HomePage';
+import { JudgePortalPage } from './pages/JudgePortalPage';
+import { RegisterPage } from './pages/RegisterPage';
+import { ScheduleResultsPage, type ScheduleTabMode } from './pages/ScheduleResultsPage';
+import { StaffPortalPage } from './pages/StaffPortalPage';
+import { TrackPage } from './pages/TrackPage';
+import type { AppRoute, PanchayatId } from './types/sports';
+
+const VALID_ROUTES: AppRoute[] = ['home', 'register', 'track', 'schedule', 'guide', 'staff', 'judges', 'admin'];
+
+function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si'; scheduleTab: ScheduleTabMode } {
+  if (typeof window === 'undefined') return { route: 'home', loginMode: 'admin', scheduleTab: 'schedule' };
+  const hashClean = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
+  if (hashClean === 'si-login' || hashClean === 'si') {
+    return { route: 'admin', loginMode: 'si', scheduleTab: 'schedule' };
+  }
+  if (hashClean === 'judge' || hashClean === 'judges' || hashClean === 'judge-result' || hashClean === 'judges-result') {
+    return { route: 'judges', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
+  if (hashClean === 'results' || hashClean === 'live-results') {
+    return { route: 'schedule', loginMode: 'admin', scheduleTab: 'results' };
+  }
+  if (hashClean === 'tally') {
+    return { route: 'schedule', loginMode: 'admin', scheduleTab: 'tally' };
+  }
+  if (VALID_ROUTES.includes(hashClean as AppRoute)) {
+    return { route: hashClean as AppRoute, loginMode: 'admin', scheduleTab: 'schedule' };
+  }
+  const pathClean = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (pathClean === 'si-login' || pathClean === 'si') {
+    return { route: 'admin', loginMode: 'si', scheduleTab: 'schedule' };
+  }
+  if (pathClean === 'judge' || pathClean === 'judges' || pathClean === 'judge-result' || pathClean === 'judges-result') {
+    return { route: 'judges', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
+  if (pathClean === 'results' || pathClean === 'live-results') {
+    return { route: 'schedule', loginMode: 'admin', scheduleTab: 'results' };
+  }
+  if (VALID_ROUTES.includes(pathClean as AppRoute)) {
+    return { route: pathClean as AppRoute, loginMode: 'admin', scheduleTab: 'schedule' };
+  }
+  return { route: 'home', loginMode: 'admin', scheduleTab: 'schedule' };
+}
+
+function AppShell() {
+  const initialLoc = resolveRouteFromLocation();
+  const [activeRoute, setActiveRoute] = useState<AppRoute>(() => initialLoc.route);
+  const [adminLoginMode, setAdminLoginMode] = useState<'admin' | 'si'>(() => initialLoc.loginMode);
+  const [scheduleTab, setScheduleTab] = useState<ScheduleTabMode>(() => initialLoc.scheduleTab);
+  const [routeHistory, setRouteHistory] = useState<AppRoute[]>(() => [initialLoc.route]);
+  const [trackRefCode, setTrackRefCode] = useState<string>('');
+  const [preselectedPanchayatId, setPreselectedPanchayatId] = useState<PanchayatId | ''>('');
+
+  useEffect(() => {
+    const syncRouteFromBrowser = () => {
+      const next = resolveRouteFromLocation();
+      setActiveRoute(next.route);
+      if (next.route === 'admin') {
+        setAdminLoginMode(next.loginMode);
+      }
+      if (next.route === 'schedule') {
+        setScheduleTab(next.scheduleTab);
+      }
+      setRouteHistory((prev) => {
+        if (prev[prev.length - 1] === next.route) return prev;
+        if (prev.length > 1 && prev[prev.length - 2] === next.route) {
+          return prev.slice(0, -1);
+        }
+        return [...prev, next.route];
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener('hashchange', syncRouteFromBrowser);
+    window.addEventListener('popstate', syncRouteFromBrowser);
+    return () => {
+      window.removeEventListener('hashchange', syncRouteFromBrowser);
+      window.removeEventListener('popstate', syncRouteFromBrowser);
+    };
+  }, []);
+
+  const handleNavigate = useCallback(
+    (
+      route: AppRoute,
+      refCode?: string,
+      panchayatId?: PanchayatId,
+      loginMode?: 'admin' | 'si',
+      nextScheduleTab?: ScheduleTabMode
+    ) => {
+      if (refCode !== undefined) {
+        setTrackRefCode(refCode);
+      }
+      if (route === 'register') {
+        setPreselectedPanchayatId(panchayatId ?? '');
+      }
+      if (route === 'admin') {
+        setAdminLoginMode(loginMode ?? 'admin');
+      }
+      if (route === 'schedule') {
+        setScheduleTab(nextScheduleTab ?? 'schedule');
+      }
+      const targetHash =
+        route === 'home'
+          ? ''
+          : route === 'admin' && loginMode === 'si'
+            ? '#si-login'
+            : route === 'schedule' && nextScheduleTab === 'results'
+              ? '#results'
+              : route === 'schedule' && nextScheduleTab === 'tally'
+                ? '#tally'
+                : `#${route}`;
+      if (route !== activeRoute || (typeof window !== 'undefined' && window.location.hash !== targetHash)) {
+        if (route !== activeRoute) {
+          setActiveRoute(route);
+          setRouteHistory((prev) => [...prev.slice(-19), route]);
+        }
+        if (typeof window !== 'undefined') {
+          const targetUrl = targetHash || window.location.pathname;
+          if (window.location.hash !== targetHash) {
+            window.history.pushState({ route, loginMode: loginMode ?? 'admin', scheduleTab: nextScheduleTab }, '', targetUrl);
+          }
+        }
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [activeRoute]
+  );
+
+  const previousRoute: AppRoute | null =
+    routeHistory.length > 1 ? routeHistory[routeHistory.length - 2] : activeRoute !== 'home' ? 'home' : null;
+
+  const handleBack = useCallback(() => {
+    const nextHistory = routeHistory.length > 1 ? routeHistory.slice(0, -1) : (['home'] as AppRoute[]);
+    const target = nextHistory[nextHistory.length - 1];
+    setRouteHistory(nextHistory);
+    setActiveRoute(target);
+    if (typeof window !== 'undefined') {
+      const targetHash = target === 'home' ? '' : `#${target}`;
+      window.history.replaceState({ route: target }, '', targetHash || window.location.pathname);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [routeHistory]);
+
+  return (
+    <div className="min-h-screen flex flex-col bg-canvas text-ink">
+      <Header activeRoute={activeRoute} onNavigate={handleNavigate} />
+      {activeRoute !== 'home' && (
+        <PageBackBar
+          activeRoute={activeRoute}
+          previousRoute={previousRoute}
+          onBack={handleBack}
+          onGoHome={() => handleNavigate('home')}
+        />
+      )}
+      <main className="flex-1">
+        {activeRoute === 'home' && <HomePage onNavigate={handleNavigate} />}
+        {activeRoute === 'register' && (
+          <RegisterPage initialPanchayatId={preselectedPanchayatId} onNavigate={handleNavigate} />
+        )}
+        {activeRoute === 'track' && <TrackPage initialRefCode={trackRefCode} onNavigate={handleNavigate} />}
+        {activeRoute === 'schedule' && <ScheduleResultsPage initialTab={scheduleTab} />}
+        {activeRoute === 'guide' && <GuidePage onNavigate={handleNavigate} />}
+        {activeRoute === 'staff' && <StaffPortalPage />}
+        {activeRoute === 'judges' && <JudgePortalPage />}
+        {activeRoute === 'admin' && <AdminConsolePage initialLoginMode={adminLoginMode} />}
+      </main>
+      <Footer onNavigate={handleNavigate} />
+      <OfflineIndicator activeRoute={activeRoute} onOpenSchedule={() => handleNavigate('schedule')} />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <FirebaseProvider>
+        <ToastProvider>
+          <AppShell />
+        </ToastProvider>
+      </FirebaseProvider>
+    </ErrorBoundary>
+  );
+}

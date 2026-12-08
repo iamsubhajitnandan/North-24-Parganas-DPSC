@@ -1,0 +1,128 @@
+import { DEFAULT_PORTAL_CONFIG, mergeOfficialPanchayats } from '../data/defaults';
+import type { EventResultRecord, LiveNotice, PortalConfig } from '../types/sports';
+
+const STORAGE_KEYS = {
+  portalConfig: 'n24p2026_offline_portal_config_v1',
+  publishedResults: 'n24p2026_offline_published_results_v1',
+  liveNotices: 'n24p2026_offline_live_notices_v1',
+  lastSyncedAt: 'n24p2026_offline_last_synced_v1',
+} as const;
+
+interface CachedEnvelope<T> {
+  savedAt: string;
+  data: T;
+}
+
+function serializeTimestampLike(val: unknown): unknown {
+  if (!val || typeof val !== 'object') return val;
+  if ('toDate' in val && typeof (val as { toDate?: unknown }).toDate === 'function') {
+    const date = (val as { toDate: () => Date }).toDate();
+    return { seconds: Math.floor(date.getTime() / 1000) };
+  }
+  if ('seconds' in val && typeof (val as { seconds?: unknown }).seconds === 'number') {
+    return { seconds: (val as { seconds: number }).seconds };
+  }
+  return val;
+}
+
+function safeReadEnvelope<T>(key: string): CachedEnvelope<T> | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedEnvelope<T>>;
+    if (!parsed || typeof parsed.savedAt !== 'string' || parsed.data === undefined) {
+      return null;
+    }
+    return { savedAt: parsed.savedAt, data: parsed.data };
+  } catch {
+    return null;
+  }
+}
+
+function safeWriteEnvelope<T>(key: string, data: T): string | null {
+  if (typeof window === 'undefined') return null;
+  const savedAt = new Date().toISOString();
+  try {
+    const payload: CachedEnvelope<T> = { savedAt, data };
+    window.localStorage.setItem(key, JSON.stringify(payload));
+    window.localStorage.setItem(STORAGE_KEYS.lastSyncedAt, savedAt);
+    return savedAt;
+  } catch {
+    return null;
+  }
+}
+
+export function loadCachedPortalConfig(): PortalConfig {
+  const envelope = safeReadEnvelope<Partial<PortalConfig>>(STORAGE_KEYS.portalConfig);
+  if (!envelope?.data) return DEFAULT_PORTAL_CONFIG;
+  const raw = envelope.data;
+  return {
+    ...DEFAULT_PORTAL_CONFIG,
+    ...raw,
+    submissionDeadlineIso:
+      typeof raw.submissionDeadlineIso === 'string' && raw.submissionDeadlineIso.trim()
+        ? raw.submissionDeadlineIso.trim()
+        : DEFAULT_PORTAL_CONFIG.submissionDeadlineIso,
+    submissionDeadlineLabel:
+      typeof raw.submissionDeadlineLabel === 'string' && raw.submissionDeadlineLabel.trim()
+        ? raw.submissionDeadlineLabel.trim()
+        : DEFAULT_PORTAL_CONFIG.submissionDeadlineLabel,
+    groups: Array.isArray(raw.groups) && raw.groups.length > 0 ? raw.groups : DEFAULT_PORTAL_CONFIG.groups,
+    events: Array.isArray(raw.events) && raw.events.length > 0 ? raw.events : DEFAULT_PORTAL_CONFIG.events,
+    panchayats: mergeOfficialPanchayats(raw.panchayats),
+    committeeMembers: Array.isArray(raw.committeeMembers) ? raw.committeeMembers : [],
+    websiteDesigner: typeof raw.websiteDesigner === 'string' ? raw.websiteDesigner : '',
+  };
+}
+
+export function saveCachedPortalConfig(config: PortalConfig): string | null {
+  return safeWriteEnvelope(STORAGE_KEYS.portalConfig, config);
+}
+
+export function loadCachedPublishedResults(): EventResultRecord[] {
+  const envelope = safeReadEnvelope<EventResultRecord[]>(STORAGE_KEYS.publishedResults);
+  return Array.isArray(envelope?.data) ? envelope.data : [];
+}
+
+export function saveCachedPublishedResults(results: EventResultRecord[]): string | null {
+  const clean = results.map((r) => ({
+    ...r,
+    updatedAt: serializeTimestampLike(r.updatedAt),
+  }));
+  return safeWriteEnvelope(STORAGE_KEYS.publishedResults, clean);
+}
+
+export function loadCachedLiveNotices(): LiveNotice[] {
+  const envelope = safeReadEnvelope<LiveNotice[]>(STORAGE_KEYS.liveNotices);
+  return Array.isArray(envelope?.data) ? envelope.data : [];
+}
+
+export function saveCachedLiveNotices(notices: LiveNotice[]): string | null {
+  const clean = notices.map((n) => ({
+    ...n,
+    createdAt: serializeTimestampLike(n.createdAt),
+  }));
+  return safeWriteEnvelope(STORAGE_KEYS.liveNotices, clean);
+}
+
+export function getLastOfflineSyncTime(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(STORAGE_KEYS.lastSyncedAt);
+  } catch {
+    return null;
+  }
+}
+
+export function formatSyncTimeLabel(iso: string | null): string {
+  if (!iso) return 'Built-in default schedule';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'Saved on this device';
+  return date.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}

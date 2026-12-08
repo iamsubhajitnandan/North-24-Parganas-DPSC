@@ -1,0 +1,623 @@
+// Represents a participating Sub-Division ID under North 24 Parganas DPSC (kept as PanchayatId for Firestore schema compatibility)
+export type PanchayatId = string;
+
+export type GroupCode = 'A' | 'B' | 'C';
+export type Gender = 'Boys' | 'Girls';
+export type SubDivisionPosition = '1st' | '2nd' | '';
+export type EventGender = 'Boys' | 'Girls' | 'Both';
+export type EventCategory = 'Track' | 'Field' | 'Gymnastics & Yoga';
+export type RegistrationStatus = 'submitted' | 'under_review' | 'approved' | 'action_required';
+export type StatusMovementStage = RegistrationStatus | 'chest_assigned' | 'updated';
+export type ExtraordinaryOverrideStatus = 'none' | 'admin_approved' | 'gymnastics_pending';
+
+export interface StatusMovementEntry {
+  stage: StatusMovementStage;
+  title: string;
+  note?: string;
+  actor: string;
+  at: string;
+}
+
+export type AppRoute = 'home' | 'register' | 'track' | 'schedule' | 'guide' | 'staff' | 'judges' | 'admin';
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface PanchayatDefinition {
+  id: PanchayatId;
+  code: string;
+  name: string;
+  nameBn: string;
+  subDivision?: string;
+  convenorName: string;
+  convenorSchool: string;
+  convenorUdise: string;
+  convenorPhone: string;
+  convenorEmail: string;
+}
+
+export interface AgeGroupConfig {
+  code: GroupCode;
+  name: string;
+  nameBn: string;
+  dobMin: string;
+  dobMax: string;
+  maxEvents: number;
+  description: string;
+}
+
+export interface SportsEventConfig {
+  id: string;
+  name: string;
+  nameBn: string;
+  groupCode: GroupCode;
+  gender: EventGender;
+  category: EventCategory;
+  countsTowardLimit: boolean;
+  isRelay: boolean;
+  active: boolean;
+  scheduleTime: string;
+  groundArea: string;
+}
+
+export interface OfficialEventSlot {
+  sl: number;
+  groupCode: GroupCode;
+  dobRangeLabel: string;
+  gender: Gender;
+  eventId: string;
+  eventName: string;
+}
+
+export interface CommitteeMember {
+  id: string;
+  name: string;
+  role: string;
+  schoolOrUnit: string;
+  phone?: string;
+}
+
+export interface PortalConfig {
+  seasonLabel: string;
+  circleName: string;
+  districtLabel: string;
+  venue: string;
+  eventDates: string;
+  announcement: string;
+  registrationOpen: boolean;
+  strictValidation: boolean;
+  maxStateParticipations: number;
+  submissionDeadlineIso?: string;
+  submissionDeadlineLabel?: string;
+  websiteDesigner: string;
+  groups: AgeGroupConfig[];
+  events: SportsEventConfig[];
+  panchayats: PanchayatDefinition[];
+  committeeMembers: CommitteeMember[];
+}
+
+export interface PanchayatCoordinatorRecord {
+  panchayatId: PanchayatId;
+  panchayatName: string;
+  coordinatorName: string;
+  loginId?: string;
+  coordinatorUid?: string;
+  authEmail?: string;
+  coordinatorEmail: string;
+  coordinatorPhone: string;
+  active: boolean;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export interface CoordinatorAccessRecord {
+  email?: string;
+  uid?: string;
+  loginId?: string;
+  panchayatId: PanchayatId;
+  panchayatName: string;
+  coordinatorName: string;
+  active: boolean;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export interface CoordinatorAccountRecord {
+  uid: string;
+  loginId: string;
+  panchayatId: PanchayatId;
+  panchayatName: string;
+  coordinatorName: string;
+  active: boolean;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export interface CoordinatorLoginLookupRecord {
+  loginId: string;
+  authEmail: string;
+  panchayatId: PanchayatId;
+  active: boolean;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export interface SchoolRegistration {
+  id: string;
+  refCode: string;
+  panchayatId: PanchayatId;
+  panchayatName: string;
+  coordinatorUid: string;
+  coordinatorEmail: string;
+  coordinatorName: string;
+  schoolName: string;
+  udiseCode: string;
+  circleName: string;
+  headTeacherName: string;
+  headTeacherPhone: string;
+  headTeacherEmail: string;
+  status: RegistrationStatus;
+  adminRemarks: string;
+  studentCount: number;
+  boysCount: number;
+  girlsCount: number;
+  groupACount: number;
+  groupBCount: number;
+  groupCCount: number;
+  flaggedCount: number;
+  chestNumbersAssigned: boolean;
+  statusHistory?: StatusMovementEntry[];
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface StudentEntry {
+  id: string;
+  registrationId: string;
+  refCode: string;
+  panchayatId: PanchayatId;
+  panchayatName: string;
+  schoolName: string;
+  circleName?: string;
+  subDivisionPosition?: SubDivisionPosition;
+  coordinatorUid: string;
+  fullName: string;
+  className: string;
+  fatherName: string;
+  penId: string;
+  dob: string;
+  gender: Gender;
+  groupCode: GroupCode;
+  eventIds: string[];
+  previousStateParticipations: number;
+  chestNumber: string;
+  warnings: string[];
+  extraordinaryOverride?: ExtraordinaryOverrideStatus;
+  extraordinaryReason?: string;
+  extraordinaryApprovedBy?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface DraftStudent {
+  localId: string;
+  fullName: string;
+  schoolName: string;
+  circleName?: string;
+  subDivisionPosition?: SubDivisionPosition;
+  className: string;
+  fatherName: string;
+  penId: string;
+  dob: string;
+  gender: Gender;
+  groupCode: GroupCode;
+  eventIds: string[];
+  previousStateParticipations: number;
+  extraordinaryOverride?: ExtraordinaryOverrideStatus;
+  extraordinaryReason?: string;
+}
+
+export interface TrackingStudentSummary {
+  id: string;
+  fullName: string;
+  schoolName?: string;
+  circleName?: string;
+  subDivisionPosition?: SubDivisionPosition;
+  className: string;
+  fatherName: string;
+  penId: string;
+  dob: string;
+  gender: Gender;
+  groupCode: GroupCode;
+  eventIds: string[];
+  chestNumber: string;
+  warningsCount: number;
+  extraordinaryOverride?: ExtraordinaryOverrideStatus;
+  extraordinaryReason?: string;
+}
+
+export interface TrackingProjection {
+  refCode: string;
+  registrationId: string;
+  panchayatId: PanchayatId;
+  panchayatName: string;
+  schoolName: string;
+  udiseCode: string;
+  headTeacherName: string;
+  coordinatorName: string;
+  status: RegistrationStatus;
+  adminRemarks: string;
+  studentCount: number;
+  boysCount: number;
+  girlsCount: number;
+  groupACount: number;
+  groupBCount: number;
+  groupCCount: number;
+  chestNumbersAssigned: boolean;
+  students: TrackingStudentSummary[];
+  statusHistory?: StatusMovementEntry[];
+  updatedAt?: unknown;
+}
+
+export interface PodiumEntry {
+  studentName: string;
+  schoolName: string;
+  panchayatName?: string;
+  chestNumber: string;
+  performance: string;
+}
+
+export interface EventResultRecord {
+  id: string;
+  eventId: string;
+  eventName: string;
+  groupCode: GroupCode;
+  gender: Gender;
+  firstPlace: PodiumEntry;
+  secondPlace: PodiumEntry;
+  thirdPlace: PodiumEntry;
+  published: boolean;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export interface AdminUserRecord {
+  uid: string;
+  email: string;
+  name: string;
+  addedBy: string;
+  createdAt?: unknown;
+}
+
+export interface StaffPermissions {
+  schoolAttendance: boolean;
+  participantAttendance: boolean;
+  teacherAttendance: boolean;
+  fieldDataEntry: boolean;
+  certificateWriting?: boolean;
+}
+
+export interface StaffRoleRecord {
+  id: string;
+  name: string;
+  description: string;
+  permissions: StaffPermissions;
+  updatedAt?: unknown;
+}
+
+export interface StaffAccessRecord {
+  email: string;
+  userId: string;
+  fullName: string;
+  roleId: string;
+  roleName: string;
+  assignedDesk: string;
+  active: boolean;
+  permissions: StaffPermissions;
+  updatedAt?: unknown;
+}
+
+export interface FieldRosterStudent {
+  id: string;
+  fullName: string;
+  schoolName?: string;
+  className: string;
+  dob?: string;
+  gender: Gender;
+  groupCode: GroupCode;
+  chestNumber: string;
+  eventIds: string[];
+}
+
+export interface FieldRosterSchool {
+  refCode: string;
+  registrationId?: string;
+  panchayatId: PanchayatId;
+  panchayatName: string;
+  schoolName: string;
+  udiseCode: string;
+  headTeacherName?: string;
+  headTeacherPhone?: string;
+  active: boolean;
+  students: FieldRosterStudent[];
+  syncedAt?: unknown;
+}
+
+export interface SchoolAttendanceRecord {
+  refCode: string;
+  panchayatName: string;
+  schoolName: string;
+  attendanceStatus: 'present' | 'absent' | 'pending';
+  escortTeacherName: string;
+  documentsVerified: boolean;
+  chestCollected: boolean;
+  remarks: string;
+  recordedBy: string;
+  updatedAt?: unknown;
+}
+
+export interface ParticipantAttendanceRecord {
+  studentId: string;
+  refCode: string;
+  panchayatName: string;
+  schoolName: string;
+  fullName: string;
+  studentName?: string;
+  chestNumber: string;
+  groupCode: GroupCode;
+  gender: Gender;
+  status: 'present' | 'call_room' | 'absent' | 'pending';
+  recordedBy: string;
+  updatedAt?: unknown;
+}
+
+export interface TeacherAttendanceRecord {
+  id: string;
+  teacherName: string;
+  designation: string;
+  schoolOrUnit: string;
+  panchayatName: string;
+  status: 'present' | 'absent' | 'on_duty';
+  remarks: string;
+  recordedBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type FieldOutcome = '1st' | '2nd' | '3rd' | 'qualified' | 'participated' | 'dns_foul';
+
+export interface FieldEntryRecord {
+  id: string;
+  eventId: string;
+  eventName: string;
+  groupCode: GroupCode;
+  gender: Gender;
+  round: string;
+  chestNumber: string;
+  studentName: string;
+  schoolName: string;
+  panchayatName: string;
+  performance: string;
+  attempts?: string[];
+  outcome: FieldOutcome;
+  remarks: string;
+  recordedBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LiveNotice {
+  id: string;
+  text: string;
+  priority: 'normal' | 'urgent';
+  active: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export type CertificatePlace = '1st' | '2nd' | '3rd';
+
+export interface CertificateStatusRecord {
+  certKey: string;
+  resultId: string;
+  eventId: string;
+  eventName: string;
+  groupCode: GroupCode;
+  gender: Gender;
+  place: CertificatePlace;
+  written: boolean;
+  writtenBy: string;
+  remarks?: string;
+  updatedAt?: unknown;
+}
+
+export type ActivityLogActorRole = 'coordinator' | 'si' | 'admin' | 'staff';
+
+export type ActivityLogActionType =
+  | 'submission'
+  | 'edit'
+  | 'status_change'
+  | 'delete'
+  | 'certificate_generated'
+  | 'result_saved'
+  | 'config_updated'
+  | 'chest_assigned'
+  | 'notice_updated'
+  | 'convenor_updated';
+
+export interface ActivityLogRecord {
+  id: string;
+  actorRole: ActivityLogActorRole;
+  actorName: string;
+  actorId: string;
+  actionType: ActivityLogActionType;
+  title: string;
+  details: string;
+  panchayatName?: string;
+  refCode?: string;
+  registrationId?: string;
+  undoSnapshot?: string;
+  reverted?: boolean;
+  revertedBy?: string;
+  revertedAt?: unknown;
+  createdAt?: unknown;
+}
+
+export interface PanchayatLockRecord {
+  panchayatId: PanchayatId;
+  panchayatName: string;
+  closed: boolean;
+  lastRefCode?: string;
+  lastRegistrationId?: string;
+  closedBy: string;
+  updatedAt?: unknown;
+}
+
+export interface DistrictOfficialRecord {
+  id: string;
+  officialCode: string;
+  fullName: string;
+  post: string;
+  departmentOrUnit: string;
+  subDivision: string;
+  phone: string;
+  email: string;
+  photoDataUrl?: string;
+  active: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export interface JudgeAccountRecord {
+  uid: string;
+  loginId: string;
+  fullName: string;
+  assignedGround: string;
+  assignedGroup: 'ALL' | GroupCode;
+  assignedGender: 'ALL' | Gender;
+  assignedEventIds: string[];
+  phone: string;
+  active: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  createdBy: string;
+}
+
+export type JudgeSubmissionStatus = 'pending' | 'approved' | 'rejected';
+
+export interface JudgeResultSubmission {
+  id: string;
+  slotKey: string;
+  eventId: string;
+  eventName: string;
+  groupCode: GroupCode;
+  gender: Gender;
+  firstPlace: PodiumEntry;
+  secondPlace: PodiumEntry;
+  thirdPlace: PodiumEntry;
+  judgeUid: string;
+  judgeLoginId: string;
+  judgeName: string;
+  judgeNotes?: string;
+  status: JudgeSubmissionStatus;
+  adminRemarks?: string;
+  reviewedBy?: string;
+  publishedToLive?: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface HomeDignitaryRecord {
+  id: string;
+  fullName: string;
+  designation: string;
+  departmentOrSubtitle?: string;
+  message?: string;
+  photoDataUrl?: string;
+  displayOrder: number;
+  active: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  updatedBy: string;
+}
+
+export type RoomAllocationCategory =
+  | 'participants'
+  | 'coordinators'
+  | 'officials'
+  | 'judges'
+  | 'vip_dignitaries'
+  | 'medical_control'
+  | 'girls_rest'
+  | 'boys_rest';
+
+export type RoomGenderRestriction = 'Boys' | 'Girls' | 'Mixed' | 'Officials';
+
+export type RoomAllocationStatus = 'planned' | 'ready' | 'occupied';
+
+export interface RoomAllocationRecord {
+  id: string;
+  buildingOrBlock: string;
+  roomNumber: string;
+  floor?: string;
+  category: RoomAllocationCategory;
+  subDivisionId: string;
+  subDivisionName: string;
+  circleNames: string[];
+  genderRestriction: RoomGenderRestriction;
+  capacity: number;
+  allocatedCount: number;
+  coordinatorOrInCharge?: string;
+  contactPhone?: string;
+  facilities?: string;
+  remarks?: string;
+  status: RoomAllocationStatus;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  updatedBy: string;
+}
+
+export type FoodCouponRecipientGroup =
+  | 'participants'
+  | 'coordinators'
+  | 'escort_teachers'
+  | 'officials'
+  | 'judges'
+  | 'vip_dignitaries'
+  | 'volunteers_staff';
+
+export type FoodCouponDistributionStatus = 'planned' | 'printed' | 'handed_over';
+
+export interface FoodCouponAllocationRecord {
+  id: string;
+  allocationCode: string;
+  subDivisionId: string;
+  subDivisionName: string;
+  circleName?: string;
+  recipientGroup: FoodCouponRecipientGroup;
+  recipientLabel: string;
+  inChargeName?: string;
+  inChargePhone?: string;
+  mealDay: string;
+  breakfastCount: number;
+  lunchCount: number;
+  tiffinSnacksCount: number;
+  teaWaterCount: number;
+  totalCoupons: number;
+  serialPrefix?: string;
+  counterLocation?: string;
+  distributionStatus: FoodCouponDistributionStatus;
+  handedOverTo?: string;
+  remarks?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  updatedBy: string;
+}

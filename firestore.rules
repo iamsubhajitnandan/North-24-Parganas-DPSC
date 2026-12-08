@@ -1,0 +1,1142 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== PRIMITIVES & IDENTITY HELPERS ====================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function userEmailLower() {
+      return request.auth.token.email is string ? request.auth.token.email.lower() : '';
+    }
+
+    function isPrimaryAdmin() {
+      return isVerifiedUser() && userEmailLower() == 'subhajitnandan2@gmail.com';
+    }
+
+    function isAdmin() {
+      return isPrimaryAdmin() || (
+        isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // DPSC Official Account (Login ID: admindpsc -> admindpsc@n24pdpsc.org, or legacy adminsi -> adminsi@gaighataeastcircle.org)
+    // Has full operational access to all District sports features, strictly excluding admins / staffAccess / staffRoles user management.
+    function isSiOfficial() {
+      return isSignedIn() && userEmailLower() in ['admindpsc@n24pdpsc.org', 'adminsi@gaighataeastcircle.org'];
+    }
+
+    function isAdminOrSi() {
+      return isAdmin() || isSiOfficial();
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(key) {
+      return key is string && key.size() >= 5 && key.size() <= 160 && key.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    // Valid participating Circle ID under North 24 Parganas DPSC (e.g., cir-barasat-east, cir-gaighata-east, or legacy gp-1)
+    function isValidPanchayatId(pid) {
+      return pid is string && pid.size() >= 2 && pid.size() <= 48 && pid.matches('^[a-z0-9][a-z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isRegistrationOpen() {
+      return !exists(/databases/$(database)/documents/portalConfig/main)
+        || get(/databases/$(database)/documents/portalConfig/main).data.registrationOpen == true;
+    }
+
+    function isPanchayatSubmissionOpen(pid) {
+      return !exists(/databases/$(database)/documents/panchayatLocks/$(pid))
+        || get(/databases/$(database)/documents/panchayatLocks/$(pid)).data.closed == false;
+    }
+
+    function isActiveStaff() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/staffAccess/$(userEmailLower()))
+        && get(/databases/$(database)/documents/staffAccess/$(userEmailLower())).data.active == true;
+    }
+
+    function hasStaffPerm(permKey) {
+      return isActiveStaff()
+        && get(/databases/$(database)/documents/staffAccess/$(userEmailLower())).data.permissions[permKey] == true;
+    }
+
+    function isActiveJudge() {
+      return isSignedIn()
+        && userEmailLower().matches('^[a-z0-9][a-z0-9_.\\-]{1,31}@judges\\.n24pdpsc\\.internal$')
+        && exists(/databases/$(database)/documents/judgeAccounts/$(request.auth.uid))
+        && get(/databases/$(database)/documents/judgeAccounts/$(request.auth.uid)).data.active == true;
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+    function isValidPortalConfig(data) {
+      return data.keys().hasAll([
+          'seasonLabel', 'circleName', 'venue', 'eventDates',
+          'registrationOpen', 'strictValidation', 'maxStateParticipations',
+          'groups', 'events', 'panchayats', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'seasonLabel', 'circleName', 'districtLabel', 'venue', 'eventDates',
+          'announcement', 'registrationOpen', 'strictValidation',
+          'maxStateParticipations', 'submissionDeadlineIso', 'submissionDeadlineLabel',
+          'websiteDesigner', 'groups', 'events',
+          'panchayats', 'committeeMembers', 'updatedAt', 'updatedBy'
+        ])
+        && data.seasonLabel is string && data.seasonLabel.size() <= 140
+        && data.circleName is string && data.circleName.size() <= 140
+        && (!('districtLabel' in data) || (data.districtLabel is string && data.districtLabel.size() <= 140))
+        && data.venue is string && data.venue.size() <= 180
+        && data.eventDates is string && data.eventDates.size() <= 100
+        && (!('announcement' in data) || (data.announcement is string && data.announcement.size() <= 600))
+        && data.registrationOpen is bool
+        && data.strictValidation is bool
+        && data.maxStateParticipations is number && data.maxStateParticipations >= 1 && data.maxStateParticipations <= 5
+        && (!('submissionDeadlineIso' in data) || (data.submissionDeadlineIso is string && data.submissionDeadlineIso.size() <= 40))
+        && (!('submissionDeadlineLabel' in data) || (data.submissionDeadlineLabel is string && data.submissionDeadlineLabel.size() <= 140))
+        && (!('websiteDesigner' in data) || (data.websiteDesigner is string && data.websiteDesigner.size() <= 120))
+        && data.groups is list && data.groups.size() >= 1 && data.groups.size() <= 6
+        && data.events is list && data.events.size() >= 1 && data.events.size() <= 60
+        && data.panchayats is list && data.panchayats.size() >= 1 && data.panchayats.size() <= 80
+        && (!('committeeMembers' in data) || (data.committeeMembers is list && data.committeeMembers.size() <= 40))
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && data.updatedAt == request.time;
+    }
+
+    function isValidLiveNotice(data) {
+      return data.keys().hasAll([
+          'text', 'priority', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'text', 'priority', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.text is string && data.text.size() >= 2 && data.text.size() <= 300
+        && data.priority in ['normal', 'urgent']
+        && data.active is bool
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && data.updatedAt == request.time;
+    }
+
+    function isValidCertificateStatus(data, certKey) {
+      return data.keys().hasAll([
+          'certKey', 'resultId', 'eventId', 'eventName',
+          'groupCode', 'gender', 'place', 'written', 'writtenBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'certKey', 'resultId', 'eventId', 'eventName',
+          'groupCode', 'gender', 'place', 'written', 'writtenBy', 'remarks', 'updatedAt'
+        ])
+        && data.certKey == certKey
+        && isValidId(data.resultId)
+        && data.eventId is string && data.eventId.size() >= 1 && data.eventId.size() <= 60
+        && data.eventName is string && data.eventName.size() >= 1 && data.eventName.size() <= 100
+        && data.groupCode in ['A', 'B', 'C']
+        && data.gender in ['Boys', 'Girls']
+        && data.place in ['1st', '2nd', '3rd']
+        && data.written is bool
+        && data.writtenBy is string && data.writtenBy.size() <= 120
+        && (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 240))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPanchayatCoordinator(data, pid) {
+      return data.keys().hasAll([
+          'panchayatId', 'panchayatName', 'coordinatorName',
+          'coordinatorEmail', 'active', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'panchayatId', 'panchayatName', 'coordinatorName',
+          'loginId', 'coordinatorUid', 'authEmail',
+          'coordinatorEmail', 'coordinatorPhone', 'active', 'updatedAt', 'updatedBy'
+        ])
+        && data.panchayatId == pid
+        && isValidPanchayatId(data.panchayatId)
+        && data.panchayatName is string && data.panchayatName.size() >= 2 && data.panchayatName.size() <= 100
+        && data.coordinatorName is string && data.coordinatorName.size() <= 120
+        && (!('loginId' in data) || (data.loginId is string && data.loginId.size() <= 60))
+        && (!('coordinatorUid' in data) || (data.coordinatorUid is string && data.coordinatorUid.size() <= 128))
+        && (!('authEmail' in data) || (data.authEmail is string && data.authEmail.size() <= 160))
+        && data.coordinatorEmail is string && data.coordinatorEmail.size() <= 160
+        && (!('coordinatorPhone' in data) || (data.coordinatorPhone is string && data.coordinatorPhone.size() <= 24))
+        && data.active is bool
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStatusHistory(data) {
+      return !('statusHistory' in data) || (
+        data.statusHistory is list
+        && data.statusHistory.size() <= 30
+        && (data.statusHistory.size() == 0 || (
+          data.statusHistory[0] is map
+          && data.statusHistory[0].keys().hasAll(['stage', 'title', 'actor', 'at'])
+          && data.statusHistory[0].keys().hasOnly(['stage', 'title', 'note', 'actor', 'at'])
+          && data.statusHistory[0].stage in ['submitted', 'under_review', 'approved', 'action_required', 'chest_assigned', 'updated']
+          && data.statusHistory[0].title is string && data.statusHistory[0].title.size() >= 2 && data.statusHistory[0].title.size() <= 160
+          && (!('note' in data.statusHistory[0]) || (data.statusHistory[0].note is string && data.statusHistory[0].note.size() <= 400))
+          && data.statusHistory[0].actor is string && data.statusHistory[0].actor.size() >= 2 && data.statusHistory[0].actor.size() <= 80
+          && data.statusHistory[0].at is string && data.statusHistory[0].at.size() >= 10 && data.statusHistory[0].at.size() <= 40
+        ))
+      );
+    }
+
+    function isValidRegistration(data) {
+      return data.keys().hasAll([
+          'refCode', 'panchayatId', 'panchayatName', 'coordinatorUid',
+          'coordinatorEmail', 'coordinatorName', 'schoolName', 'udiseCode',
+          'circleName', 'headTeacherName', 'headTeacherPhone', 'status',
+          'studentCount', 'boysCount', 'girlsCount',
+          'groupACount', 'groupBCount', 'groupCCount',
+          'flaggedCount', 'chestNumbersAssigned', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'refCode', 'panchayatId', 'panchayatName', 'coordinatorUid',
+          'coordinatorEmail', 'coordinatorName', 'schoolName', 'udiseCode',
+          'circleName', 'headTeacherName', 'headTeacherPhone', 'headTeacherEmail',
+          'status', 'adminRemarks', 'studentCount', 'boysCount', 'girlsCount',
+          'groupACount', 'groupBCount', 'groupCCount', 'flaggedCount',
+          'chestNumbersAssigned', 'statusHistory', 'createdAt', 'updatedAt'
+        ])
+        && data.refCode is string && data.refCode.size() >= 6 && data.refCode.size() <= 40 && data.refCode.matches('^[A-Z0-9\\-]+$')
+        && isValidPanchayatId(data.panchayatId)
+        && data.panchayatName is string && data.panchayatName.size() >= 2 && data.panchayatName.size() <= 100
+        && data.coordinatorUid is string && data.coordinatorUid.size() >= 1 && data.coordinatorUid.size() <= 128
+        && data.coordinatorEmail is string && data.coordinatorEmail.size() <= 160
+        && data.coordinatorName is string && data.coordinatorName.size() >= 2 && data.coordinatorName.size() <= 120
+        && data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 160
+        && data.udiseCode is string && data.udiseCode.size() >= 4 && data.udiseCode.size() <= 20
+        && data.circleName is string && data.circleName.size() <= 140
+        && data.headTeacherName is string && data.headTeacherName.size() >= 2 && data.headTeacherName.size() <= 120
+        && data.headTeacherPhone is string && data.headTeacherPhone.size() >= 6 && data.headTeacherPhone.size() <= 24
+        && (!('headTeacherEmail' in data) || (data.headTeacherEmail is string && data.headTeacherEmail.size() <= 160))
+        && data.status in ['submitted', 'under_review', 'approved', 'action_required']
+        && (!('adminRemarks' in data) || (data.adminRemarks is string && data.adminRemarks.size() <= 500))
+        && data.studentCount is number && data.studentCount >= 0 && data.studentCount <= 200
+        && data.boysCount is number && data.boysCount >= 0 && data.boysCount <= 200
+        && data.girlsCount is number && data.girlsCount >= 0 && data.girlsCount <= 200
+        && data.groupACount is number && data.groupACount >= 0 && data.groupACount <= 200
+        && data.groupBCount is number && data.groupBCount >= 0 && data.groupBCount <= 200
+        && data.groupCCount is number && data.groupCCount >= 0 && data.groupCCount <= 200
+        && data.flaggedCount is number && data.flaggedCount >= 0 && data.flaggedCount <= 200
+        && data.chestNumbersAssigned is bool
+        && isValidStatusHistory(data)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'registrationId', 'refCode', 'panchayatId', 'panchayatName',
+          'schoolName', 'coordinatorUid', 'fullName', 'className', 'penId',
+          'dob', 'gender', 'groupCode', 'eventIds',
+          'previousStateParticipations', 'chestNumber', 'warnings',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'registrationId', 'refCode', 'panchayatId', 'panchayatName',
+          'schoolName', 'circleName', 'subDivisionPosition',
+          'coordinatorUid', 'fullName', 'className', 'fatherName',
+          'penId', 'dob', 'gender', 'groupCode', 'eventIds',
+          'previousStateParticipations', 'chestNumber', 'warnings',
+          'extraordinaryOverride', 'extraordinaryReason', 'extraordinaryApprovedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.registrationId)
+        && data.refCode is string && data.refCode.size() >= 6 && data.refCode.size() <= 40
+        && isValidPanchayatId(data.panchayatId)
+        && data.panchayatName is string && data.panchayatName.size() >= 2 && data.panchayatName.size() <= 100
+        && data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 160
+        && (!('circleName' in data) || (data.circleName is string && data.circleName.size() <= 100))
+        && (!('subDivisionPosition' in data) || data.subDivisionPosition in ['', '1st', '2nd'])
+        && data.coordinatorUid is string && data.coordinatorUid.size() >= 1 && data.coordinatorUid.size() <= 128
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 30
+        && (!('fatherName' in data) || (data.fatherName is string && data.fatherName.size() <= 120))
+        && data.penId is string && (
+          data.penId == 'NA' || (
+            data.penId.size() >= 4 && data.penId.size() <= 32 && data.penId.matches('^[a-zA-Z0-9\\-]+$')
+          )
+        )
+        && data.dob is string && data.dob.size() == 10 && data.dob.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.gender in ['Boys', 'Girls']
+        && data.groupCode in ['A', 'B', 'C']
+        && data.eventIds is list && data.eventIds.size() >= 1 && data.eventIds.size() <= 6 && data.eventIds[0] is string
+        && data.previousStateParticipations is number && data.previousStateParticipations >= 0 && data.previousStateParticipations <= 5
+        && data.chestNumber is string && data.chestNumber.size() <= 24
+        && data.warnings is list && data.warnings.size() <= 10 && (data.warnings.size() == 0 || data.warnings[0] is string)
+        && (!('extraordinaryOverride' in data) || data.extraordinaryOverride in ['none', 'admin_approved', 'gymnastics_pending'])
+        && (!('extraordinaryReason' in data) || (data.extraordinaryReason is string && data.extraordinaryReason.size() <= 400))
+        && (!('extraordinaryApprovedBy' in data) || (data.extraordinaryApprovedBy is string && data.extraordinaryApprovedBy.size() <= 120))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidTracking(data, refCode) {
+      return data.keys().hasAll([
+          'refCode', 'registrationId', 'panchayatId', 'panchayatName',
+          'schoolName', 'udiseCode', 'status', 'studentCount',
+          'boysCount', 'girlsCount', 'groupACount', 'groupBCount',
+          'groupCCount', 'chestNumbersAssigned', 'students', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'refCode', 'registrationId', 'panchayatId', 'panchayatName',
+          'schoolName', 'udiseCode', 'headTeacherName', 'coordinatorName',
+          'status', 'adminRemarks', 'studentCount', 'boysCount', 'girlsCount',
+          'groupACount', 'groupBCount', 'groupCCount', 'chestNumbersAssigned',
+          'students', 'statusHistory', 'updatedAt'
+        ])
+        && data.refCode == refCode
+        && data.registrationId is string && data.registrationId.size() <= 128
+        && isValidPanchayatId(data.panchayatId)
+        && data.panchayatName is string && data.panchayatName.size() <= 100
+        && data.schoolName is string && data.schoolName.size() <= 160
+        && data.udiseCode is string && data.udiseCode.size() <= 20
+        && (!('headTeacherName' in data) || (data.headTeacherName is string && data.headTeacherName.size() <= 120))
+        && (!('coordinatorName' in data) || (data.coordinatorName is string && data.coordinatorName.size() <= 120))
+        && data.status in ['submitted', 'under_review', 'approved', 'action_required']
+        && (!('adminRemarks' in data) || (data.adminRemarks is string && data.adminRemarks.size() <= 500))
+        && data.studentCount is number && data.studentCount >= 0 && data.studentCount <= 200
+        && data.boysCount is number && data.boysCount >= 0 && data.boysCount <= 200
+        && data.girlsCount is number && data.girlsCount >= 0 && data.girlsCount <= 200
+        && data.groupACount is number && data.groupACount >= 0 && data.groupACount <= 200
+        && data.groupBCount is number && data.groupBCount >= 0 && data.groupBCount <= 200
+        && data.groupCCount is number && data.groupCCount >= 0 && data.groupCCount <= 200
+        && data.chestNumbersAssigned is bool
+        && data.students is list && data.students.size() <= 200
+        && isValidStatusHistory(data)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidEventResult(data) {
+      return data.keys().hasAll([
+          'eventId', 'eventName', 'groupCode', 'gender',
+          'firstPlace', 'secondPlace', 'thirdPlace', 'published', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'eventName', 'groupCode', 'gender',
+          'firstPlace', 'secondPlace', 'thirdPlace', 'published', 'updatedAt', 'updatedBy'
+        ])
+        && data.eventId is string && data.eventId.size() <= 60
+        && data.eventName is string && data.eventName.size() <= 100
+        && data.groupCode in ['A', 'B', 'C']
+        && data.gender in ['Boys', 'Girls']
+        && data.firstPlace is map
+        && data.secondPlace is map
+        && data.thirdPlace is map
+        && data.published is bool
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAdminUser(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'addedBy', 'createdAt'])
+        && data.uid == adminUid
+        && data.email is string && data.email.size() <= 160
+        && data.name is string && data.name.size() <= 120
+        && data.addedBy == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidStaffRole(data) {
+      return data.keys().hasAll(['name', 'permissions', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'description', 'permissions', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && (!('description' in data) || (data.description is string && data.description.size() <= 260))
+        && data.permissions is map
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStaffAccess(data, emailKey) {
+      return data.keys().hasAll(['email', 'userId', 'fullName', 'roleId', 'roleName', 'active', 'permissions', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'userId', 'fullName', 'roleId', 'roleName', 'assignedDesk', 'active', 'permissions', 'updatedAt'])
+        && data.email is string && data.email.lower() == emailKey && data.email.size() <= 160
+        && data.userId is string && data.userId.size() >= 2 && data.userId.size() <= 60
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.roleId is string && data.roleId.size() <= 80
+        && data.roleName is string && data.roleName.size() <= 80
+        && (!('assignedDesk' in data) || (data.assignedDesk is string && data.assignedDesk.size() <= 120))
+        && data.active is bool
+        && data.permissions is map
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFieldRoster(data, refCode) {
+      return data.keys().hasAll(['refCode', 'panchayatId', 'panchayatName', 'schoolName', 'active', 'students', 'syncedAt'])
+        && data.keys().hasOnly(['refCode', 'panchayatId', 'panchayatName', 'schoolName', 'udiseCode', 'active', 'students', 'syncedAt'])
+        && data.refCode == refCode
+        && isValidPanchayatId(data.panchayatId)
+        && data.panchayatName is string && data.panchayatName.size() <= 100
+        && data.schoolName is string && data.schoolName.size() <= 160
+        && (!('udiseCode' in data) || (data.udiseCode is string && data.udiseCode.size() <= 20))
+        && data.active is bool
+        && data.students is list && data.students.size() <= 200
+        && data.syncedAt == request.time;
+    }
+
+    function isValidSchoolAttendance(data, refCode) {
+      return data.keys().hasAll(['refCode', 'panchayatName', 'schoolName', 'attendanceStatus', 'documentsVerified', 'chestCollected', 'recordedBy', 'updatedAt'])
+        && data.keys().hasOnly(['refCode', 'panchayatName', 'schoolName', 'attendanceStatus', 'escortTeacherName', 'documentsVerified', 'chestCollected', 'remarks', 'recordedBy', 'updatedAt'])
+        && data.refCode == refCode
+        && data.panchayatName is string && data.panchayatName.size() <= 100
+        && data.schoolName is string && data.schoolName.size() <= 160
+        && data.attendanceStatus in ['present', 'absent', 'pending']
+        && (!('escortTeacherName' in data) || (data.escortTeacherName is string && data.escortTeacherName.size() <= 120))
+        && data.documentsVerified is bool
+        && data.chestCollected is bool
+        && (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 300))
+        && data.recordedBy is string && data.recordedBy.size() <= 120
+        && data.updatedAt == request.time;
+    }
+
+    function isValidParticipantAttendance(data, studentId) {
+      return data.keys().hasAll(['studentId', 'refCode', 'panchayatName', 'schoolName', 'fullName', 'groupCode', 'gender', 'status', 'recordedBy', 'updatedAt'])
+        && data.keys().hasOnly(['studentId', 'refCode', 'panchayatName', 'schoolName', 'fullName', 'chestNumber', 'groupCode', 'gender', 'status', 'recordedBy', 'updatedAt'])
+        && data.studentId == studentId
+        && data.refCode is string && data.refCode.size() <= 40
+        && data.panchayatName is string && data.panchayatName.size() <= 100
+        && data.schoolName is string && data.schoolName.size() <= 160
+        && data.fullName is string && data.fullName.size() <= 120
+        && (!('chestNumber' in data) || (data.chestNumber is string && data.chestNumber.size() <= 24))
+        && data.groupCode in ['A', 'B', 'C']
+        && data.gender in ['Boys', 'Girls']
+        && data.status in ['present', 'call_room', 'absent', 'pending']
+        && data.recordedBy is string && data.recordedBy.size() <= 120
+        && data.updatedAt == request.time;
+    }
+
+    function isValidTeacherAttendance(data) {
+      return data.keys().hasAll(['teacherName', 'designation', 'schoolOrUnit', 'status', 'recordedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['teacherName', 'designation', 'schoolOrUnit', 'panchayatName', 'status', 'remarks', 'recordedBy', 'createdAt', 'updatedAt'])
+        && data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 120
+        && data.designation is string && data.designation.size() >= 2 && data.designation.size() <= 80
+        && data.schoolOrUnit is string && data.schoolOrUnit.size() >= 2 && data.schoolOrUnit.size() <= 160
+        && (!('panchayatName' in data) || (data.panchayatName is string && data.panchayatName.size() <= 100))
+        && data.status in ['present', 'absent', 'on_duty']
+        && (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 300))
+        && data.recordedBy is string && data.recordedBy.size() <= 120
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFieldEntry(data) {
+      return data.keys().hasAll(['eventId', 'eventName', 'groupCode', 'gender', 'round', 'studentName', 'outcome', 'recordedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['eventId', 'eventName', 'groupCode', 'gender', 'round', 'chestNumber', 'studentName', 'schoolName', 'panchayatName', 'performance', 'attempts', 'outcome', 'remarks', 'recordedBy', 'createdAt', 'updatedAt'])
+        && data.eventId is string && data.eventId.size() <= 60
+        && data.eventName is string && data.eventName.size() <= 100
+        && data.groupCode in ['A', 'B', 'C']
+        && data.gender in ['Boys', 'Girls']
+        && data.round is string && data.round.size() <= 40
+        && (!('chestNumber' in data) || (data.chestNumber is string && data.chestNumber.size() <= 24))
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120
+        && (!('schoolName' in data) || (data.schoolName is string && data.schoolName.size() <= 160))
+        && (!('panchayatName' in data) || (data.panchayatName is string && data.panchayatName.size() <= 100))
+        && (!('performance' in data) || (data.performance is string && data.performance.size() <= 60))
+        && (!('attempts' in data) || (
+          data.attempts is list
+          && data.attempts.size() <= 8
+          && (data.attempts.size() == 0 || (data.attempts[0] is string && data.attempts[0].size() <= 24))
+        ))
+        && data.outcome in ['1st', '2nd', '3rd', 'qualified', 'participated', 'dns_foul']
+        && (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 300))
+        && data.recordedBy is string && data.recordedBy.size() <= 120
+        && data.updatedAt == request.time;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll([
+          'actorRole', 'actorName', 'actorId', 'actionType', 'title', 'details', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'actorRole', 'actorName', 'actorId', 'actionType', 'title', 'details',
+          'panchayatName', 'refCode', 'registrationId',
+          'undoSnapshot', 'reverted', 'revertedBy', 'revertedAt', 'createdAt'
+        ])
+        && data.actorRole in ['coordinator', 'si', 'admin', 'staff']
+        && data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 120
+        && data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128
+        && data.actionType in [
+          'submission', 'edit', 'status_change', 'delete',
+          'certificate_generated', 'result_saved', 'config_updated',
+          'chest_assigned', 'notice_updated', 'convenor_updated'
+        ]
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.details is string && data.details.size() <= 500
+        && (!('panchayatName' in data) || (data.panchayatName is string && data.panchayatName.size() <= 100))
+        && (!('refCode' in data) || (data.refCode is string && data.refCode.size() <= 40))
+        && (!('registrationId' in data) || (isValidId(data.registrationId)))
+        && (!('undoSnapshot' in data) || (data.undoSnapshot is string && data.undoSnapshot.size() <= 80000))
+        && (!('reverted' in data) || data.reverted is bool)
+        && (!('revertedBy' in data) || (data.revertedBy is string && data.revertedBy.size() <= 120))
+        && (!('revertedAt' in data) || data.revertedAt is timestamp);
+    }
+
+    function isValidPanchayatLock(data, pid) {
+      return data.keys().hasAll([
+          'panchayatId', 'panchayatName', 'closed', 'closedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'panchayatId', 'panchayatName', 'closed', 'lastRefCode',
+          'lastRegistrationId', 'closedBy', 'updatedAt'
+        ])
+        && data.panchayatId == pid
+        && isValidPanchayatId(data.panchayatId)
+        && data.panchayatName is string && data.panchayatName.size() >= 2 && data.panchayatName.size() <= 100
+        && data.closed is bool
+        && (!('lastRefCode' in data) || (data.lastRefCode is string && data.lastRefCode.size() <= 40))
+        && (!('lastRegistrationId' in data) || (data.lastRegistrationId is string && data.lastRegistrationId.size() <= 128 && (data.lastRegistrationId == '' || isValidId(data.lastRegistrationId))))
+        && data.closedBy is string && data.closedBy.size() >= 2 && data.closedBy.size() <= 120
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDistrictOfficial(data) {
+      return data.keys().hasAll([
+          'officialCode', 'fullName', 'post', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'officialCode', 'fullName', 'post', 'departmentOrUnit', 'subDivision',
+          'phone', 'email', 'photoDataUrl', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.officialCode is string && data.officialCode.size() >= 2 && data.officialCode.size() <= 40
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.post is string && data.post.size() >= 2 && data.post.size() <= 100
+        && (!('departmentOrUnit' in data) || (data.departmentOrUnit is string && data.departmentOrUnit.size() <= 160))
+        && (!('subDivision' in data) || (data.subDivision is string && data.subDivision.size() <= 80))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 24))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 70000))
+        && data.active is bool
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPodiumMap(p) {
+      return p is map
+        && p.keys().hasAll(['studentName', 'schoolName', 'chestNumber', 'performance'])
+        && p.keys().hasOnly(['studentName', 'schoolName', 'panchayatName', 'chestNumber', 'performance'])
+        && p.studentName is string && p.studentName.size() <= 120
+        && p.schoolName is string && p.schoolName.size() <= 160
+        && (!('panchayatName' in p) || (p.panchayatName is string && p.panchayatName.size() <= 100))
+        && p.chestNumber is string && p.chestNumber.size() <= 24
+        && p.performance is string && p.performance.size() <= 60;
+    }
+
+    function isValidJudgeAccount(data, judgeUid) {
+      return data.keys().hasAll([
+          'uid', 'loginId', 'fullName', 'assignedGroup', 'assignedGender',
+          'assignedEventIds', 'active', 'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'loginId', 'fullName', 'assignedGround', 'assignedGroup',
+          'assignedGender', 'assignedEventIds', 'phone', 'active',
+          'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && data.uid == judgeUid
+        && isValidId(data.uid)
+        && data.loginId is string && data.loginId.size() >= 3 && data.loginId.size() <= 32
+        && data.loginId.matches('^[a-z0-9][a-z0-9_.\\-]+$')
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && (!('assignedGround' in data) || (data.assignedGround is string && data.assignedGround.size() <= 120))
+        && data.assignedGroup in ['ALL', 'A', 'B', 'C']
+        && data.assignedGender in ['ALL', 'Boys', 'Girls']
+        && data.assignedEventIds is list && data.assignedEventIds.size() <= 32
+        && (data.assignedEventIds.size() == 0 || (data.assignedEventIds[0] is string && data.assignedEventIds[0].size() <= 60))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 24))
+        && data.active is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.updatedAt == request.time;
+    }
+
+    function isValidJudgeResultSubmission(data) {
+      return data.keys().hasAll([
+          'slotKey', 'eventId', 'eventName', 'groupCode', 'gender',
+          'firstPlace', 'secondPlace', 'thirdPlace',
+          'judgeUid', 'judgeLoginId', 'judgeName', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slotKey', 'eventId', 'eventName', 'groupCode', 'gender',
+          'firstPlace', 'secondPlace', 'thirdPlace',
+          'judgeUid', 'judgeLoginId', 'judgeName', 'judgeNotes',
+          'status', 'adminRemarks', 'reviewedBy', 'publishedToLive',
+          'createdAt', 'updatedAt'
+        ])
+        && data.slotKey is string && data.slotKey.size() >= 3 && data.slotKey.size() <= 80
+        && data.eventId is string && data.eventId.size() >= 1 && data.eventId.size() <= 60
+        && data.eventName is string && data.eventName.size() >= 1 && data.eventName.size() <= 100
+        && data.groupCode in ['A', 'B', 'C']
+        && data.gender in ['Boys', 'Girls']
+        && isValidPodiumMap(data.firstPlace)
+        && isValidPodiumMap(data.secondPlace)
+        && isValidPodiumMap(data.thirdPlace)
+        && isValidId(data.judgeUid)
+        && data.judgeLoginId is string && data.judgeLoginId.size() >= 3 && data.judgeLoginId.size() <= 32
+        && data.judgeName is string && data.judgeName.size() >= 2 && data.judgeName.size() <= 120
+        && (!('judgeNotes' in data) || (data.judgeNotes is string && data.judgeNotes.size() <= 400))
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('adminRemarks' in data) || (data.adminRemarks is string && data.adminRemarks.size() <= 500))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 120))
+        && (!('publishedToLive' in data) || data.publishedToLive is bool)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidHomeDignitary(data) {
+      return data.keys().hasAll([
+          'fullName', 'designation', 'displayOrder', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'fullName', 'designation', 'departmentOrSubtitle', 'message',
+          'photoDataUrl', 'displayOrder', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.designation is string && data.designation.size() >= 2 && data.designation.size() <= 160
+        && (!('departmentOrSubtitle' in data) || (data.departmentOrSubtitle is string && data.departmentOrSubtitle.size() <= 180))
+        && (!('message' in data) || (data.message is string && data.message.size() <= 240))
+        && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 70000))
+        && data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 999
+        && data.active is bool
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt == request.time;
+    }
+
+    function isValidRoomAllocation(data) {
+      return data.keys().hasAll([
+          'buildingOrBlock', 'roomNumber', 'category', 'subDivisionId', 'subDivisionName',
+          'circleNames', 'genderRestriction', 'capacity', 'allocatedCount', 'status',
+          'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'buildingOrBlock', 'roomNumber', 'floor', 'category', 'subDivisionId', 'subDivisionName',
+          'circleNames', 'genderRestriction', 'capacity', 'allocatedCount',
+          'coordinatorOrInCharge', 'contactPhone', 'facilities', 'remarks',
+          'status', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.buildingOrBlock is string && data.buildingOrBlock.size() >= 2 && data.buildingOrBlock.size() <= 100
+        && data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 40
+        && (!('floor' in data) || (data.floor is string && data.floor.size() <= 40))
+        && data.category in ['participants', 'coordinators', 'officials', 'judges', 'vip_dignitaries', 'medical_control', 'girls_rest', 'boys_rest']
+        && data.subDivisionId is string && data.subDivisionId.size() >= 2 && data.subDivisionId.size() <= 48
+        && data.subDivisionName is string && data.subDivisionName.size() >= 2 && data.subDivisionName.size() <= 100
+        && data.circleNames is list && data.circleNames.size() <= 25
+        && (data.circleNames.size() == 0 || (data.circleNames[0] is string && data.circleNames[0].size() <= 80))
+        && data.genderRestriction in ['Boys', 'Girls', 'Mixed', 'Officials']
+        && data.capacity is number && data.capacity >= 0 && data.capacity <= 1000
+        && data.allocatedCount is number && data.allocatedCount >= 0 && data.allocatedCount <= 1000
+        && (!('coordinatorOrInCharge' in data) || (data.coordinatorOrInCharge is string && data.coordinatorOrInCharge.size() <= 120))
+        && (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 24))
+        && (!('facilities' in data) || (data.facilities is string && data.facilities.size() <= 240))
+        && (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 300))
+        && data.status in ['planned', 'ready', 'occupied']
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFoodCouponAllocation(data) {
+      return data.keys().hasAll([
+          'allocationCode', 'subDivisionId', 'subDivisionName', 'recipientGroup', 'recipientLabel',
+          'mealDay', 'breakfastCount', 'lunchCount', 'tiffinSnacksCount', 'teaWaterCount',
+          'totalCoupons', 'distributionStatus', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'allocationCode', 'subDivisionId', 'subDivisionName', 'circleName',
+          'recipientGroup', 'recipientLabel', 'inChargeName', 'inChargePhone',
+          'mealDay', 'breakfastCount', 'lunchCount', 'tiffinSnacksCount', 'teaWaterCount',
+          'totalCoupons', 'serialPrefix', 'counterLocation', 'distributionStatus',
+          'handedOverTo', 'remarks', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.allocationCode is string && data.allocationCode.size() >= 3 && data.allocationCode.size() <= 40
+        && data.subDivisionId is string && data.subDivisionId.size() >= 2 && data.subDivisionId.size() <= 48
+        && data.subDivisionName is string && data.subDivisionName.size() >= 2 && data.subDivisionName.size() <= 100
+        && (!('circleName' in data) || (data.circleName is string && data.circleName.size() <= 100))
+        && data.recipientGroup in ['participants', 'coordinators', 'escort_teachers', 'officials', 'judges', 'vip_dignitaries', 'volunteers_staff']
+        && data.recipientLabel is string && data.recipientLabel.size() >= 2 && data.recipientLabel.size() <= 160
+        && (!('inChargeName' in data) || (data.inChargeName is string && data.inChargeName.size() <= 120))
+        && (!('inChargePhone' in data) || (data.inChargePhone is string && data.inChargePhone.size() <= 24))
+        && data.mealDay is string && data.mealDay.size() >= 2 && data.mealDay.size() <= 60
+        && data.breakfastCount is number && data.breakfastCount >= 0 && data.breakfastCount <= 5000
+        && data.lunchCount is number && data.lunchCount >= 0 && data.lunchCount <= 5000
+        && data.tiffinSnacksCount is number && data.tiffinSnacksCount >= 0 && data.tiffinSnacksCount <= 5000
+        && data.teaWaterCount is number && data.teaWaterCount >= 0 && data.teaWaterCount <= 5000
+        && data.totalCoupons is number && data.totalCoupons >= 0 && data.totalCoupons <= 20000
+        && (!('serialPrefix' in data) || (data.serialPrefix is string && data.serialPrefix.size() <= 32))
+        && (!('counterLocation' in data) || (data.counterLocation is string && data.counterLocation.size() <= 120))
+        && data.distributionStatus in ['planned', 'printed', 'handed_over']
+        && (!('handedOverTo' in data) || (data.handedOverTo is string && data.handedOverTo.size() <= 120))
+        && (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 300))
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt == request.time;
+    }
+
+    // ==================== COLLECTION RULES ====================
+
+    // 1. Portal Configuration (Public read for tournament info; Admin & SI write)
+    match /portalConfig/{configId} {
+      allow get: if configId == 'main';
+      allow list: if false;
+      allow create, update: if isAdminOrSi() && configId == 'main' && isValidPortalConfig(incoming());
+      allow delete: if false;
+    }
+
+    // 2. Participating District Circles & Convenors Directory (District Admin & DPSC Official)
+    match /panchayatCoordinators/{panchayatId} {
+      allow get: if isValidPanchayatId(panchayatId) && isAdminOrSi();
+      allow list: if isAdminOrSi();
+      allow create, update: if isAdminOrSi()
+        && isValidPanchayatId(panchayatId)
+        && isValidPanchayatCoordinator(incoming(), panchayatId);
+      allow delete: if isAdmin() && isValidPanchayatId(panchayatId);
+    }
+
+    // 3. Panchayat Team Registrations (Direct Convenor submission when open; Admin & SI read/approve/edit/delete)
+    match /registrations/{registrationId} {
+      allow get: if isValidId(registrationId) && isAdminOrSi();
+      allow list: if isAdminOrSi();
+      allow create: if isValidId(registrationId)
+        && isValidRegistration(incoming())
+        && incoming().createdAt == request.time
+        && (
+          isAdminOrSi() || (
+            isRegistrationOpen()
+            && isPanchayatSubmissionOpen(incoming().panchayatId)
+            && existsAfter(/databases/$(database)/documents/panchayatLocks/$(incoming().panchayatId))
+            && getAfter(/databases/$(database)/documents/panchayatLocks/$(incoming().panchayatId)).data.closed == true
+            && getAfter(/databases/$(database)/documents/panchayatLocks/$(incoming().panchayatId)).data.lastRegistrationId == registrationId
+            && incoming().coordinatorUid == 'convenor'
+            && incoming().status == 'submitted'
+            && incoming().chestNumbersAssigned == false
+            && (!('adminRemarks' in incoming()) || incoming().adminRemarks == '')
+            && (!('statusHistory' in incoming()) || (
+              incoming().statusHistory.size() <= 1
+              && (incoming().statusHistory.size() == 0 || incoming().statusHistory[0].stage == 'submitted')
+            ))
+          )
+        );
+      allow update: if isAdminOrSi()
+        && isValidId(registrationId)
+        && isValidRegistration(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().refCode == existing().refCode;
+      allow delete: if isAdminOrSi() && isValidId(registrationId);
+    }
+
+    // 4. Competitor Students (Each student carries their own School Name; atomic create with parent registration; Admin & SI read/edit/delete)
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isAdminOrSi();
+      allow list: if isAdminOrSi();
+      allow create: if isValidId(studentId)
+        && isValidStudent(incoming())
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId))
+        && (
+          isAdmin() || (
+            isSiOfficial()
+            && (!('extraordinaryOverride' in incoming()) || incoming().extraordinaryOverride != 'admin_approved')
+            && (!('extraordinaryApprovedBy' in incoming()) || incoming().extraordinaryApprovedBy == '')
+          ) || (
+            isRegistrationOpen()
+            && isPanchayatSubmissionOpen(incoming().panchayatId)
+            && incoming().coordinatorUid == 'convenor'
+            && incoming().chestNumber == ''
+            && getAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId)).data.panchayatId == incoming().panchayatId
+            && (!('extraordinaryApprovedBy' in incoming()) || incoming().extraordinaryApprovedBy == '')
+            && (
+              !('extraordinaryOverride' in incoming())
+              || incoming().extraordinaryOverride == 'none'
+              || (
+                incoming().extraordinaryOverride == 'gymnastics_pending'
+                && incoming().eventIds.size() == 1
+                && incoming().eventIds[0] in ['b-gymnastic', 'c-gymnastic']
+                && 'extraordinaryReason' in incoming()
+                && incoming().extraordinaryReason.size() >= 3
+              )
+            )
+          )
+        );
+      allow update: if isAdminOrSi()
+        && isValidId(studentId)
+        && isValidStudent(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().registrationId == existing().registrationId
+        && incoming().refCode == existing().refCode
+        && (
+          isAdmin() || (
+            (!('extraordinaryOverride' in incoming()) || incoming().extraordinaryOverride != 'admin_approved')
+            || (
+              'extraordinaryOverride' in existing()
+              && existing().extraordinaryOverride == 'admin_approved'
+              && incoming().extraordinaryOverride == 'admin_approved'
+            )
+          )
+        );
+      allow delete: if isAdminOrSi() && isValidId(studentId);
+    }
+
+    // 5. Public Non-PII Status Tracking Lookup (Single-doc get by refCode; atomic create on submission; Admin & SI update/delete/list)
+    match /tracking/{refCode} {
+      allow get: if isValidId(refCode);
+      allow list: if isAdminOrSi();
+      allow create: if isValidId(refCode)
+        && isValidTracking(incoming(), refCode)
+        && existsAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId))
+        && (
+          isAdminOrSi() || (
+            isRegistrationOpen()
+            && isPanchayatSubmissionOpen(incoming().panchayatId)
+            && incoming().status == 'submitted'
+            && incoming().chestNumbersAssigned == false
+            && (!('adminRemarks' in incoming()) || incoming().adminRemarks == '')
+            && (!('statusHistory' in incoming()) || (
+              incoming().statusHistory.size() <= 1
+              && (incoming().statusHistory.size() == 0 || incoming().statusHistory[0].stage == 'submitted')
+            ))
+          )
+        );
+      allow update: if isAdminOrSi() && isValidId(refCode) && isValidTracking(incoming(), refCode);
+      allow delete: if isAdminOrSi() && isValidId(refCode);
+    }
+
+    // 6. Competition Results (Published publicly readable; Admin & SI manage all)
+    match /results/{resultId} {
+      allow get: if isValidId(resultId) && (existing().published == true || isAdminOrSi());
+      allow list: if resource.data.published == true || isAdminOrSi();
+      allow create, update: if isAdminOrSi() && isValidId(resultId) && isValidEventResult(incoming());
+      allow delete: if isAdminOrSi() && isValidId(resultId);
+    }
+
+    // 7. Co-Admins Registry (STRICTLY Admin/Primary Admin ONLY — SI cannot read, add, or remove Co-Admins)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isAdmin() || (isVerifiedUser() && request.auth.uid == adminUid));
+      allow list: if isAdmin();
+      allow create: if isPrimaryAdmin() && isValidId(adminUid) && isValidAdminUser(incoming(), adminUid);
+      allow update: if false;
+      allow delete: if isPrimaryAdmin() && isValidId(adminUid);
+    }
+
+    // 8. Ground Staff Roles (STRICTLY Admin manages — SI cannot add/edit/delete roles)
+    match /staffRoles/{roleId} {
+      allow get: if isValidId(roleId) && (isAdmin() || isActiveStaff());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(roleId) && isValidStaffRole(incoming());
+      allow delete: if isAdmin() && isValidId(roleId);
+    }
+
+    // 9. Ground Staff Access (STRICTLY Admin manages — SI cannot add/edit/delete staff users)
+    match /staffAccess/{emailKey} {
+      allow get: if isValidEmailKey(emailKey) && (
+        isAdmin() || (isVerifiedUser() && userEmailLower() == emailKey)
+      );
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidEmailKey(emailKey) && isValidStaffAccess(incoming(), emailKey);
+      allow delete: if isAdmin() && isValidEmailKey(emailKey);
+    }
+
+    // 10. Synced Field Roster (Admin & SI write; Active Staff, Active Judges, Admin & SI read)
+    match /fieldRoster/{refCode} {
+      allow get: if isValidId(refCode) && (isAdminOrSi() || isActiveStaff() || isActiveJudge());
+      allow list: if isAdminOrSi() || ((isActiveStaff() || isActiveJudge()) && resource.data.active == true);
+      allow create, update: if isAdminOrSi() && isValidId(refCode) && isValidFieldRoster(incoming(), refCode);
+      allow delete: if isAdminOrSi() && isValidId(refCode);
+    }
+
+    // 11. School Reporting Attendance
+    match /schoolAttendance/{refCode} {
+      allow get: if isValidId(refCode) && (isAdminOrSi() || hasStaffPerm('schoolAttendance'));
+      allow list: if isAdminOrSi() || (hasStaffPerm('schoolAttendance') && resource.data.attendanceStatus in ['present', 'absent', 'pending']);
+      allow create, update: if isValidId(refCode)
+        && isValidSchoolAttendance(incoming(), refCode)
+        && (isAdminOrSi() || hasStaffPerm('schoolAttendance'));
+      allow delete: if isAdminOrSi() && isValidId(refCode);
+    }
+
+    // 12. Participant Call-Room & Ground Attendance
+    match /participantAttendance/{studentId} {
+      allow get: if isValidId(studentId) && (isAdminOrSi() || hasStaffPerm('participantAttendance'));
+      allow list: if isAdminOrSi() || (hasStaffPerm('participantAttendance') && resource.data.status in ['present', 'call_room', 'absent', 'pending']);
+      allow create, update: if isValidId(studentId)
+        && isValidParticipantAttendance(incoming(), studentId)
+        && (isAdminOrSi() || hasStaffPerm('participantAttendance'));
+      allow delete: if isAdminOrSi() && isValidId(studentId);
+    }
+
+    // 13. Teacher & Official Duty Attendance
+    match /teacherAttendance/{recordId} {
+      allow get: if isValidId(recordId) && (isAdminOrSi() || hasStaffPerm('teacherAttendance'));
+      allow list: if isAdminOrSi() || (hasStaffPerm('teacherAttendance') && resource.data.status in ['present', 'absent', 'on_duty']);
+      allow create: if isValidId(recordId)
+        && isValidTeacherAttendance(incoming())
+        && incoming().createdAt == request.time
+        && (isAdminOrSi() || hasStaffPerm('teacherAttendance'));
+      allow update: if isValidId(recordId)
+        && isValidTeacherAttendance(incoming())
+        && incoming().createdAt == existing().createdAt
+        && (isAdminOrSi() || (
+          hasStaffPerm('teacherAttendance')
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'teacherName', 'designation', 'schoolOrUnit', 'panchayatName',
+            'status', 'remarks', 'recordedBy', 'updatedAt'
+          ])
+        ));
+      allow delete: if isAdminOrSi() && isValidId(recordId);
+    }
+
+    // 14. Field Event Judge Entries
+    match /fieldEntries/{entryId} {
+      allow get: if isValidId(entryId) && (isAdminOrSi() || hasStaffPerm('fieldDataEntry'));
+      allow list: if isAdminOrSi() || (hasStaffPerm('fieldDataEntry') && resource.data.outcome in ['1st', '2nd', '3rd', 'qualified', 'participated', 'dns_foul']);
+      allow create: if isValidId(entryId)
+        && isValidFieldEntry(incoming())
+        && incoming().createdAt == request.time
+        && (isAdminOrSi() || hasStaffPerm('fieldDataEntry'));
+      allow update: if isValidId(entryId)
+        && isValidFieldEntry(incoming())
+        && incoming().createdAt == existing().createdAt
+        && (isAdminOrSi() || (
+          hasStaffPerm('fieldDataEntry')
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'eventId', 'eventName', 'groupCode', 'gender', 'round',
+            'chestNumber', 'studentName', 'schoolName', 'panchayatName',
+            'performance', 'attempts', 'outcome', 'remarks', 'recordedBy', 'updatedAt'
+          ])
+        ));
+      allow delete: if isAdminOrSi() && isValidId(entryId);
+    }
+
+    // 15. Live Scrolling Notices (Active notices publicly readable on front page; Admin & SI write)
+    match /liveNotices/{noticeId} {
+      allow get: if isValidId(noticeId) && (existing().active == true || isAdminOrSi());
+      allow list: if resource.data.active == true || isAdminOrSi();
+      allow create: if isAdminOrSi()
+        && isValidId(noticeId)
+        && isValidLiveNotice(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdminOrSi()
+        && isValidId(noticeId)
+        && isValidLiveNotice(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdminOrSi() && isValidId(noticeId);
+    }
+
+    // 16. Certificate Writing Desk Status (Strict mark-written-only for declared results; never alters results)
+    match /certificateStatus/{certKey} {
+      allow get: if isValidId(certKey) && (isAdminOrSi() || hasStaffPerm('certificateWriting'));
+      allow list: if isAdminOrSi() || (hasStaffPerm('certificateWriting') && resource.data.written in [true, false]);
+      allow create: if isValidId(certKey)
+        && isValidCertificateStatus(incoming(), certKey)
+        && exists(/databases/$(database)/documents/results/$(incoming().resultId))
+        && (isAdminOrSi() || hasStaffPerm('certificateWriting'));
+      allow update: if isValidId(certKey)
+        && isValidCertificateStatus(incoming(), certKey)
+        && incoming().resultId == existing().resultId
+        && incoming().eventId == existing().eventId
+        && incoming().groupCode == existing().groupCode
+        && incoming().gender == existing().gender
+        && incoming().place == existing().place
+        && (isAdminOrSi() || (
+          hasStaffPerm('certificateWriting')
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'written', 'writtenBy', 'remarks', 'updatedAt'
+          ])
+        ));
+      allow delete: if isAdminOrSi() && isValidId(certKey);
+    }
+
+    // 17. Immutable Activity Logs (Strictly Admin-only read; atomic create with convenor submission, or authenticated SI/Admin/Staff create)
+    match /activityLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isValidActivityLog(incoming())
+        && incoming().createdAt == request.time
+        && (!('reverted' in incoming()) || incoming().reverted == false)
+        && !('revertedBy' in incoming())
+        && !('revertedAt' in incoming())
+        && (
+          (isAdmin() && incoming().actorRole == 'admin' && incoming().actorId == request.auth.uid)
+          || (isSiOfficial() && incoming().actorRole == 'si' && incoming().actorId == request.auth.uid)
+          || (
+            isActiveStaff()
+            && incoming().actorRole == 'staff'
+            && incoming().actorId == request.auth.uid
+            && incoming().actionType in ['certificate_generated', 'edit']
+          )
+          || (
+            isRegistrationOpen()
+            && incoming().actorRole == 'coordinator'
+            && incoming().actorId == 'convenor'
+            && incoming().actionType == 'submission'
+            && 'registrationId' in incoming()
+            && existsAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId))
+          )
+        );
+      allow update: if isAdmin()
+        && isValidId(logId)
+        && isValidActivityLog(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['reverted', 'revertedBy', 'revertedAt'])
+        && (!('reverted' in existing()) || existing().reverted == false)
+        && incoming().reverted == true
+        && incoming().revertedBy is string && incoming().revertedBy.size() >= 2 && incoming().revertedBy.size() <= 120
+        && incoming().revertedAt == request.time;
+      allow delete: if isPrimaryAdmin() && isValidId(logId);
+    }
+
+    // 18. Per-Circle Submission Locks (Auto-closed atomically on Circle Convenor submission; District Admin & DPSC Official can reopen or close)
+    match /panchayatLocks/{panchayatId} {
+      allow get: if isValidPanchayatId(panchayatId);
+      allow list: if resource.data.closed == true || isAdminOrSi();
+      allow create: if isValidPanchayatId(panchayatId)
+        && isValidPanchayatLock(incoming(), panchayatId)
+        && (
+          isAdminOrSi() || (
+            isRegistrationOpen()
+            && incoming().closed == true
+            && 'lastRegistrationId' in incoming()
+            && isValidId(incoming().lastRegistrationId)
+            && existsAfter(/databases/$(database)/documents/registrations/$(incoming().lastRegistrationId))
+            && getAfter(/databases/$(database)/documents/registrations/$(incoming().lastRegistrationId)).data.panchayatId == panchayatId
+          )
+        );
+      allow update: if isValidPanchayatId(panchayatId)
+        && isValidPanchayatLock(incoming(), panchayatId)
+        && (
+          isAdminOrSi() || (
+            isRegistrationOpen()
+            && existing().closed == false
+            && incoming().closed == true
+            && 'lastRegistrationId' in incoming()
+            && isValidId(incoming().lastRegistrationId)
+            && existsAfter(/databases/$(database)/documents/registrations/$(incoming().lastRegistrationId))
+            && getAfter(/databases/$(database)/documents/registrations/$(incoming().lastRegistrationId)).data.panchayatId == panchayatId
+          )
+        );
+      allow delete: if isAdmin() && isValidPanchayatId(panchayatId);
+    }
+
+    // 19. District Sports Officials Directory (District Admin & DPSC Official management for CR80 Identity Cards)
+    match /districtOfficials/{officialId} {
+      allow get: if isValidId(officialId) && isAdminOrSi();
+      allow list: if isAdminOrSi();
+      allow create: if isAdminOrSi()
+        && isValidId(officialId)
+        && isValidDistrictOfficial(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdminOrSi()
+        && isValidId(officialId)
+        && isValidDistrictOfficial(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdminOrSi() && isValidId(officialId);
+    }
+
+    // 20. Authorized Judge Accounts (District Admin & DPSC Official manage; Judge reads own record only; never stores passwords)
+    match /judgeAccounts/{judgeUid} {
+      allow get: if isValidId(judgeUid) && (
+        isAdminOrSi() || (isSignedIn() && request.auth.uid == judgeUid)
+      );
+      allow list: if isAdminOrSi();
+      allow create: if isAdminOrSi()
+        && isValidId(judgeUid)
+        && isValidJudgeAccount(incoming(), judgeUid)
+        && incoming().createdAt == request.time;
+      allow update: if isAdminOrSi()
+        && isValidId(judgeUid)
+        && isValidJudgeAccount(incoming(), judgeUid)
+        && incoming().createdAt == existing().createdAt
+        && incoming().loginId == existing().loginId;
+      allow delete: if isAdminOrSi() && isValidId(judgeUid);
+    }
+
+    // 21. Provisional Judge Result Submissions (Active Judges create/resubmit pending entries only; Admin/SI approve & publish to results)
+    match /judgeResultSubmissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (
+        isAdminOrSi() || (isActiveJudge() && existing().judgeUid == request.auth.uid)
+      );
+      allow list: if isAdminOrSi() || (isSignedIn() && resource.data.judgeUid == request.auth.uid);
+      allow create: if isValidId(submissionId)
+        && isValidJudgeResultSubmission(incoming())
+        && isActiveJudge()
+        && incoming().judgeUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && (!('adminRemarks' in incoming()) || incoming().adminRemarks == '')
+        && (!('reviewedBy' in incoming()) || incoming().reviewedBy == '')
+        && (!('publishedToLive' in incoming()) || incoming().publishedToLive == false);
+      allow update: if isValidId(submissionId)
+        && isValidJudgeResultSubmission(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().judgeUid == existing().judgeUid
+        && incoming().slotKey == existing().slotKey
+        && (
+          isAdminOrSi() || (
+            isActiveJudge()
+            && existing().judgeUid == request.auth.uid
+            && existing().status in ['pending', 'rejected']
+            && incoming().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'firstPlace', 'secondPlace', 'thirdPlace', 'judgeNotes', 'judgeName', 'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdminOrSi() && isValidId(submissionId);
+    }
+
+    // 22. Home Page Official Dignitaries (Active dignitaries publicly readable; District Admin & DPSC Official write)
+    match /homeDignitaries/{dignitaryId} {
+      allow get: if isValidId(dignitaryId) && (existing().active == true || isAdminOrSi());
+      allow list: if resource.data.active == true || isAdminOrSi();
+      allow create: if isAdminOrSi()
+        && isValidId(dignitaryId)
+        && isValidHomeDignitary(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdminOrSi()
+        && isValidId(dignitaryId)
+        && isValidHomeDignitary(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdminOrSi() && isValidId(dignitaryId);
+    }
+
+    // 23. Pre-Sports Day Room Allocations (Contains coordinator phone PII — strictly District Admin & DPSC Official)
+    match /roomAllocations/{allocationId} {
+      allow get: if isValidId(allocationId) && isAdminOrSi();
+      allow list: if isAdminOrSi();
+      allow create: if isAdminOrSi()
+        && isValidId(allocationId)
+        && isValidRoomAllocation(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdminOrSi()
+        && isValidId(allocationId)
+        && isValidRoomAllocation(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdminOrSi() && isValidId(allocationId);
+    }
+
+    // 24. Pre-Sports Day Food Coupon Allocations (Contains in-charge phone PII — strictly District Admin & DPSC Official)
+    match /foodCouponAllocations/{allocationId} {
+      allow get: if isValidId(allocationId) && isAdminOrSi();
+      allow list: if isAdminOrSi();
+      allow create: if isAdminOrSi()
+        && isValidId(allocationId)
+        && isValidFoodCouponAllocation(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdminOrSi()
+        && isValidId(allocationId)
+        && isValidFoodCouponAllocation(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdminOrSi() && isValidId(allocationId);
+    }
+  }
+}

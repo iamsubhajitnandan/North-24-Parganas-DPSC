@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+@theme {
+  /* Modern Editorial Sans + Crisp Bengali Pairing (2+1 Font Rule) */
+  --font-display: "Plus Jakarta Sans", "Baloo Da 2", system-ui, sans-serif;
+  --font-sans: "DM Sans", "Hind Siliguri", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* 60% Crisp Alabaster Editorial Canvas */
+  --color-canvas: #fcfaf7;
+  /* 30% Warm Architectural Surfaces & Hairlines */
+  --color-surface: #f6efe7;
+  --color-surface-strong: #ede1d2;
+  --color-line: #e7dbd0;
+
+  /* Crisp High-Contrast Espresso Ink */
+  --color-ink: #1c1008;
+  --color-ink-muted: #655243;
+
+  /* Deep Royal Saffron-Espresso Anchor (Luxury dark bands & headings) */
+  --color-ochre-deep: #261207;
+  --color-ochre-dark: #180b04;
+  --color-ochre: #9a3412;
+  --color-ochre-light: #ffedd5;
+
+  /* 10% Radiant Authentic Saffron (গেরুয়া) Accent */
+  --color-saffron: #ea580c;
+  --color-saffron-hover: #c2410c;
+  --color-saffron-bright: #f97316;
+  --color-saffron-soft: #fff5eb;
+
+  /* Burnished Marigold Gold Accents */
+  --color-gold: #fbbf24;
+  --color-gold-deep: #b45309;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background-color: var(--color-canvas);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button, a, input, select, textarea {
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-saffron);
+    outline-offset: 2px;
+  }
+}
+
+/* Subtle Modern Saffron Card Elevation */
+.saffron-card {
+  background-color: #ffffff;
+  border: 1px solid var(--color-line);
+  box-shadow: 0 1px 2px rgba(28, 16, 8, 0.04);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.saffron-card:hover {
+  border-color: rgba(234, 88, 12, 0.42);
+  box-shadow: 0 14px 32px -16px rgba(234, 88, 12, 0.22);
+}
+
+@keyframes notice-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.notice-marquee-track {
+  display: inline-flex;
+  width: max-content;
+  animation: notice-marquee 32s linear infinite;
+  will-change: transform;
+}
+
+.notice-marquee-container:hover .notice-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notice-marquee-track {
+    animation: none !important;
+    transform: none !important;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+  .print-card {
+    box-shadow: none !important;
+    border: 1px solid #d4c5b0 !important;
+  }
+}

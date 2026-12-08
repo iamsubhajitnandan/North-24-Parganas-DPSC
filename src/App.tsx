@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AdminLoginModal } from './components/AdminLoginModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer, Header, PageBackBar } from './components/Layout';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { FirebaseProvider } from './context/FirebaseContext';
+import { FirebaseProvider, useFirebase } from './context/FirebaseContext';
 import { ToastProvider } from './context/ToastContext';
 import { AdminConsolePage } from './pages/AdminConsolePage';
 import { GuidePage } from './pages/GuidePage';
@@ -15,6 +16,19 @@ import { TrackPage } from './pages/TrackPage';
 import type { AppRoute, PanchayatId } from './types/sports';
 
 const VALID_ROUTES: AppRoute[] = ['home', 'register', 'track', 'schedule', 'guide', 'staff', 'judges', 'admin'];
+
+function isAdminHashLocation(): { isAdminTrigger: boolean; loginMode: 'admin' | 'si' } {
+  if (typeof window === 'undefined') return { isAdminTrigger: false, loginMode: 'admin' };
+  const hashClean = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
+  const pathClean = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (hashClean === 'si-login' || hashClean === 'si' || pathClean === 'si-login' || pathClean === 'si') {
+    return { isAdminTrigger: true, loginMode: 'si' };
+  }
+  if (hashClean === 'admin' || pathClean === 'admin') {
+    return { isAdminTrigger: true, loginMode: 'admin' };
+  }
+  return { isAdminTrigger: false, loginMode: 'admin' };
+}
 
 function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si'; scheduleTab: ScheduleTabMode } {
   if (typeof window === 'undefined') return { route: 'home', loginMode: 'admin', scheduleTab: 'schedule' };
@@ -51,21 +65,51 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
 }
 
 function AppShell() {
+  const { authReady, roleLoading, hasAdminConsoleAccess } = useFirebase();
   const initialLoc = resolveRouteFromLocation();
-  const [activeRoute, setActiveRoute] = useState<AppRoute>(() => initialLoc.route);
+  const initialAdminTrigger = isAdminHashLocation();
+
+  const [activeRoute, setActiveRoute] = useState<AppRoute>(() =>
+    initialAdminTrigger.isAdminTrigger ? 'home' : initialLoc.route
+  );
   const [adminLoginMode, setAdminLoginMode] = useState<'admin' | 'si'>(() => initialLoc.loginMode);
+  const [adminModalOpen, setAdminModalOpen] = useState<boolean>(() => initialAdminTrigger.isAdminTrigger);
   const [scheduleTab, setScheduleTab] = useState<ScheduleTabMode>(() => initialLoc.scheduleTab);
-  const [routeHistory, setRouteHistory] = useState<AppRoute[]>(() => [initialLoc.route]);
+  const [routeHistory, setRouteHistory] = useState<AppRoute[]>(() => [
+    initialAdminTrigger.isAdminTrigger ? 'home' : initialLoc.route,
+  ]);
   const [trackRefCode, setTrackRefCode] = useState<string>('');
   const [preselectedPanchayatId, setPreselectedPanchayatId] = useState<PanchayatId | ''>('');
 
+  // Automatically enter Admin Console once authenticated while the #admin login modal is open
+  useEffect(() => {
+    if (!authReady || roleLoading) return;
+    if (adminModalOpen && hasAdminConsoleAccess) {
+      setAdminModalOpen(false);
+      setActiveRoute('admin');
+      setRouteHistory((prev) => (prev[prev.length - 1] === 'admin' ? prev : [...prev.slice(-19), 'admin']));
+    }
+  }, [authReady, roleLoading, adminModalOpen, hasAdminConsoleAccess]);
+
   useEffect(() => {
     const syncRouteFromBrowser = () => {
+      const adminTrigger = isAdminHashLocation();
+      if (adminTrigger.isAdminTrigger) {
+        setAdminLoginMode(adminTrigger.loginMode);
+        if (hasAdminConsoleAccess) {
+          setAdminModalOpen(false);
+          setActiveRoute('admin');
+          setRouteHistory((prev) => (prev[prev.length - 1] === 'admin' ? prev : [...prev.slice(-19), 'admin']));
+        } else {
+          // Keep homepage visible and automatically open the Admin Login modal
+          setAdminModalOpen(true);
+        }
+        return;
+      }
+
+      setAdminModalOpen(false);
       const next = resolveRouteFromLocation();
       setActiveRoute(next.route);
-      if (next.route === 'admin') {
-        setAdminLoginMode(next.loginMode);
-      }
       if (next.route === 'schedule') {
         setScheduleTab(next.scheduleTab);
       }
@@ -84,7 +128,18 @@ function AppShell() {
       window.removeEventListener('hashchange', syncRouteFromBrowser);
       window.removeEventListener('popstate', syncRouteFromBrowser);
     };
-  }, []);
+  }, [hasAdminConsoleAccess]);
+
+  const handleCloseAdminModal = useCallback(() => {
+    setAdminModalOpen(false);
+    if (typeof window !== 'undefined') {
+      const hashClean = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
+      if (hashClean === 'admin' || hashClean === 'si' || hashClean === 'si-login') {
+        const fallbackHash = activeRoute === 'home' || activeRoute === 'admin' ? '' : `#${activeRoute}`;
+        window.history.replaceState({ route: activeRoute === 'admin' ? 'home' : activeRoute }, '', fallbackHash || window.location.pathname);
+      }
+    }
+  }, [activeRoute]);
 
   const handleNavigate = useCallback(
     (
@@ -101,7 +156,18 @@ function AppShell() {
         setPreselectedPanchayatId(panchayatId ?? '');
       }
       if (route === 'admin') {
-        setAdminLoginMode(loginMode ?? 'admin');
+        const nextMode = loginMode ?? 'admin';
+        setAdminLoginMode(nextMode);
+        if (!hasAdminConsoleAccess) {
+          setAdminModalOpen(true);
+          if (typeof window !== 'undefined') {
+            const targetHash = nextMode === 'si' ? '#si-login' : '#admin';
+            if (window.location.hash !== targetHash) {
+              window.history.pushState({ route: 'admin', loginMode: nextMode }, '', targetHash);
+            }
+          }
+          return;
+        }
       }
       if (route === 'schedule') {
         setScheduleTab(nextScheduleTab ?? 'schedule');
@@ -130,7 +196,7 @@ function AppShell() {
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [activeRoute]
+    [activeRoute, hasAdminConsoleAccess]
   );
 
   const previousRoute: AppRoute | null =
@@ -173,6 +239,11 @@ function AppShell() {
       </main>
       <Footer onNavigate={handleNavigate} />
       <OfflineIndicator activeRoute={activeRoute} onOpenSchedule={() => handleNavigate('schedule')} />
+      <AdminLoginModal
+        open={adminModalOpen && !hasAdminConsoleAccess}
+        initialMode={adminLoginMode}
+        onClose={handleCloseAdminModal}
+      />
     </div>
   );
 }

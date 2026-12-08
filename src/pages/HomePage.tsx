@@ -361,29 +361,33 @@ export function HomePage({
                 </form>
               </div>
 
-              {/* 2x2 Official Portal Quick Access Tiles */}
+              {/* Field & Desk Quick Access Tiles (Admin buttons intentionally hidden on public homepage; access via #admin) */}
               <div className="pt-5 border-t border-line space-y-3">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-                  Authorized Official Portals
+                  Field &amp; Ground Desks
                 </p>
                 <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('admin', undefined, undefined, 'si')}
-                    className="group flex items-center gap-2 px-3 py-2.5 rounded-xl bg-saffron-soft border border-saffron/25 text-ochre-deep hover:bg-saffron hover:text-white hover:border-saffron text-xs font-bold transition-colors cursor-pointer text-left"
-                  >
-                    <ShieldCheck className="size-4 text-saffron shrink-0 group-hover:text-white transition-colors" />
-                    <span className="truncate">{isSiOfficial ? 'DPSC Console' : 'DPSC Official'}</span>
-                  </button>
+                  {isSiOfficial && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('admin', undefined, undefined, 'si')}
+                      className="group flex items-center gap-2 px-3 py-2.5 rounded-xl bg-saffron-soft border border-saffron/25 text-ochre-deep hover:bg-saffron hover:text-white hover:border-saffron text-xs font-bold transition-colors cursor-pointer text-left"
+                    >
+                      <ShieldCheck className="size-4 text-saffron shrink-0 group-hover:text-white transition-colors" />
+                      <span className="truncate">DPSC Console</span>
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('admin', undefined, undefined, 'admin')}
-                    className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-surface border border-line text-ochre-deep hover:border-saffron hover:text-saffron text-xs font-bold transition-colors cursor-pointer text-left"
-                  >
-                    <UserCheck className="size-4 text-saffron shrink-0" />
-                    <span className="truncate">{isAdmin ? 'Admin Console' : 'District Admin'}</span>
-                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('admin', undefined, undefined, 'admin')}
+                      className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-saffron-soft border border-saffron/25 text-ochre-deep hover:bg-saffron hover:text-white hover:border-saffron text-xs font-bold transition-colors cursor-pointer text-left"
+                    >
+                      <UserCheck className="size-4 text-saffron shrink-0" />
+                      <span className="truncate">Admin Console</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"

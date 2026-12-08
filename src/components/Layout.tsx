@@ -54,35 +54,40 @@ export function Header({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Single smart primary portal CTA adhering strictly to the 3-Zone Top Bar Contract
+  // Single smart primary portal CTA adhering strictly to the 3-Zone Top Bar Contract (no visible Admin button for public visitors)
   const primaryPortalAction = (() => {
     if (isAdmin) {
       return {
         label: activeRoute === 'admin' ? 'Staff Desk' : 'Admin Console',
         onClick: () => go(activeRoute === 'admin' ? 'staff' : 'admin', activeRoute === 'admin' ? undefined : 'admin'),
+        showShield: true,
       };
     }
     if (isSiOfficial) {
       return {
         label: activeRoute === 'admin' ? 'Staff Desk' : 'DPSC Console',
         onClick: () => go(activeRoute === 'admin' ? 'staff' : 'admin', activeRoute === 'admin' ? undefined : 'si'),
+        showShield: true,
       };
     }
     if (isActiveJudge) {
       return {
         label: 'Judges Desk',
         onClick: () => go('judges'),
+        showShield: true,
       };
     }
     if (isActiveStaff) {
       return {
-        label: activeRoute === 'staff' ? 'Admin Login' : 'Field Staff Desk',
-        onClick: () => go(activeRoute === 'staff' ? 'admin' : 'staff', activeRoute === 'staff' ? 'admin' : undefined),
+        label: 'Field Staff Desk',
+        onClick: () => go('staff'),
+        showShield: true,
       };
     }
     return {
-      label: 'Official Login',
-      onClick: () => go('admin', 'admin'),
+      label: 'Participant Entry',
+      onClick: () => go('register'),
+      showShield: false,
     };
   })();
 
@@ -147,12 +152,12 @@ export function Header({
             type="button"
             onClick={primaryPortalAction.onClick}
             className={`hidden sm:inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              activeRoute === 'admin' || activeRoute === 'staff' || activeRoute === 'judges'
+              activeRoute === 'admin' || activeRoute === 'staff' || activeRoute === 'judges' || activeRoute === 'register'
                 ? 'bg-ochre-deep text-white hover:bg-ochre-dark'
                 : 'bg-saffron text-white hover:bg-saffron-hover shadow-[0_4px_14px_rgba(234,88,12,0.26)]'
             }`}
           >
-            <ShieldCheck className="size-3.5 shrink-0" />
+            {primaryPortalAction.showShield && <ShieldCheck className="size-3.5 shrink-0" />}
             {primaryPortalAction.label}
           </button>
 
@@ -190,31 +195,27 @@ export function Header({
 
           <div className="pt-3 mt-3 border-t border-line space-y-2">
             <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-              Official Portals
+              Field &amp; Desk Portals
             </p>
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => go('admin', 'si')}
-                className={`px-3 py-2.5 rounded-xl text-xs font-bold text-center transition-colors cursor-pointer border ${
-                  isSiOfficial
-                    ? 'bg-ochre-deep text-white border-ochre-deep'
-                    : 'bg-saffron-soft text-saffron border-saffron/25 hover:bg-saffron hover:text-white'
-                }`}
-              >
-                {isSiOfficial ? 'DPSC Console' : 'DPSC Official'}
-              </button>
-              <button
-                type="button"
-                onClick={() => go('admin', 'admin')}
-                className={`px-3 py-2.5 rounded-xl text-xs font-bold text-center transition-colors cursor-pointer ${
-                  activeRoute === 'admin' && isAdmin
-                    ? 'bg-ochre-deep text-white'
-                    : 'bg-saffron text-white hover:bg-saffron-hover'
-                }`}
-              >
-                {isAdmin ? 'Admin Console' : 'District Admin'}
-              </button>
+              {isSiOfficial && (
+                <button
+                  type="button"
+                  onClick={() => go('admin', 'si')}
+                  className="px-3 py-2.5 rounded-xl text-xs font-bold text-center transition-colors cursor-pointer bg-ochre-deep text-white"
+                >
+                  DPSC Console
+                </button>
+              )}
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => go('admin', 'admin')}
+                  className="px-3 py-2.5 rounded-xl text-xs font-bold text-center transition-colors cursor-pointer bg-saffron text-white hover:bg-saffron-hover"
+                >
+                  Admin Console
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => go('judges')}
@@ -368,12 +369,6 @@ export function Footer({
             </button>
             <button type="button" onClick={() => go('judges')} className="text-left text-gold hover:text-amber-200 font-semibold transition-colors cursor-pointer">
               Judges Result Entry
-            </button>
-            <button type="button" onClick={() => go('admin', 'si')} className="text-left hover:text-gold transition-colors cursor-pointer">
-              DPSC Official Login
-            </button>
-            <button type="button" onClick={() => go('admin', 'admin')} className="text-left hover:text-gold transition-colors cursor-pointer">
-              District Admin
             </button>
           </div>
         </div>

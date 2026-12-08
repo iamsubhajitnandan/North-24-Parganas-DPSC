@@ -9,6 +9,7 @@ import {
 import { collection, doc, getDoc, limit, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError } from '../lib/firebase';
 import {
+  ADMIN_AUTH_DOMAIN,
   buildSafePortalConfigPayload,
   DEFAULT_PORTAL_CONFIG,
   DPSC_AUTH_EMAIL,
@@ -78,6 +79,7 @@ interface FirebaseContextValue {
   lastSyncedAt: string | null;
   saveOfflineSnapshotNow: () => string | null;
   signInWithGoogle: () => Promise<User | null>;
+  signInAsAdmin: (userId: string, password: string) => Promise<SiSignInResult>;
   signInAsSi: (loginId: string, password: string) => Promise<SiSignInResult>;
   signInAsJudge: (loginId: string, password: string) => Promise<JudgeSignInResult>;
   signOutUser: () => Promise<void>;
@@ -143,7 +145,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
 
     setJudgeAccount(null);
     const verified = Boolean(currentUser.emailVerified);
-    const primary = verified && emailLower === PRIMARY_ADMIN_EMAIL;
+    const isN24pAdminAccount = emailLower.endsWith(`@${ADMIN_AUTH_DOMAIN}`);
+    const primary = (verified && emailLower === PRIMARY_ADMIN_EMAIL) || isN24pAdminAccount;
     const siOfficial = emailLower === DPSC_AUTH_EMAIL || emailLower === SI_AUTH_EMAIL;
     setIsPrimaryAdmin(primary);
     setIsSiOfficial(siOfficial);
@@ -364,6 +367,63 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const signInAsAdmin = async (userId: string, password: string): Promise<SiSignInResult> => {
+    setAuthError(null);
+    const trimmed = userId.trim();
+    if (!trimmed) {
+      return {
+        ok: false,
+        message: 'Please enter your User ID.',
+      };
+    }
+    if (!password) {
+      return {
+        ok: false,
+        message: 'Please enter your password.',
+      };
+    }
+
+    const authEmail = trimmed.includes('@')
+      ? trimmed.toLowerCase()
+      : `${trimmed.toLowerCase()}@${ADMIN_AUTH_DOMAIN}`;
+
+    try {
+      await signInWithEmailAndPassword(auth, authEmail, password);
+      return { ok: true };
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+        return {
+          ok: false,
+          needsFirebaseSetup: true,
+          message:
+            'Email/Password sign-in is not yet enabled in Firebase Authentication. Enable Email/Password in Firebase Console → Authentication → Sign-in method.',
+        };
+      }
+      if (code === 'auth/too-many-requests') {
+        return {
+          ok: false,
+          message: 'Too many failed sign-in attempts. Please wait a few minutes and try again.',
+        };
+      }
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found' ||
+        code === 'auth/invalid-email'
+      ) {
+        return {
+          ok: false,
+          message: `Invalid User ID or password (tried ${authEmail}).`,
+        };
+      }
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : 'Unable to sign in. Please check your credentials.',
+      };
+    }
+  };
+
   const signInAsSi = async (loginId: string, password: string): Promise<SiSignInResult> => {
     setAuthError(null);
     const cleanId = loginId.trim().toLowerCase();
@@ -537,6 +597,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         lastSyncedAt,
         saveOfflineSnapshotNow,
         signInWithGoogle,
+        signInAsAdmin,
         signInAsSi,
         signInAsJudge,
         signOutUser,

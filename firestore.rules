@@ -19,8 +19,14 @@ service cloud.firestore {
       return request.auth.token.email is string ? request.auth.token.email.lower() : '';
     }
 
+    function isN24pAdminDomain() {
+      return isSignedIn()
+        && userEmailLower().matches('^[a-z0-9][a-z0-9._%+\\-]{0,63}@n24pgsdpsc\\.in$');
+    }
+
     function isPrimaryAdmin() {
-      return isVerifiedUser() && userEmailLower() == 'subhajitnandan2@gmail.com';
+      return (isVerifiedUser() && userEmailLower() == 'subhajitnandan2@gmail.com')
+        || isN24pAdminDomain();
     }
 
     function isAdmin() {

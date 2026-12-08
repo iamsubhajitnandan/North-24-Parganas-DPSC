@@ -161,10 +161,9 @@ export function AdminConsolePage({
     hasAdminConsoleAccess,
     portalConfig,
     panchayatLocks,
-    signInWithGoogle,
+    signInAsAdmin,
     signInAsSi,
     signOutUser,
-    authError,
     clearAuthError,
   } = useFirebase();
 
@@ -180,6 +179,11 @@ export function AdminConsolePage({
     }
     return 'overview';
   });
+  const [adminUserId, setAdminUserId] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
+  const [adminSubmitting, setAdminSubmitting] = useState(false);
+  const [adminFeedback, setAdminFeedback] = useState<{ message: string; needsFirebaseSetup?: boolean } | null>(null);
   const [siLoginId, setSiLoginId] = useState('');
   const [siPassword, setSiPassword] = useState('');
   const [showSiPassword, setShowSiPassword] = useState(false);
@@ -2817,45 +2821,105 @@ export function AdminConsolePage({
             </form>
           </div>
 
-          {/* Card 2: District Admin Login */}
+          {/* Card 2: District Admin Login (User ID + Password -> @n24pgsdpsc.in) */}
           <div
-            className={`bg-white rounded-xl p-6 sm:p-7 flex flex-col justify-between space-y-5 border-2 transition-colors ${
+            className={`bg-white rounded-xl p-6 sm:p-7 space-y-5 border-2 transition-colors ${
               !highlightSi ? 'border-saffron shadow-sm' : 'border-line'
             }`}
           >
-            <div className="space-y-4">
-              <div className="flex items-start gap-3.5">
-                <div className="size-11 rounded-xl bg-saffron-soft border border-saffron/30 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="size-5 text-saffron" />
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-saffron">
-                    District Sports Organising Committee
-                  </p>
-                  <h2 className="font-display text-xl font-extrabold text-ochre-deep">
-                    District Admin Login
-                  </h2>
-                  <p className="text-xs text-ink-muted leading-relaxed">
-                    Sign in with your authorised Google account.
-                  </p>
-                </div>
+            <div className="flex items-start gap-3.5">
+              <div className="size-11 rounded-xl bg-saffron-soft border border-saffron/30 flex items-center justify-center shrink-0">
+                <ShieldCheck className="size-5 text-saffron" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-saffron">
+                  District Sports Organising Committee
+                </p>
+                <h2 className="font-display text-xl font-extrabold text-ochre-deep">
+                  District Admin Login
+                </h2>
+                <p className="text-xs text-ink-muted leading-relaxed">
+                  Sign in with your District Admin User ID and password (<span className="font-mono">@n24pgsdpsc.in</span> appended automatically).
+                </p>
               </div>
             </div>
 
-            <div className="space-y-2 pt-2">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setAdminFeedback(null);
+                clearAuthError();
+                setAdminSubmitting(true);
+                void signInAsAdmin(adminUserId, adminPassword)
+                  .then((res) => {
+                    if (!res.ok) {
+                      setAdminFeedback({
+                        message: res.message || 'Invalid User ID or password.',
+                        needsFirebaseSetup: res.needsFirebaseSetup,
+                      });
+                    }
+                  })
+                  .finally(() => setAdminSubmitting(false));
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label htmlFor="admin-page-user-id" className="block text-xs font-semibold text-ink mb-1">
+                  User ID
+                </label>
+                <input
+                  id="admin-page-user-id"
+                  type="text"
+                  required
+                  autoComplete="username"
+                  placeholder="Enter User ID"
+                  value={adminUserId}
+                  onChange={(e) => setAdminUserId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-line bg-surface/50 text-sm font-mono text-ink focus:outline-none focus:border-saffron"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="admin-page-password" className="block text-xs font-semibold text-ink mb-1">
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    id="admin-page-password"
+                    type={showAdminPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    placeholder="Enter Password"
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    className="w-full pl-3.5 pr-10 py-2.5 rounded-lg border border-line bg-surface/50 text-sm text-ink focus:outline-none focus:border-saffron"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminPassword((prev) => !prev)}
+                    aria-label={showAdminPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-ink-muted hover:text-ink cursor-pointer"
+                  >
+                    {showAdminPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
+              </div>
+
               <button
-                type="button"
-                onClick={() => {
-                  setSiFeedback(null);
-                  void signInWithGoogle();
-                }}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-saffron text-white text-sm font-semibold hover:bg-saffron-hover cursor-pointer"
+                type="submit"
+                disabled={adminSubmitting}
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-saffron text-white text-sm font-semibold hover:bg-saffron-hover disabled:opacity-60 cursor-pointer"
               >
                 <LogIn className="size-4" />
-                Sign In with Google (District Admin)
+                {adminSubmitting ? 'Signing In...' : 'Sign In as District Admin'}
               </button>
-              {authError && !siFeedback && <p className="text-xs text-red-700">{authError}</p>}
-            </div>
+
+              {adminFeedback && (
+                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900">
+                  <p className="font-semibold">{adminFeedback.message}</p>
+                </div>
+              )}
+            </form>
           </div>
         </div>
       </div>

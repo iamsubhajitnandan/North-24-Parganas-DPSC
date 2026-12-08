@@ -292,7 +292,7 @@ async function renderStylishHeaderBannerDataUrl(params: {
     ctx.font = `800 32px ${theme.canvasTitleFamily}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('GAIGHATA EAST', logoBoxX + logoBoxW / 2, logoBoxY + logoBoxH / 2 - 18);
+    ctx.fillText('DPSC NORTH 24 PGS', logoBoxX + logoBoxW / 2, logoBoxY + logoBoxH / 2 - 18);
     ctx.fillStyle = theme.accentHex;
     ctx.font = `700 22px ${theme.canvasBodyFamily}`;
     ctx.fillText('42ND ANNUAL SPORTS', logoBoxX + logoBoxW / 2, logoBoxY + logoBoxH / 2 + 22);
@@ -750,13 +750,13 @@ export function generateOfficialCircleSheetPdf(
   const pageWidth = doc.internal.pageSize.getWidth();
   const gpLabel =
     options.panchayatFilter && options.panchayatFilter !== 'ALL'
-      ? config.panchayats.find((p) => p.id === options.panchayatFilter)?.name || 'Gaighata East Circle'
-      : 'ALL 7 GRAM PANCHAYATS — GAIGHATA EAST CIRCLE';
+      ? config.panchayats.find((p) => p.id === options.panchayatFilter)?.name || 'DPSC, North 24 Parganas'
+      : 'ALL SUB-DIVISIONS — DPSC, NORTH 24 PARGANAS';
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13.5);
   doc.setTextColor(...OCHRE_DEEP);
-  doc.text('CIRCLE LEVEL SPORTS MEET - 2026 (GAIGHATA EAST CIRCLE)', pageWidth / 2, 11, { align: 'center' });
+  doc.text('DISTRICT LEVEL SPORTS MEET - 2026 (DPSC, NORTH 24 PARGANAS)', pageWidth / 2, 11, { align: 'center' });
   doc.setFontSize(10);
   doc.setTextColor(...SAFFRON);
   doc.text(cleanAscii(`NORTH 24 PARGANAS DPSC | ${gpLabel.toUpperCase()}`), pageWidth / 2, 16.5, { align: 'center' });
@@ -905,13 +905,13 @@ export function generateOfficialCircleSheetPdf(
 
   drawSignatureRow(doc, (doc.lastAutoTable?.finalY ?? 160) + 12, [
     'Panchayat Coordinator / Convenor',
-    'Secretary - Gaighata East Circle Sports',
+    'Secretary - DPSC, North 24 Parganas Sports',
     'Circle SI of Schools / Seal',
   ]);
-  drawFooters(doc, `Gaighata East Circle Sports Meet 2026 | ${gpLabel} (${options.mode === 'winners' ? 'Auto-Filled 1st Place' : 'Blank 32-Slot Form'})`);
+  drawFooters(doc, `DPSC, North 24 Parganas Sports Meet 2026 | ${gpLabel} (${options.mode === 'winners' ? 'Auto-Filled 1st Place' : 'Blank 32-Slot Form'})`);
   return saveAndReturnPdf(
     doc,
-    `Gaighata-East-Circle-2026-Official-32Slot-${options.mode === 'winners' ? 'Filled' : 'Blank'}.pdf`
+    `DPSC-North-24-Parganas-2026-Official-32Slot-${options.mode === 'winners' ? 'Filled' : 'Blank'}.pdf`
   );
 }
 
@@ -1255,7 +1255,7 @@ async function renderEventCallSheetPage(
       : 'OFFICIAL JUDGE MARKING SHEET';
 
   const sheetCodeBase = `${params.groupCode}-${params.gender[0]}-${params.eventId.slice(0, 8).toUpperCase()}`;
-  const qrCodeLabel = `GEC-${sheetMode === 'call' ? 'CALL' : 'JDG'}-${sheetCodeBase}`.slice(0, 22);
+  const qrCodeLabel = `N24P-${sheetMode === 'call' ? 'CALL' : 'JDG'}-${sheetCodeBase}`.slice(0, 22);
   const qrPayload = [
     'GEC2026',
     `TYPE:${sheetMode === 'call' ? 'CALL_SHEET' : 'JUDGE_MARKING_SHEET'}`,
@@ -2083,7 +2083,7 @@ export async function generateEventCallResultSheetPdf(
   const labelPrefix = sheetMode === 'call' ? 'Call Room Sheet' : 'Judge Marking Sheet';
   drawStylishFooters(
     doc,
-    `Gaighata East Circle Sports 2026 | ${labelPrefix}: Group ${ev.groupCode} ${ev.name} (${getParticipantSortShortLabel(sortOrder)})`,
+    `DPSC, North 24 Parganas Sports 2026 | ${labelPrefix}: Group ${ev.groupCode} ${ev.name} (${getParticipantSortShortLabel(sortOrder)})`,
     theme
   );
   const filePrefix = sheetMode === 'call' ? 'Call-Sheet' : 'Judge-Marking-Sheet';
@@ -2177,15 +2177,15 @@ export async function generateCategoryMarkingSheetsPackPdf(
       : 'WBBPE Gymnastics Marking Sheets (Max 20 Marks · D+E Score + Rules)';
   drawStylishFooters(
     doc,
-    `Gaighata East Circle Sports 2026 | ${label} (${getParticipantSortShortLabel(sortOrder)})`,
+    `DPSC, North 24 Parganas Sports 2026 | ${label} (${getParticipantSortShortLabel(sortOrder)})`,
     theme
   );
 
   const blankTag = blankOnly ? '-Blank-Template' : '';
   const filename =
     discipline === 'yoga'
-      ? `Gaighata-East-Circle-2026-WBBPE-Yoga-Marking-Sheets${blankTag}-${fontStyle}.pdf`
-      : `Gaighata-East-Circle-2026-WBBPE-Gymnastics-Marking-Sheets${blankTag}-${fontStyle}.pdf`;
+      ? `DPSC-North-24-Parganas-2026-WBBPE-Yoga-Marking-Sheets${blankTag}-${fontStyle}.pdf`
+      : `DPSC-North-24-Parganas-2026-WBBPE-Gymnastics-Marking-Sheets${blankTag}-${fontStyle}.pdf`;
   return saveAndReturnPdf(doc, filename);
 }
 
@@ -2235,7 +2235,7 @@ export function generateTiffinDistributionPdf(
   rows.push(['', 'OFFICIALS & JUDGES', 'Ground & Stage Officials', '', '0', String(counts.officials), String(counts.officials), '']);
   rows.push(['', 'GUESTS & VIPs', 'Circle & Panchayat Dignitaries', '', '0', String(counts.guests), String(counts.guests), '']);
   rows.push(['', 'EXTRA BUFFER', 'Reserve Packets', '', '0', String(counts.extraBuffer), String(counts.extraBuffer), '']);
-  rows.push(['', 'GRAND TOTAL PACKETS', 'Gaighata East Circle Sports 2026', '', String(totalStudents), String(totalTeachers + counts.officials + counts.guests + counts.extraBuffer), String(grandTotal), '']);
+  rows.push(['', 'GRAND TOTAL PACKETS', 'DPSC, North 24 Parganas Sports 2026', '', String(totalStudents), String(totalTeachers + counts.officials + counts.guests + counts.extraBuffer), String(grandTotal), '']);
 
   autoTable(doc, {
     startY,
@@ -2249,11 +2249,11 @@ export function generateTiffinDistributionPdf(
 
   drawSignatureRow(doc, (doc.lastAutoTable?.finalY ?? 150) + 14, [
     'Refreshment Committee Convenor',
-    'Treasurer - Gaighata East Circle',
+    'Treasurer - DPSC, North 24 Parganas',
     'Secretary / Circle SI of Schools',
   ]);
-  drawFooters(doc, 'Gaighata East Circle Sports 2026 | Tiffin & Refreshment Distribution Sheet');
-  return saveAndReturnPdf(doc, 'Gaighata-East-Circle-2026-Tiffin-Distribution.pdf');
+  drawFooters(doc, 'DPSC, North 24 Parganas Sports 2026 | Tiffin & Refreshment Distribution Sheet');
+  return saveAndReturnPdf(doc, 'DPSC-North-24-Parganas-2026-Tiffin-Distribution.pdf');
 }
 
 // 4. Chest Number Master Sheet PDF
@@ -2300,8 +2300,8 @@ export function generateChestMasterPdf(
     alternateRowStyles: { fillColor: OCHRE_TINT },
   });
 
-  drawFooters(doc, `Gaighata East Circle Sports 2026 | Chest Number Master Sheet (${gpText})`);
-  return saveAndReturnPdf(doc, `Gaighata-East-Circle-2026-Chest-Master-${groupFilter}.pdf`);
+  drawFooters(doc, `DPSC, North 24 Parganas Sports 2026 | Chest Number Master Sheet (${gpText})`);
+  return saveAndReturnPdf(doc, `DPSC-North-24-Parganas-2026-Chest-Master-${groupFilter}.pdf`);
 }
 
 // 5. Printable Jersey Bibs (4 per A4 Landscape Page)
@@ -2343,7 +2343,7 @@ export function generatePrintableBibsPdf(
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
-    doc.text('GAIGHATA EAST CIRCLE SPORTS 2026', x + cardW / 2, y + 6.5, { align: 'center' });
+    doc.text('DPSC NORTH 24 PARGANAS SPORTS 2026', x + cardW / 2, y + 6.5, { align: 'center' });
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     doc.text(cleanAscii(`${stu.panchayatName.toUpperCase()} | GROUP ${stu.groupCode} - ${stu.gender.toUpperCase()}`), x + cardW / 2, y + 11.8, {
@@ -2394,7 +2394,7 @@ export function generatePrintableBibsPdf(
     drawOfficialHeader(doc, config, 'PRINTABLE CHEST BIBS', 'No participants matched the selected filter.');
   }
 
-  return saveAndReturnPdf(doc, `Gaighata-East-Circle-2026-Chest-Bibs-${groupFilter}.pdf`);
+  return saveAndReturnPdf(doc, `DPSC-North-24-Parganas-2026-Chest-Bibs-${groupFilter}.pdf`);
 }
 
 // 6. Panchayat / School Submitted Candidates PDF (Works for Admin, Convenor & Public Track Admit Slip)
@@ -2469,10 +2469,10 @@ export function generateSchoolCandidatesPdf(
   drawSignatureRow(doc, (doc.lastAutoTable?.finalY ?? 150) + 14, [
     `Panchayat Convenor (${reg.panchayatName})`,
     'Head Teacher / School Seal (Where Applicable)',
-    'Verified By — Gaighata East Circle Committee',
+    'Verified By — DPSC, North 24 Parganas Sports Committee',
   ]);
-  drawFooters(doc, `Gaighata East Circle Sports 2026 | ${reg.panchayatName} (${reg.refCode})`);
-  return saveAndReturnPdf(doc, `Gaighata-East-Circle-2026-${reg.refCode}.pdf`, skipDownload);
+  drawFooters(doc, `DPSC, North 24 Parganas Sports 2026 | ${reg.panchayatName} (${reg.refCode})`);
+  return saveAndReturnPdf(doc, `DPSC-North-24-Parganas-2026-${reg.refCode}.pdf`, skipDownload);
 }
 
 // 7. Reporting Desk & Verification Sheet PDF
@@ -2514,8 +2514,8 @@ export function generateReportingDeskPdf(registrations: SchoolRegistration[], co
     alternateRowStyles: { fillColor: OCHRE_TINT },
   });
 
-  drawFooters(doc, 'Gaighata East Circle Sports 2026 | Reporting Desk Sheet');
-  return saveAndReturnPdf(doc, 'Gaighata-East-Circle-2026-Reporting-Desk.pdf');
+  drawFooters(doc, 'DPSC, North 24 Parganas Sports 2026 | Reporting Desk Sheet');
+  return saveAndReturnPdf(doc, 'DPSC-North-24-Parganas-2026-Reporting-Desk.pdf');
 }
 
 // 8. Final Published Results & Championship Medal Tally PDF
@@ -2631,11 +2631,11 @@ export function generateFinalResultsTallyPdf(results: EventResultRecord[], confi
 
   drawSignatureRow(doc, (doc.lastAutoTable?.finalY ?? 150) + 16, [
     'Chief Judge / Recorder',
-    'Secretary - Gaighata East Circle Sports',
+    'Secretary - DPSC, North 24 Parganas Sports',
     'Circle SI of Schools / Seal',
   ]);
-  drawFooters(doc, 'Gaighata East Circle Sports 2026 | Final Results & Medal Tally');
-  return saveAndReturnPdf(doc, 'Gaighata-East-Circle-2026-Final-Results-Medal-Tally.pdf');
+  drawFooters(doc, 'DPSC, North 24 Parganas Sports 2026 | Final Results & Medal Tally');
+  return saveAndReturnPdf(doc, 'DPSC-North-24-Parganas-2026-Final-Results-Medal-Tally.pdf');
 }
 
 // 9. Single-Click All Events Combined PDF (Master Index + Every Event x Gender Call / Judge Sheet in ONE PDF)
@@ -2740,7 +2740,7 @@ export async function generateAllEventsCombinedPdf(
   // Optional Page 1: Master Events Index & Entrants Summary with Stylish Logo + QR Banner
   if (includeMasterIndex) {
     const totalEntries = eventSheets.reduce((sum, s) => sum + s.entrants.length, 0);
-    const indexQrCode = `GEC-PACK-${sheetMode === 'call' ? 'CALL' : 'JDG'}-${gpFilter === 'ALL' ? 'ALL' : gpFilter.toUpperCase()}`.slice(0, 22);
+    const indexQrCode = `N24P-PACK-${sheetMode === 'call' ? 'CALL' : 'JDG'}-${gpFilter === 'ALL' ? 'ALL' : gpFilter.toUpperCase()}`.slice(0, 22);
     const filterSummaryParts: string[] = [];
     if (groupFilter !== 'ALL') filterSummaryParts.push(`Grp ${groupFilter}`);
     if (genderFilter !== 'ALL') filterSummaryParts.push(genderFilter);
@@ -2854,7 +2854,7 @@ export async function generateAllEventsCombinedPdf(
   const packTypeLabel = sheetMode === 'call' ? 'All Events Call Room Pack' : 'All Events Judge Marking Pack';
   drawStylishFooters(
     doc,
-    `Gaighata East Circle Sports 2026 | ${packTypeLabel} (${gpLabel} · ${sortLabel})`,
+    `DPSC, North 24 Parganas Sports 2026 | ${packTypeLabel} (${gpLabel} · ${sortLabel})`,
     theme
   );
   const suffixParts = [
@@ -2867,7 +2867,7 @@ export async function generateAllEventsCombinedPdf(
   const modeSuffix = sheetMode === 'call' ? 'CALL-SHEETS' : 'JUDGE-SHEETS';
   return saveAndReturnPdf(
     doc,
-    `Gaighata-East-Circle-2026-${modeSuffix}-${suffixParts.join('-')}-${fontStyle}.pdf`
+    `DPSC-North-24-Parganas-2026-${modeSuffix}-${suffixParts.join('-')}-${fontStyle}.pdf`
   );
 }
 
@@ -2975,7 +2975,7 @@ export async function generateCouponsPdf(
 
   if (items.length === 0) {
     drawOfficialHeader(doc, config, 'COUPON GENERATOR', 'No coupons configured to generate.');
-    return saveAndReturnPdf(doc, options.filename || 'Gaighata-East-Circle-2026-Coupons.pdf');
+    return saveAndReturnPdf(doc, options.filename || 'DPSC-North-24-Parganas-2026-Coupons.pdf');
   }
 
   // Pre-generate crisp QR PNG Data URLs in batches
@@ -3133,11 +3133,11 @@ export async function generateCouponsPdf(
 
   drawFooters(
     doc,
-    `Gaighata East Circle Sports 2026 | ${options.couponTitle} | Total Coupons: ${items.length} (${items[0]?.serialNo} to ${items[items.length - 1]?.serialNo})`
+    `DPSC, North 24 Parganas Sports 2026 | ${options.couponTitle} | Total Coupons: ${items.length} (${items[0]?.serialNo} to ${items[items.length - 1]?.serialNo})`
   );
   return saveAndReturnPdf(
     doc,
-    options.filename || `Gaighata-East-Circle-2026-Coupons-${items.length}.pdf`
+    options.filename || `DPSC-North-24-Parganas-2026-Coupons-${items.length}.pdf`
   );
 }
 
@@ -3401,7 +3401,7 @@ export async function generateCompactCouponsPdf(
   const logoBadgeUrl = await getCircularLogoBadgeDataUrl();
 
   const dateText = cleanAscii(options.validDate || config.eventDates || '03rd December 2026');
-  const venueText = cleanAscii(options.venue || config.venue || 'Dhukuria High School Play Ground');
+  const venueText = cleanAscii(options.venue || config.venue || 'Barasat District Stadium, North 24 Parganas');
 
   // Pre-render unique high-contrast QR codes
   const qrImages = await Promise.all(
@@ -3487,7 +3487,7 @@ export async function generateCompactCouponsPdf(
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(Math.max(3.5, logoSize * 0.55));
       doc.setTextColor(...style.headerBg);
-      doc.text('GEC', logoX + logoSize / 2, logoY + logoSize / 2 + 0.7, { align: 'center' });
+      doc.text('DPSC', logoX + logoSize / 2, logoY + logoSize / 2 + 0.7, { align: 'center' });
     }
 
     // 5. Right audience pill inside header (TEACHER / GUEST / STUDENT)
@@ -3517,7 +3517,7 @@ export async function generateCompactCouponsPdf(
     doc.setFontSize(eyebrowSize);
     doc.setTextColor(254, 243, 199);
     const eyebrowText =
-      headerTextMaxW < 26 ? 'GAIGHATA EAST SPORTS 2026' : 'GAIGHATA EAST CIRCLE SPORTS 2026';
+      headerTextMaxW < 26 ? 'DPSC NORTH 24 PGS 2026' : 'DPSC NORTH 24 PARGANAS SPORTS 2026';
     doc.text(eyebrowText, headerTextX, y + headerH * 0.38, { maxWidth: headerTextMaxW });
 
     doc.setFont('helvetica', 'bold');
@@ -3653,12 +3653,12 @@ export async function generateCompactCouponsPdf(
   const totalPages = Math.max(1, Math.ceil(items.length / perPage));
   drawFooters(
     doc,
-    `Gaighata East Circle Sports 2026 | Nameless QR Coupon Sheet (${perPage}/A4 Page · ${layout.cols}x${layout.rows}) | Total: ${items.length} Coupons · ${totalPages} Page(s)`
+    `DPSC, North 24 Parganas Sports 2026 | Nameless QR Coupon Sheet (${perPage}/A4 Page · ${layout.cols}x${layout.rows}) | Total: ${items.length} Coupons · ${totalPages} Page(s)`
   );
 
   return saveAndReturnPdf(
     doc,
-    options.filename || `Gaighata-East-Circle-2026-QR-Coupons-${perPage}perPage-${items.length}.pdf`
+    options.filename || `DPSC-North-24-Parganas-2026-QR-Coupons-${perPage}perPage-${items.length}.pdf`
   );
 }
 

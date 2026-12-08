@@ -168,7 +168,7 @@ export function PrintCenter({
   // Tab 1: Nameless Coffee (Teachers & Guests) & Lunch (Students & Teachers) — 9 to 40 per A4 Page
   const [compactPreset, setCompactPreset] = useState<CompactCouponPreset>('coffee_tg');
   const [compactVenue, setCompactVenue] = useState(
-    portalConfig.venue || 'Dhukuria High School Play Ground'
+    portalConfig.venue || 'Barasat District Stadium, North 24 Parganas'
   );
   const [compactPerPage, setCompactPerPage] = useState<number>(16);
   const [compactCoffeeTeacherCount, setCompactCoffeeTeacherCount] = useState<number>(20);
@@ -246,15 +246,15 @@ export function PrintCenter({
       teachers
         .filter((t) => t.status === 'present' || t.status === 'on_duty')
         .forEach((t) => {
-          pushUnique(t.teacherName, `${t.designation} - ${t.schoolOrUnit}`, t.panchayatName || 'Gaighata East Circle');
+          pushUnique(t.teacherName, `${t.designation} - ${t.schoolOrUnit}`, t.panchayatName || 'DPSC, North 24 Parganas');
         });
     } else {
       teachers.forEach((t) => {
-        pushUnique(t.teacherName, `${t.designation} - ${t.schoolOrUnit}`, t.panchayatName || 'Gaighata East Circle');
+        pushUnique(t.teacherName, `${t.designation} - ${t.schoolOrUnit}`, t.panchayatName || 'DPSC, North 24 Parganas');
       });
       if (source === 'all_directory') {
         CIRCLE_TEACHER_DIRECTORY.forEach((t) => {
-          pushUnique(t.teacherName, `${t.designation} - ${t.schoolName}`, 'Gaighata East Circle');
+          pushUnique(t.teacherName, `${t.designation} - ${t.schoolName}`, 'DPSC, North 24 Parganas');
         });
       }
       portalConfig.committeeMembers.forEach((m) => {
@@ -306,7 +306,7 @@ export function PrintCenter({
       if (teaNameMode === 'named') {
         const teacherPool = collectNamedTeachers(teaTeacherSource);
         teacherPool.forEach((tch, idx) => {
-          const serialNo = `GEC-TEA-TCH-${padSerial(teaStartSl + idx)}`;
+          const serialNo = `N24P-TEA-TCH-${padSerial(teaStartSl + idx)}`;
           items.push({
             serialNo,
             category: 'TEACHER',
@@ -322,7 +322,7 @@ export function PrintCenter({
       } else {
         const count = Math.min(600, Math.max(1, teaBlankCount));
         for (let i = 0; i < count; i++) {
-          const serialNo = `GEC-TEA-TCH-${padSerial(teaStartSl + i)}`;
+          const serialNo = `N24P-TEA-TCH-${padSerial(teaStartSl + i)}`;
           items.push({
             serialNo,
             category: 'TEACHER',
@@ -343,7 +343,7 @@ export function PrintCenter({
       await generateCouponsPdf(items, portalConfig, {
         couponTitle: titleClean,
         validDate: dateClean,
-        filename: `Gaighata-East-Circle-2026-Tea-Snacks-Teachers-${modeTag}.pdf`,
+        filename: `DPSC-North-24-Parganas-2026-Tea-Snacks-Teachers-${modeTag}.pdf`,
       });
     } finally {
       setGeneratingCoupons(false);
@@ -363,7 +363,7 @@ export function PrintCenter({
         if (lunchNameMode === 'named') {
           const teacherPool = collectNamedTeachers(lunchTeacherSource);
           teacherPool.forEach((tch, idx) => {
-            const serialNo = `GEC-LNH-TCH-${padSerial(lunchTeacherStartSl + idx)}`;
+            const serialNo = `N24P-LNH-TCH-${padSerial(lunchTeacherStartSl + idx)}`;
             items.push({
               serialNo,
               category: 'TEACHER',
@@ -379,7 +379,7 @@ export function PrintCenter({
         } else {
           const count = Math.min(600, Math.max(1, lunchTeacherBlankCount));
           for (let i = 0; i < count; i++) {
-            const serialNo = `GEC-LNH-TCH-${padSerial(lunchTeacherStartSl + i)}`;
+            const serialNo = `N24P-LNH-TCH-${padSerial(lunchTeacherStartSl + i)}`;
             items.push({
               serialNo,
               category: 'TEACHER',
@@ -406,7 +406,7 @@ export function PrintCenter({
               a.fullName.localeCompare(b.fullName)
           );
           filteredStu.forEach((stu, idx) => {
-            const serialNo = `GEC-LNH-STU-${padSerial(lunchStudentStartSl + idx)}`;
+            const serialNo = `N24P-LNH-STU-${padSerial(lunchStudentStartSl + idx)}`;
             items.push({
               serialNo,
               category: 'STUDENT',
@@ -422,7 +422,7 @@ export function PrintCenter({
         } else {
           const count = Math.min(600, Math.max(1, lunchStudentBlankCount));
           for (let i = 0; i < count; i++) {
-            const serialNo = `GEC-LNH-STU-${padSerial(lunchStudentStartSl + i)}`;
+            const serialNo = `N24P-LNH-STU-${padSerial(lunchStudentStartSl + i)}`;
             items.push({
               serialNo,
               category: 'STUDENT',
@@ -447,7 +447,7 @@ export function PrintCenter({
       await generateCouponsPdf(items, portalConfig, {
         couponTitle: titleClean,
         validDate: dateClean,
-        filename: `Gaighata-East-Circle-2026-Lunch-${audTag}-${modeTag}.pdf`,
+        filename: `DPSC-North-24-Parganas-2026-Lunch-${audTag}-${modeTag}.pdf`,
       });
     } finally {
       setGeneratingCoupons(false);
@@ -472,8 +472,8 @@ export function PrintCenter({
         gjEntries.forEach((entry) => {
           const isGuest = entry.role === 'GUEST';
           const serialNo = isGuest
-            ? `GEC-GST-${padSerial(gjGuestStartSl + guestOffset++)}`
-            : `GEC-JDG-${padSerial(gjJudgeStartSl + judgeOffset++)}`;
+            ? `N24P-GST-${padSerial(gjGuestStartSl + guestOffset++)}`
+            : `N24P-JDG-${padSerial(gjJudgeStartSl + judgeOffset++)}`;
           const mealTitle = mealLabelForManual(entry.mealType);
 
           items.push({
@@ -494,7 +494,7 @@ export function PrintCenter({
         const mealTitle = mealLabelForManual(gjBlankMeal);
 
         for (let i = 0; i < guestCount; i++) {
-          const serialNo = `GEC-GST-${padSerial(gjGuestStartSl + i)}`;
+          const serialNo = `N24P-GST-${padSerial(gjGuestStartSl + i)}`;
           items.push({
             serialNo,
             category: 'GUEST',
@@ -505,7 +505,7 @@ export function PrintCenter({
           });
         }
         for (let i = 0; i < judgeCount; i++) {
-          const serialNo = `GEC-JDG-${padSerial(gjJudgeStartSl + i)}`;
+          const serialNo = `N24P-JDG-${padSerial(gjJudgeStartSl + i)}`;
           items.push({
             serialNo,
             category: 'JUDGE',
@@ -526,7 +526,7 @@ export function PrintCenter({
       await generateCouponsPdf(items, portalConfig, {
         couponTitle: 'GUEST & JUDGES HOSPITALITY COUPON',
         validDate: dateClean,
-        filename: `Gaighata-East-Circle-2026-Guest-Judges-Coupons-${modeTag}.pdf`,
+        filename: `DPSC-North-24-Parganas-2026-Guest-Judges-Coupons-${modeTag}.pdf`,
       });
     } finally {
       setGeneratingCoupons(false);
@@ -539,14 +539,14 @@ export function PrintCenter({
     try {
       const perPage = clampCompactCouponsPerPage(compactPerPage);
       const dateClean = couponDate.trim() || portalConfig.eventDates || '03rd December 2026';
-      const venueClean = compactVenue.trim() || portalConfig.venue || 'Dhukuria High School Play Ground';
+      const venueClean = compactVenue.trim() || portalConfig.venue || 'Barasat District Stadium, North 24 Parganas';
       const items: CompactCouponItem[] = [];
 
       if (compactPreset === 'coffee_tg' || compactPreset === 'all_combined') {
         const coffeeTchCount = Math.min(1000, Math.max(0, Math.floor(compactCoffeeTeacherCount)));
         const coffeeGstCount = Math.min(1000, Math.max(0, Math.floor(compactCoffeeGuestCount)));
         for (let i = 0; i < coffeeTchCount; i++) {
-          const serialNo = `GEC-COF-TCH-${padSerial(compactCoffeeTeacherStartSl + i)}`;
+          const serialNo = `N24P-COF-TCH-${padSerial(compactCoffeeTeacherStartSl + i)}`;
           items.push({
             serialNo,
             kind: 'COFFEE_TEACHER',
@@ -554,7 +554,7 @@ export function PrintCenter({
           });
         }
         for (let i = 0; i < coffeeGstCount; i++) {
-          const serialNo = `GEC-COF-GST-${padSerial(compactCoffeeGuestStartSl + i)}`;
+          const serialNo = `N24P-COF-GST-${padSerial(compactCoffeeGuestStartSl + i)}`;
           items.push({
             serialNo,
             kind: 'COFFEE_GUEST',
@@ -567,7 +567,7 @@ export function PrintCenter({
         const lunchStuCount = Math.min(1500, Math.max(0, Math.floor(compactLunchStudentCount)));
         const lunchTchCount = Math.min(1000, Math.max(0, Math.floor(compactLunchTeacherCount)));
         for (let i = 0; i < lunchStuCount; i++) {
-          const serialNo = `GEC-LNH-STU-${padSerial(compactLunchStudentStartSl + i)}`;
+          const serialNo = `N24P-LNH-STU-${padSerial(compactLunchStudentStartSl + i)}`;
           items.push({
             serialNo,
             kind: 'LUNCH_STUDENT',
@@ -575,7 +575,7 @@ export function PrintCenter({
           });
         }
         for (let i = 0; i < lunchTchCount; i++) {
-          const serialNo = `GEC-LNH-TCH-${padSerial(compactLunchTeacherStartSl + i)}`;
+          const serialNo = `N24P-LNH-TCH-${padSerial(compactLunchTeacherStartSl + i)}`;
           items.push({
             serialNo,
             kind: 'LUNCH_TEACHER',
@@ -600,7 +600,7 @@ export function PrintCenter({
         validDate: dateClean,
         venue: venueClean,
         couponsPerPage: perPage,
-        filename: `Gaighata-East-Circle-2026-${presetSlug}-${perPage}perA4-${items.length}pcs.pdf`,
+        filename: `DPSC-North-24-Parganas-2026-${presetSlug}-${perPage}perA4-${items.length}pcs.pdf`,
       });
     } finally {
       setGeneratingCoupons(false);
@@ -714,7 +714,7 @@ export function PrintCenter({
               <div className="flex items-center justify-center bg-white border border-slate-200 rounded-md p-1.5 h-20">
                 <img
                   src={OFFICIAL_MEET_LOGO_PATH}
-                  alt="Gaighata East Circle 42nd Annual Sports Official Logo"
+                  alt="District Primary School Council, North 24 Parganas Official Logo"
                   referrerPolicy="no-referrer"
                   className="max-h-full max-w-full object-contain"
                 />
@@ -781,7 +781,7 @@ export function PrintCenter({
                   className="text-[8px] font-mono font-bold pb-0.5"
                   style={{ color: activePdfTheme.accentHex }}
                 >
-                  GEC-{allEventsSheetMode === 'call' ? 'CALL' : 'JDG'}-A
+                  N24P-{allEventsSheetMode === 'call' ? 'CALL' : 'JDG'}-A
                 </div>
               </div>
             </div>
@@ -1555,7 +1555,7 @@ export function PrintCenter({
                     type="text"
                     value={compactVenue}
                     onChange={(e) => setCompactVenue(e.target.value)}
-                    placeholder="Dhukuria High School Play Ground"
+                    placeholder="Barasat District Stadium, North 24 Parganas"
                     className="w-full px-3 py-2 rounded-lg border border-line bg-surface text-xs font-semibold text-ink"
                   />
                   <p className="text-[11px] text-ink-muted mt-1">
@@ -1582,7 +1582,7 @@ export function PrintCenter({
                         />
                         <div className="min-w-0 leading-tight">
                           <p className="text-[8px] font-bold text-amber-200 tracking-wide truncate">
-                            GAIGHATA EAST CIRCLE SPORTS 2026
+                            DPSC NORTH 24 PARGANAS SPORTS 2026
                           </p>
                           <p className="text-[11px] font-extrabold tracking-tight truncate">
                             {compactPreset === 'lunch_st' ? 'LUNCH COUPON' : 'COFFEE COUPON'}
@@ -1597,7 +1597,7 @@ export function PrintCenter({
                     <div className="flex items-center justify-between gap-2.5 p-2">
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="inline-block px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 font-mono text-[10px] font-extrabold text-amber-950">
-                          SL: {compactPreset === 'lunch_st' ? `GEC-LNH-STU-${padSerial(compactLunchStudentStartSl)}` : `GEC-COF-TCH-${padSerial(compactCoffeeTeacherStartSl)}`}
+                          SL: {compactPreset === 'lunch_st' ? `N24P-LNH-STU-${padSerial(compactLunchStudentStartSl)}` : `N24P-COF-TCH-${padSerial(compactCoffeeTeacherStartSl)}`}
                         </div>
                         <p className="text-[10px] text-ink font-semibold truncate">
                           <span className="text-amber-900 font-bold">DATE:</span> {couponDate || '03rd December 2026'}
@@ -1627,7 +1627,7 @@ export function PrintCenter({
                         Coffee — Teachers
                       </span>
                       <span className="text-[11px] font-mono font-bold text-amber-900 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
-                        GEC-COF-TCH-{padSerial(compactCoffeeTeacherStartSl)}+
+                        N24P-COF-TCH-{padSerial(compactCoffeeTeacherStartSl)}+
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
@@ -1663,7 +1663,7 @@ export function PrintCenter({
                         Coffee — Guests
                       </span>
                       <span className="text-[11px] font-mono font-bold text-blue-900 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
-                        GEC-COF-GST-{padSerial(compactCoffeeGuestStartSl)}+
+                        N24P-COF-GST-{padSerial(compactCoffeeGuestStartSl)}+
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
@@ -1703,7 +1703,7 @@ export function PrintCenter({
                         Lunch — Students
                       </span>
                       <span className="text-[11px] font-mono font-bold text-ochre-deep bg-orange-50 border border-orange-200 px-2 py-0.5 rounded">
-                        GEC-LNH-STU-{padSerial(compactLunchStudentStartSl)}+
+                        N24P-LNH-STU-{padSerial(compactLunchStudentStartSl)}+
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
@@ -1739,7 +1739,7 @@ export function PrintCenter({
                         Lunch — Teachers
                       </span>
                       <span className="text-[11px] font-mono font-bold text-emerald-900 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                        GEC-LNH-TCH-{padSerial(compactLunchTeacherStartSl)}+
+                        N24P-LNH-TCH-{padSerial(compactLunchTeacherStartSl)}+
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
@@ -1803,7 +1803,7 @@ export function PrintCenter({
                 </h4>
               </div>
               <span className="text-[11px] font-mono font-bold text-teal-800 bg-white border border-teal-200 px-2.5 py-0.5 rounded">
-                SL Series: GEC-TEA-TCH-{padSerial(teaStartSl)}+
+                SL Series: N24P-TEA-TCH-{padSerial(teaStartSl)}+
               </span>
             </div>
 
@@ -1881,8 +1881,8 @@ export function PrintCenter({
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <p className="text-xs text-ink-muted">
                 {teaNameMode === 'named'
-                  ? 'Prints teacher name, school/designation, unique GEC-TEA-TCH serial number, and scannable QR code (Teachers Only).'
-                  : 'Prints blank Tea & Snacks coupons with dashed cut lines, unique GEC-TEA-TCH serial numbers, and scannable QR codes.'}
+                  ? 'Prints teacher name, school/designation, unique N24P-TEA-TCH serial number, and scannable QR code (Teachers Only).'
+                  : 'Prints blank Tea & Snacks coupons with dashed cut lines, unique N24P-TEA-TCH serial numbers, and scannable QR codes.'}
               </p>
               <button
                 type="button"
@@ -1910,7 +1910,7 @@ export function PrintCenter({
                 </h4>
               </div>
               <span className="text-[11px] font-mono font-bold text-ochre-deep bg-white border border-saffron/30 px-2.5 py-0.5 rounded">
-                SL Series: GEC-LNH-TCH / GEC-LNH-STU
+                SL Series: N24P-LNH-TCH / N24P-LNH-STU
               </span>
             </div>
 
@@ -2209,7 +2209,7 @@ export function PrintCenter({
                 {/* Starting SL controls */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="flex items-center justify-between gap-3 bg-white border border-line rounded-lg px-3 py-2">
-                    <span className="text-xs font-semibold text-blue-950">Guest Starting SL (<span className="font-mono">GEC-GST-</span>)</span>
+                    <span className="text-xs font-semibold text-blue-950">Guest Starting SL (<span className="font-mono">N24P-GST-</span>)</span>
                     <input
                       type="number"
                       min={1}
@@ -2220,7 +2220,7 @@ export function PrintCenter({
                     />
                   </div>
                   <div className="flex items-center justify-between gap-3 bg-white border border-line rounded-lg px-3 py-2">
-                    <span className="text-xs font-semibold text-red-900">Judge Starting SL (<span className="font-mono">GEC-JDG-</span>)</span>
+                    <span className="text-xs font-semibold text-red-900">Judge Starting SL (<span className="font-mono">N24P-JDG-</span>)</span>
                     <input
                       type="number"
                       min={1}
@@ -2355,7 +2355,7 @@ export function PrintCenter({
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <p className="text-xs text-ink-muted">
                 {gjMode === 'manual_named'
-                  ? 'Generates named Royal Navy (Guest) & Crimson (Judge) QR coupons with unique GEC-GST / GEC-JDG serial numbers.'
+                  ? 'Generates named Royal Navy (Guest) & Crimson (Judge) QR coupons with unique N24P-GST / N24P-JDG serial numbers.'
                   : `Generates ${gjBlankGuestCount} Blank Guest + ${gjBlankJudgeCount} Blank Judge QR coupons ready for manual issue on Circle Sports Day.`}
               </p>
               <button
@@ -2387,7 +2387,7 @@ export function PrintCenter({
         <div>
           <p className="text-xs font-semibold text-saffron">Official Forwarding Format · 32 Slots (S.L. 1 – 32)</p>
           <h3 className="font-display text-lg font-bold text-ochre-deep">
-            Circle Level Sports Meet-2026 — Gaighata East Circle Event Sheet PDF
+            District Level Sports Meet-2026 — DPSC, North 24 Parganas Event Sheet PDF
           </h3>
           <p className="text-xs text-ink-muted mt-0.5">
             Generates the official landscape 32-row forwarding sheet for Sub-Division / DPSC submission with Group A (8 slots), Group B (12 slots), and Group C (12 slots).

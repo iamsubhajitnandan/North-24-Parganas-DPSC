@@ -618,10 +618,10 @@ export function AdminConsolePage({
   }, [students, stuGpFilter, stuGroupFilter, stuGenderFilter, stuSearch]);
 
   const adminActorLabel = isSiOfficial
-    ? 'Sub-Inspector of Schools, Gaighata East Circle'
+    ? 'DPSC Official, North 24 Parganas'
     : user?.displayName
-      ? `Circle Admin (${user.displayName})`.slice(0, 80)
-      : 'Circle Admin';
+      ? `DPSC Admin (${user.displayName})`.slice(0, 80)
+      : 'DPSC Admin';
 
   const stripStudentForUndo = (s: StudentEntry): Omit<StudentEntry, 'id' | 'createdAt' | 'updatedAt'> => ({
     registrationId: s.registrationId,
@@ -4246,7 +4246,7 @@ export function AdminConsolePage({
                         await generateWinnerCertificatesPdf(
                           entries,
                           buildDefaultCertOptions(portalConfig),
-                          `Gaighata-East-Circle-All-Winner-Certificates-${entries.length}.pdf`
+                          `DPSC-North-24-Parganas-All-Winner-Certificates-${entries.length}.pdf`
                         );
                         logAdminAction(
                           'certificate_generated',

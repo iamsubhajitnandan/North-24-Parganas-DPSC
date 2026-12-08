@@ -92,7 +92,7 @@ export function CertificateGeneratorPanel({
       await generateWinnerCertificatesPdf(
         matchingWinners,
         { ...options, blankMode: false },
-        `Gaighata-East-Circle-Certificates-${tag}-${matchingWinners.length}Winners.pdf`
+        `DPSC-North-24-Parganas-Certificates-${tag}-${matchingWinners.length}Winners.pdf`
       );
       const actor = resolveActivityActor({ user, isSiOfficial, isAdmin, staffAccess });
       if (actor) {
@@ -136,7 +136,7 @@ export function CertificateGeneratorPanel({
       await generateWinnerCertificatesPdf(
         [],
         { ...options, blankMode: true },
-        'Gaighata-East-Circle-Blank-Certificate-of-Honour.pdf'
+        'DPSC-North-24-Parganas-Blank-Certificate-of-Honour.pdf'
       );
       const actor = resolveActivityActor({ user, isSiOfficial, isAdmin, staffAccess });
       if (actor) {
@@ -162,10 +162,10 @@ export function CertificateGeneratorPanel({
             Auto Certificate of Honour Generator · 1st, 2nd &amp; 3rd Position Holders
           </div>
           <h3 className="font-display text-xl font-extrabold text-ochre-deep">
-            Gaighata East Circle — Automatic Winner Certificates PDF
+            DPSC North 24 Parganas — Automatic Winner Certificates PDF
           </h3>
           <p className="text-xs text-ink-muted max-w-2xl leading-relaxed">
-            Automatically generates print-ready A4 landscape <strong>Certificates of Honour</strong> with stylish calligraphic typography, position merit seal, a <strong>Unique Certificate Number</strong> (<span className="font-mono">GEC-2026-E01-1ST-XXXX</span>), and a matching scannable <strong>Verification QR Code</strong> for every <strong>1st, 2nd &amp; 3rd position holder</strong> across all events — branded for <strong>Gaighata East Circle</strong>.
+            Automatically generates print-ready A4 landscape <strong>Certificates of Honour</strong> with stylish calligraphic typography, position merit seal, a <strong>Unique Certificate Number</strong> (<span className="font-mono">N24P-2026-E01-1ST-XXXX</span>), and a matching scannable <strong>Verification QR Code</strong> for every <strong>1st, 2nd &amp; 3rd position holder</strong> across all events — branded for <strong>District Primary School Council, North 24 Parganas</strong>.
           </p>
         </div>
 
@@ -418,7 +418,7 @@ export function CertificateGeneratorPanel({
             <canvas
               ref={canvasRef}
               className="w-full h-auto block"
-              aria-label="Live Gaighata East Circle Certificate of Honour preview"
+              aria-label="Live District Primary School Council, North 24 Parganas Certificate of Honour preview"
             />
           </div>
         </div>

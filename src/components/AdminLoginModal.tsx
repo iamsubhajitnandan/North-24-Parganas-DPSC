@@ -8,11 +8,13 @@ interface AdminLoginModalProps {
   open: boolean;
   initialMode?: 'admin' | 'si';
   onClose: () => void;
+  onLoginSuccess?: () => void;
 }
 
 export function AdminLoginModal({
   open,
   onClose,
+  onLoginSuccess,
 }: AdminLoginModalProps) {
   const {
     user,
@@ -65,7 +67,10 @@ export function AdminLoginModal({
     setSubmitting(true);
     try {
       const result = await signInAsAdmin(userId, password);
-      if (!result.ok) {
+      if (result.ok) {
+        setPassword('');
+        onLoginSuccess?.();
+      } else {
         setFeedback({
           message: result.message || 'Invalid User ID or password.',
           needsFirebaseSetup: result.needsFirebaseSetup,

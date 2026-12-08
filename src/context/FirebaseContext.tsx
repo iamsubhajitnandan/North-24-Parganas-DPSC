@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -107,7 +107,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => getLastOfflineSyncTime());
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const resolveRoles = async (currentUser: User | null) => {
+  const resolveRoles = useCallback(async (currentUser: User | null) => {
     if (!currentUser) {
       setIsAdmin(false);
       setIsPrimaryAdmin(false);
@@ -118,11 +118,11 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    setRoleLoading(true);
     const emailLower = (currentUser.email || '').trim().toLowerCase();
     const isJudgeAuthEmail = emailLower.endsWith(`@${JUDGE_AUTH_DOMAIN}`);
 
     if (isJudgeAuthEmail) {
+      setRoleLoading(true);
       setIsPrimaryAdmin(false);
       setIsSiOfficial(false);
       setIsAdmin(false);
@@ -142,33 +142,15 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    // Any valid Firebase Auth user (non-judge) is immediately authenticated as Admin —
+    // no hardcoded email or Firestore role check blocking login/redirect.
     setJudgeAccount(null);
-    const verified = Boolean(currentUser.emailVerified);
-    const siOfficial = emailLower === DPSC_AUTH_EMAIL || emailLower === SI_AUTH_EMAIL;
-    // Allow any valid non-judge Firebase Auth user to access the Admin Console (no hardcoded email restriction)
-    const adminFlag = !siOfficial;
-    setIsPrimaryAdmin(adminFlag);
-    setIsSiOfficial(siOfficial);
-    setIsAdmin(adminFlag);
-
-    if (verified && emailLower) {
-      try {
-        const staffSnap = await getDoc(doc(db, 'staffAccess', emailLower));
-        if (staffSnap.exists()) {
-          const data = staffSnap.data() as StaffAccessRecord;
-          setStaffAccess(data.active ? data : null);
-        } else {
-          setStaffAccess(null);
-        }
-      } catch {
-        setStaffAccess(null);
-      }
-    } else {
-      setStaffAccess(null);
-    }
-
+    setStaffAccess(null);
+    setIsSiOfficial(false);
+    setIsPrimaryAdmin(true);
+    setIsAdmin(true);
     setRoleLoading(false);
-  };
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -177,7 +159,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       void resolveRoles(u);
     });
     return () => unsub();
-  }, []);
+  }, [resolveRoles]);
 
   useEffect(() => {
     const q = query(collection(db, 'homeDignitaries'), where('active', '==', true), limit(24));
@@ -377,7 +359,15 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       : `${trimmed.toLowerCase()}@${ADMIN_AUTH_DOMAIN}`;
 
     try {
-      await signInWithEmailAndPassword(auth, authEmail, password);
+      const cred = await signInWithEmailAndPassword(auth, authEmail, password);
+      setUser(cred.user);
+      setAuthReady(true);
+      setJudgeAccount(null);
+      setStaffAccess(null);
+      setIsSiOfficial(false);
+      setIsPrimaryAdmin(true);
+      setIsAdmin(true);
+      setRoleLoading(false);
       return { ok: true };
     } catch (err) {
       const firebaseErr = err as { code?: string; message?: string };
@@ -545,6 +535,10 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     return synced;
   };
 
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
+
   return (
     <FirebaseContext.Provider
       value={{
@@ -574,7 +568,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         signOutUser,
         refreshRoleAccess,
         authError,
-        clearAuthError: () => setAuthError(null),
+        clearAuthError,
       }}
     >
       {children}

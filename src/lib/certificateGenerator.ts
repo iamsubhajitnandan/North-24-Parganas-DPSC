@@ -22,8 +22,8 @@ export interface CertificateDesignOptions {
   editionNumber: string; // e.g. "42"
   editionSuffix: string; // e.g. "nd"
   meetTitle: string; // e.g. "ANNUAL SPORTS MEET"
-  circleName: string; // e.g. "GAIGHATA EAST CIRCLE"
-  sisSubtitle: string; // e.g. "(S.I.S. Gaighata East Circle)"
+  circleName: string; // e.g. "DPSC, NORTH 24 PARGANAS"
+  sisSubtitle: string; // e.g. "(Chairman, DPSC North 24 Parganas)"
   eventDate: string; // e.g. "03rd December, 2026"
   blankMode?: boolean;
 }
@@ -32,8 +32,8 @@ export const DEFAULT_CERTIFICATE_OPTIONS: CertificateDesignOptions = {
   editionNumber: '42',
   editionSuffix: 'nd',
   meetTitle: 'ANNUAL SPORTS MEET',
-  circleName: 'GAIGHATA EAST CIRCLE',
-  sisSubtitle: '(S.I.S. Gaighata East Circle)',
+  circleName: 'DISTRICT PRIMARY SCHOOL COUNCIL, NORTH 24 PARGANAS',
+  sisSubtitle: '(DPSC, North 24 Parganas)',
   eventDate: '03rd December, 2026',
   blankMode: false,
 };
@@ -45,8 +45,8 @@ export function buildDefaultCertOptions(config?: PortalConfig): CertificateDesig
   const dateText = config?.eventDates?.trim() || '03rd December, 2026';
   return {
     ...DEFAULT_CERTIFICATE_OPTIONS,
-    circleName: 'GAIGHATA EAST CIRCLE',
-    sisSubtitle: '(S.I.S. Gaighata East Circle)',
+    circleName: (config?.districtLabel || config?.circleName || 'DISTRICT PRIMARY SCHOOL COUNCIL, NORTH 24 PARGANAS').toUpperCase(),
+    sisSubtitle: '(DPSC, North 24 Parganas)',
     eventDate: dateText,
   };
 }
@@ -131,9 +131,9 @@ export function buildUniqueCertificateNumber(
 ): string {
   if (blank || !entry) {
     if (typeof sequenceIndex === 'number' && sequenceIndex >= 0) {
-      return `GEC-2026-BLK-${String(sequenceIndex + 1).padStart(3, '0')}`;
+      return `N24P-2026-BLK-${String(sequenceIndex + 1).padStart(3, '0')}`;
     }
-    return 'GEC-2026-OFFICIAL';
+    return 'N24P-2026-OFFICIAL';
   }
   if (entry.certificateNumber && entry.certificateNumber.trim()) {
     return entry.certificateNumber.trim().toUpperCase();
@@ -156,7 +156,7 @@ export function buildUniqueCertificateNumber(
     (entry.chestNumber || '').trim().toUpperCase(),
   ].join('|');
   const code4 = computeShortVerificationHash(hashSeed);
-  return `GEC-2026-${slotTag}-${posCode}-${code4}`;
+  return `N24P-2026-${slotTag}-${posCode}-${code4}`;
 }
 
 function buildCertificateQrPayload(
@@ -165,7 +165,7 @@ function buildCertificateQrPayload(
   certNo: string,
   blank: boolean
 ): string {
-  const circle = (options.circleName || 'GAIGHATA EAST CIRCLE').trim().toUpperCase();
+  const circle = (options.circleName || 'DISTRICT PRIMARY SCHOOL COUNCIL, NORTH 24 PARGANAS').trim().toUpperCase();
   const meet = `${options.editionNumber}${options.editionSuffix} ${options.meetTitle}`.trim();
   if (blank || !entry) {
     return [
@@ -699,7 +699,7 @@ function drawCertificateNumberPlaque(
   blank: boolean
 ) {
   const displayText = blank
-    ? 'CERTIFICATE NO. :  GEC-2026-______-______'
+    ? 'CERTIFICATE NO. :  N24P-2026-______-______'
     : `CERTIFICATE NO. :  ${certNo}`;
 
   ctx.save();
@@ -1004,8 +1004,8 @@ export async function drawCertificateOnCanvas(
   // 6. Curved Royal-Blue Main Header ("42nd ANNUAL SPORTS MEET") in Cinzel Decorative
   drawArchedTitle(ctx, options.editionNumber, options.editionSuffix, options.meetTitle);
 
-  // 7. Deep Forest-Green Circle Name ("GAIGHATA EAST CIRCLE") in Imperial Cinzel
-  const circleHeading = (options.circleName || 'GAIGHATA EAST CIRCLE').trim().toUpperCase();
+  // 7. Deep Forest-Green Council Heading in Imperial Cinzel
+  const circleHeading = (options.circleName || 'DISTRICT PRIMARY SCHOOL COUNCIL, NORTH 24 PARGANAS').trim().toUpperCase();
   ctx.save();
   ctx.font = '800 50px "Cinzel", Georgia, serif';
   ctx.textAlign = 'center';
@@ -1153,7 +1153,7 @@ export async function drawCertificateOnCanvas(
   // 10. Four Stylish Signature Blocks at Bottom
   const sigY = 974;
   const sigSlots = [
-    { x: 300, title: 'President', subtitle: options.sisSubtitle || '(S.I.S. Gaighata East Circle)' },
+    { x: 300, title: 'President', subtitle: options.sisSubtitle || '(DPSC, North 24 Parganas)' },
     { x: 705, title: 'Secretary', subtitle: '' },
     { x: 1055, title: 'Coordinator', subtitle: '' },
     { x: 1405, title: 'Joint Coordinator', subtitle: '' },
@@ -1188,7 +1188,7 @@ export async function drawCertificateOnCanvas(
 export async function generateWinnerCertificatesPdf(
   entries: CertificateEntry[],
   options: CertificateDesignOptions,
-  filename = 'Gaighata-East-Circle-2026-Winner-Certificates.pdf'
+  filename = 'DPSC-North-24-Parganas-2026-Winner-Certificates.pdf'
 ): Promise<void> {
   await ensureCertificateFontsLoaded();
   const canvas = document.createElement('canvas');

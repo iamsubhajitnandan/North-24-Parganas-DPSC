@@ -1378,7 +1378,7 @@ export function StaffPortalPage() {
                         performance: c.winner.performance,
                       })),
                       buildDefaultCertOptions(portalConfig),
-                      `Gaighata-East-Circle-Certificates-${filteredCertificates.length}Winners.pdf`
+                      `DPSC-North-24-Parganas-Certificates-${filteredCertificates.length}Winners.pdf`
                     );
                     showToast(`Generated ${filteredCertificates.length} Certificates of Honour PDF.`);
                     const actor = resolveActivityActor({ user, isSiOfficial, isAdmin, staffAccess });
@@ -1405,7 +1405,7 @@ export function StaffPortalPage() {
                 type="button"
                 onClick={() =>
                   downloadCsv(
-                    'Gaighata-East-Circle-2026-Certificate-Writing-Register.csv',
+                    'DPSC-North-24-Parganas-2026-Certificate-Writing-Register.csv',
                     ['Group', 'Gender', 'Event', 'Position', 'Chest No.', 'Winner Name', 'School Name', 'Gram Panchayat', 'Performance', 'Certificate Written', 'Marked By'],
                     filteredCertificates.map((c) => [
                       `Group ${c.groupCode}`,
@@ -1604,7 +1604,7 @@ export function StaffPortalPage() {
               type="button"
               onClick={() =>
                 downloadCsv(
-                  'Gaighata-East-Circle-School-Attendance.csv',
+                  'DPSC-North-24-Parganas-School-Attendance.csv',
                   ['Ref Code', 'Gram Panchayat', 'School Name', 'Status', 'Docs Verified', 'Chest Collected', 'Recorded By'],
                   roster.map((s) => {
                     const a = schoolAtt[s.refCode];

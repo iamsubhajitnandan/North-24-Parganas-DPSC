@@ -198,7 +198,7 @@ export function TeacherAttendanceManager({
         teacherName: row.teacherName.trim().slice(0, 120),
         designation: row.designation.trim().slice(0, 80) || 'AT',
         schoolOrUnit: row.schoolName.trim().slice(0, 160),
-        panchayatName: (row.record?.panchayatName || 'Gaighata East Circle').slice(0, 100),
+        panchayatName: (row.record?.panchayatName || 'DPSC, North 24 Parganas').slice(0, 100),
         status: nextStatus,
         remarks: (row.record?.remarks || '').slice(0, 300),
         recordedBy: recordedByLabel.slice(0, 120),
@@ -245,7 +245,7 @@ export function TeacherAttendanceManager({
             teacherName: row.teacherName.trim().slice(0, 120),
             designation: row.designation.trim().slice(0, 80) || 'AT',
             schoolOrUnit: row.schoolName.trim().slice(0, 160),
-            panchayatName: 'Gaighata East Circle',
+            panchayatName: 'DPSC, North 24 Parganas',
             status: 'absent',
             remarks: 'Synced from Circle Teacher Directory',
             recordedBy: recordedByLabel.slice(0, 120),
@@ -284,7 +284,7 @@ export function TeacherAttendanceManager({
             teacherName: row.teacherName.trim().slice(0, 120),
             designation: row.designation.trim().slice(0, 80) || 'AT',
             schoolOrUnit: row.schoolName.trim().slice(0, 160),
-            panchayatName: (row.record?.panchayatName || 'Gaighata East Circle').slice(0, 100),
+            panchayatName: (row.record?.panchayatName || 'DPSC, North 24 Parganas').slice(0, 100),
             status: targetStatus,
             remarks: (row.record?.remarks || '').slice(0, 300),
             recordedBy: recordedByLabel.slice(0, 120),
@@ -321,7 +321,7 @@ export function TeacherAttendanceManager({
         teacherName: customForm.teacherName.trim().toUpperCase().slice(0, 120),
         designation: customForm.designation.trim().slice(0, 80) || 'AT',
         schoolOrUnit: customForm.schoolOrUnit.trim().toUpperCase().slice(0, 160),
-        panchayatName: 'Gaighata East Circle',
+        panchayatName: 'DPSC, North 24 Parganas',
         status: customForm.status,
         remarks: customForm.remarks.trim().slice(0, 300),
         recordedBy: recordedByLabel.slice(0, 120),
@@ -340,7 +340,7 @@ export function TeacherAttendanceManager({
 
   const handleExportCsv = () => {
     downloadCsv(
-      'Gaighata-East-Circle-Teacher-Attendance-2026.csv',
+      'DPSC-North-24-Parganas-Teacher-Attendance-2026.csv',
       ['SL', 'School Name', 'Teacher Name', 'Designation', 'Attendance Status', 'Marked By', 'Remarks'],
       filteredRows.map((r, idx) => [
         r.sl ?? `EXT-${idx + 1}`,
@@ -365,7 +365,7 @@ export function TeacherAttendanceManager({
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 text-xs font-bold text-saffron uppercase tracking-wide">
             <Users className="size-4" />
-            Gaighata East Circle Primary Teacher Database ({counts.directoryTotal} Official Teachers · {CIRCLE_TEACHER_SCHOOLS.length} Schools)
+            DPSC, North 24 Parganas Primary Teacher Database ({counts.directoryTotal} Official Teachers · {CIRCLE_TEACHER_SCHOOLS.length} Schools)
           </div>
           <h2 className="font-display text-xl font-extrabold text-ochre-deep">
             Teacher Attendance Register &amp; Master Database

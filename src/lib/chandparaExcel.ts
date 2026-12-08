@@ -76,7 +76,7 @@ export function getChandparaPanchayat(config: PortalConfig): PanchayatDefinition
 function buildInstructionRows(config: PortalConfig): (string | number)[][] {
   const gp = getChandparaPanchayat(config);
   return [
-    ['GAIGHATA EAST CIRCLE — 42ND ANNUAL PRIMARY SCHOOL SPORTS MEET 2026'],
+    ['DISTRICT PRIMARY SCHOOL COUNCIL, NORTH 24 PARGANAS — 42ND ANNUAL PRIMARY SCHOOL SPORTS MEET 2026'],
     ['OFFICIAL CHANDPARA GRAM PANCHAYAT PARTICIPANTS EXCEL UPLOAD GUIDE'],
     [],
     ['Gram Panchayat Name', `${gp.name} (${gp.nameBn})`],

@@ -14,11 +14,11 @@ export type AttendanceSheetKind = 'arrival' | 'departure';
 
 export const CIRCLE_SPORTS_DEFAULTS = {
   date: '03rd December 2026',
-  venue: 'Dhukuria High School Play Ground',
+  venue: 'Barasat District Stadium, North 24 Parganas',
 } as const;
 
 export const DPSC_MEMO_ORDER_TEXT =
-  'As per the order issued by the Chairman, North 24 Parganas District Primary School Council, vide Memo No. 7402/Sports dated 26/11/2026, this attendance sheet must be submitted to the Office of the Sub-Inspector of Schools, Gaighata East Circle, then it will be forwarded to DPSC, North 24 Parganas.';
+  'As per the order issued by the Chairman, District Primary School Council, North 24 Parganas, vide Memo No. 7402/Sports dated 26/11/2026, this attendance sheet must be submitted to the District Primary School Council (DPSC), North 24 Parganas.';
 
 export interface ManualAttendanceRow {
   teacherName: string;
@@ -219,7 +219,7 @@ async function renderAttendanceHeaderBanner(params: {
     ctx.font = `800 24px ${theme.canvasTitleFamily}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('GAIGHATA EAST', logoX + logoW / 2, logoY + logoH / 2 - 14);
+    ctx.fillText('DPSC NORTH 24 PGS', logoX + logoW / 2, logoY + logoH / 2 - 14);
     ctx.fillStyle = kindColorHex;
     ctx.font = `700 18px ${theme.canvasBodyFamily}`;
     ctx.fillText('42ND ANNUAL SPORTS', logoX + logoW / 2, logoY + logoH / 2 + 16);
@@ -455,8 +455,8 @@ function drawEveryPageBottomBlocks(params: {
     ? [
         {
           topHint: 'Signature with Date & Official Seal',
-          officerName: 'Sri Subhankar Basu',
-          roleLine: 'Sub-Inspector of Schools, Gaighata East Circle',
+          officerName: 'District Sports Committee',
+          roleLine: 'District Primary School Council, North 24 Parganas',
         },
       ]
     : [
@@ -470,7 +470,7 @@ function drawEveryPageBottomBlocks(params: {
         {
           topHint: 'Signature with Date & Official Seal',
           officerName: '',
-          roleLine: 'Sub-Inspector of Schools, Gaighata East Circle',
+          roleLine: 'District Primary School Council, North 24 Parganas',
         },
       ];
 
@@ -555,7 +555,7 @@ export async function generateManualAttendanceSheetPdf(
   const cleanVenue =
     cleanAscii(params.venue) ||
     (params.sportsType === 'circle' ? CIRCLE_SPORTS_DEFAULTS.venue : 'Anchal Sports Ground');
-  const cleanAnchal = cleanAscii(params.anchalName) || 'Gaighata East Circle';
+  const cleanAnchal = cleanAscii(params.anchalName) || 'DPSC, North 24 Parganas';
   const extraBlank = Math.max(0, Math.min(30, Math.floor(params.blankRowsCount || 0)));
 
   // Build sections: either 1 section per selected school (if pageBreakPerSchool) or 1 combined section
@@ -595,9 +595,9 @@ export async function generateManualAttendanceSheetPdf(
     if (sIdx > 0) doc.addPage();
     const sec = sections[sIdx];
 
-    const qrCodeLabel = `GEC-${isArrival ? 'ARR' : 'DEP'}-${slugifyFilePart(cleanAnchal).toUpperCase().slice(0, 10)}`;
+    const qrCodeLabel = `N24P-${isArrival ? 'ARR' : 'DEP'}-${slugifyFilePart(cleanAnchal).toUpperCase().slice(0, 10)}`;
     const qrPayload = [
-      'GEC2026',
+      'DPSC-N24P-2026',
       `SHEET:${kindWord}_ATTENDANCE`,
       `SPORTS:${params.sportsType === 'circle' ? 'CIRCLE_SPORTS' : 'ANCHAL_SPORTS'}`,
       `ANCHAL:${cleanAnchal}`,
@@ -726,7 +726,7 @@ export async function generateManualAttendanceSheetPdf(
     doc.setFontSize(7);
     doc.setTextColor(71, 85, 105);
     doc.text(
-      cleanAscii(`Gaighata East Circle | ${kindWord} Attendance Sheet | ${sportsLabel} | Anchal: ${cleanAnchal}`),
+      cleanAscii(`DPSC North 24 Parganas | ${kindWord} Attendance Sheet | ${sportsLabel} | Unit: ${cleanAnchal}`),
       8,
       pageH - 4.5
     );

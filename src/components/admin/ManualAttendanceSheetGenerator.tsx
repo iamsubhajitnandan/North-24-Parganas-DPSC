@@ -120,7 +120,7 @@ export function ManualAttendanceSheetGenerator({
 
   const activeAnchalName =
     selectedAnchalId === 'ALL'
-      ? 'All 7 Anchals (Gaighata East Circle)'
+      ? 'All Sub-Divisions (DPSC, North 24 Parganas)'
       : activeAnchal?.name || 'CHANDPARA';
 
   // Auto-fill convenor name when Anchal changes using official Anchal Convenor directory
@@ -363,7 +363,7 @@ export function ManualAttendanceSheetGenerator({
           <div className="hidden sm:flex items-center justify-center w-16 h-16 rounded-lg border border-line bg-white p-1 shrink-0">
             <img
               src={OFFICIAL_MEET_LOGO_PATH}
-              alt="Gaighata East Circle Sports Official Logo"
+              alt="District Primary School Council, North 24 Parganas Official Logo"
               referrerPolicy="no-referrer"
               className="max-w-full max-h-full object-contain"
             />
@@ -374,10 +374,10 @@ export function ManualAttendanceSheetGenerator({
               Official DPSC Manual Attendance Register · Arrival &amp; Departure PDFs
             </div>
             <h3 className="font-display text-xl font-extrabold text-ochre-deep">
-              Manual Attendance Sheet Generator (Circle Sports &amp; Anchal / GP Sports)
+              Manual Attendance Sheet Generator (District Sports &amp; Sub-Division Sports)
             </h3>
             <p className="text-xs text-ink-muted max-w-3xl leading-relaxed">
-              Generates separate <strong>Arrival</strong> and <strong>Departure</strong> attendance PDFs with the Circle Logo &amp; Verification QR Code on top of every page, single signature block for <strong>Sri Subhankar Basu, Sub-Inspector of Schools, Gaighata East Circle</strong> on Circle Sports sheets (and SI + Anchal Convenor signatures on Anchal Sports sheets), and the official <strong>DPSC Memo No. 7402/Sports (26/11/2026)</strong> order on every page.
+              Generates separate <strong>Arrival</strong> and <strong>Departure</strong> attendance PDFs with the DPSC Logo &amp; Verification QR Code on top of every page, official signature block for <strong>District Primary School Council, North 24 Parganas</strong>, and the official <strong>DPSC Memo No. 7402/Sports (26/11/2026)</strong> order on every page.
             </p>
           </div>
         </div>
@@ -399,9 +399,9 @@ export function ManualAttendanceSheetGenerator({
                   : 'border-line bg-white hover:bg-surface'
               }`}
             >
-              <p className="text-sm font-bold text-ochre-deep">Circle Sports</p>
+              <p className="text-sm font-bold text-ochre-deep">District Sports</p>
               <p className="text-[11px] text-ink-muted mt-0.5 leading-snug">
-                03rd Dec 2026 · Dhukuria High School Play Ground
+                03rd Dec 2026 · DPSC North 24 Parganas Venue
               </p>
             </button>
             <button
@@ -609,7 +609,7 @@ export function ManualAttendanceSheetGenerator({
               type="text"
               value={schoolSearch}
               onChange={(e) => setSchoolSearch(e.target.value)}
-              placeholder={`Search from ${allSchoolOptions.length} Circle schools (e.g. CHANDPARA, ANANDAPARA, DHUKURIA...)`}
+              placeholder={`Search from ${allSchoolOptions.length} DPSC schools...`}
               className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-line text-xs text-ink focus:outline-none focus:border-saffron"
             />
           </div>

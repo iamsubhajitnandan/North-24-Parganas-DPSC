@@ -81,15 +81,23 @@ function AppShell() {
   const [trackRefCode, setTrackRefCode] = useState<string>('');
   const [preselectedPanchayatId, setPreselectedPanchayatId] = useState<PanchayatId | ''>('');
 
-  // Automatically enter Admin Console once authenticated while the #admin login modal is open
+  const handleAdminLoginSuccess = useCallback(() => {
+    setAdminModalOpen(false);
+    setActiveRoute('admin');
+    setRouteHistory((prev) => (prev[prev.length - 1] === 'admin' ? prev : [...prev.slice(-19), 'admin']));
+    if (typeof window !== 'undefined' && window.location.hash !== '#admin') {
+      window.history.replaceState({ route: 'admin', loginMode: 'admin' }, '', '#admin');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  // Automatically enter Admin Console once authenticated while the #admin login modal or #admin hash is active
   useEffect(() => {
     if (!authReady || roleLoading) return;
-    if (adminModalOpen && hasAdminConsoleAccess) {
-      setAdminModalOpen(false);
-      setActiveRoute('admin');
-      setRouteHistory((prev) => (prev[prev.length - 1] === 'admin' ? prev : [...prev.slice(-19), 'admin']));
+    if (hasAdminConsoleAccess && (adminModalOpen || isAdminHashLocation().isAdminTrigger)) {
+      handleAdminLoginSuccess();
     }
-  }, [authReady, roleLoading, adminModalOpen, hasAdminConsoleAccess]);
+  }, [authReady, roleLoading, adminModalOpen, hasAdminConsoleAccess, handleAdminLoginSuccess]);
 
   useEffect(() => {
     const syncRouteFromBrowser = () => {
@@ -243,6 +251,7 @@ function AppShell() {
         open={adminModalOpen && !hasAdminConsoleAccess}
         initialMode={adminLoginMode}
         onClose={handleCloseAdminModal}
+        onLoginSuccess={handleAdminLoginSuccess}
       />
     </div>
   );

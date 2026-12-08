@@ -258,9 +258,16 @@ export function HomePage({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Left Editorial Column */}
             <div className="lg:col-span-7 space-y-6">
-              <p className="text-xs sm:text-sm font-bold uppercase tracking-[0.14em] text-gold">
-                {portalConfig.districtLabel} · 5 Sub-Divisions · 1st &amp; 2nd Qualifiers
-              </p>
+              <div className="flex items-center gap-3.5">
+                <img
+                  src={ASSET_IMAGES.crest}
+                  alt="North 24 Parganas District Primary School Council (DPSC) official logo"
+                  className="size-14 sm:size-16 rounded-full object-cover bg-white ring-2 ring-gold/80 shadow-[0_6px_20px_rgba(0,0,0,0.35)] shrink-0"
+                />
+                <p className="text-xs sm:text-sm font-bold uppercase tracking-[0.14em] text-gold leading-snug">
+                  {portalConfig.districtLabel} · 5 Sub-Divisions · 1st &amp; 2nd Qualifiers
+                </p>
+              </div>
 
               <h1
                 className="font-display font-extrabold tracking-tight leading-[1.08] text-white"

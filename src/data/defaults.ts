@@ -13,12 +13,10 @@ import type {
   TrackingProjection,
 } from '../types/sports';
 
-import crestImg from '../assets/images/gaighata_circle_crest_1795673181621.jpg';
 import heroGroundImg from '../assets/images/hero_saffron_stadium_1796480872640.jpg';
 import trackSprintImg from '../assets/images/card_saffron_track_1796480866988.jpg';
 import fieldYogaImg from '../assets/images/card_saffron_field_1796480868889.jpg';
 
-export const PRIMARY_ADMIN_EMAIL = 'subhajitnandan2@gmail.com';
 export const ADMIN_AUTH_DOMAIN = 'n24pgsdpsc.in';
 export const DPSC_LOGIN_ID = 'admindpsc';
 export const DPSC_AUTH_EMAIL = 'admindpsc@n24pdpsc.org';
@@ -28,6 +26,8 @@ export const JUDGE_AUTH_DOMAIN = 'judges.n24pdpsc.internal';
 export const PORTAL_CONFIG_DOC_ID = 'main';
 export const DEFAULT_SUBMISSION_DEADLINE_ISO = '2026-12-15T23:59:00+05:30';
 export const DEFAULT_SUBMISSION_DEADLINE_LABEL = '15 December 2026 at 11:59 PM';
+
+export const OFFICIAL_DPSC_LOGO_URL = '/assets/aistudio/Gemini_Generated_Image_p380o2p380o2p380_836ce32c.png';
 
 export function normalizeJudgeLoginId(raw: string): string {
   return raw
@@ -49,7 +49,7 @@ export function judgeLoginIdToAuthEmail(loginId: string): string {
 }
 
 export const ASSET_IMAGES = {
-  crest: crestImg,
+  crest: OFFICIAL_DPSC_LOGO_URL,
   heroGround: heroGroundImg,
   trackSprint: trackSprintImg,
   fieldYoga: fieldYogaImg,

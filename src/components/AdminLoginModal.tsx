@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff, Lock, LogOut, ShieldCheck, User, X } from 'lucide-react';
+import { Eye, EyeOff, Lock, LogOut, User, X } from 'lucide-react';
 import { ADMIN_AUTH_DOMAIN } from '../data/defaults';
 import { useFirebase } from '../context/FirebaseContext';
+import { CircleCrest } from './Layout';
 
 interface AdminLoginModalProps {
   open: boolean;
@@ -92,9 +93,7 @@ export function AdminLoginModal({
         {/* Header */}
         <div className="px-6 pt-5 pb-4 border-b border-line flex items-start justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="size-10 rounded-xl bg-ochre-deep text-gold flex items-center justify-center shrink-0">
-              <ShieldCheck className="size-5" />
-            </div>
+            <CircleCrest className="size-11 ring-saffron/45 bg-white" />
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-saffron">
                 {portalConfig.circleName}
@@ -206,8 +205,11 @@ export function AdminLoginModal({
                 </button>
 
                 {feedback && (
-                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-1.5">
-                    <p className="font-semibold">{feedback.message}</p>
+                  <div
+                    role="alert"
+                    className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-1.5"
+                  >
+                    <p className="font-mono font-semibold break-words">{feedback.message}</p>
                     {feedback.needsFirebaseSetup && (
                       <p className="text-[11px] text-red-900/90">
                         Ensure Email/Password authentication is enabled and the user account exists under Firebase Console → Authentication.

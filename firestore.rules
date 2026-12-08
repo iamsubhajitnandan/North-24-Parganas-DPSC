@@ -19,26 +19,29 @@ service cloud.firestore {
       return request.auth.token.email is string ? request.auth.token.email.lower() : '';
     }
 
-    function isN24pAdminDomain() {
+    function isJudgeEmail() {
       return isSignedIn()
-        && userEmailLower().matches('^[a-z0-9][a-z0-9._%+\\-]{0,63}@n24pgsdpsc\\.in$');
-    }
-
-    function isPrimaryAdmin() {
-      return (isVerifiedUser() && userEmailLower() == 'subhajitnandan2@gmail.com')
-        || isN24pAdminDomain();
-    }
-
-    function isAdmin() {
-      return isPrimaryAdmin() || (
-        isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+        && userEmailLower().matches('^[a-z0-9][a-z0-9_.\\-]{1,31}@judges\\.n24pdpsc\\.internal$');
     }
 
     // DPSC Official Account (Login ID: admindpsc -> admindpsc@n24pdpsc.org, or legacy adminsi -> adminsi@gaighataeastcircle.org)
     // Has full operational access to all District sports features, strictly excluding admins / staffAccess / staffRoles user management.
     function isSiOfficial() {
       return isSignedIn() && userEmailLower() in ['admindpsc@n24pdpsc.org', 'adminsi@gaighataeastcircle.org'];
+    }
+
+    function isPrimaryAdmin() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.size() > 0
+        && !isJudgeEmail()
+        && !isSiOfficial();
+    }
+
+    function isAdmin() {
+      return isPrimaryAdmin() || (
+        isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
     }
 
     function isAdminOrSi() {

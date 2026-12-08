@@ -21,7 +21,6 @@ import {
   mergeOfficialPanchayats,
   normalizeJudgeLoginId,
   PORTAL_CONFIG_DOC_ID,
-  PRIMARY_ADMIN_EMAIL,
   SI_AUTH_EMAIL,
   SI_LOGIN_ID,
 } from '../data/defaults';
@@ -145,21 +144,11 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
 
     setJudgeAccount(null);
     const verified = Boolean(currentUser.emailVerified);
-    const isN24pAdminAccount = emailLower.endsWith(`@${ADMIN_AUTH_DOMAIN}`);
-    const primary = (verified && emailLower === PRIMARY_ADMIN_EMAIL) || isN24pAdminAccount;
     const siOfficial = emailLower === DPSC_AUTH_EMAIL || emailLower === SI_AUTH_EMAIL;
-    setIsPrimaryAdmin(primary);
+    // Allow any valid non-judge Firebase Auth user to access the Admin Console (no hardcoded email restriction)
+    const adminFlag = !siOfficial;
+    setIsPrimaryAdmin(adminFlag);
     setIsSiOfficial(siOfficial);
-
-    let adminFlag = primary;
-    if (!primary && !siOfficial && verified) {
-      try {
-        const adminSnap = await getDoc(doc(db, 'admins', currentUser.uid));
-        adminFlag = adminSnap.exists();
-      } catch {
-        adminFlag = false;
-      }
-    }
     setIsAdmin(adminFlag);
 
     if (verified && emailLower) {
@@ -391,35 +380,17 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       await signInWithEmailAndPassword(auth, authEmail, password);
       return { ok: true };
     } catch (err) {
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
-        return {
-          ok: false,
-          needsFirebaseSetup: true,
-          message:
-            'Email/Password sign-in is not yet enabled in Firebase Authentication. Enable Email/Password in Firebase Console → Authentication → Sign-in method.',
-        };
-      }
-      if (code === 'auth/too-many-requests') {
-        return {
-          ok: false,
-          message: 'Too many failed sign-in attempts. Please wait a few minutes and try again.',
-        };
-      }
-      if (
-        code === 'auth/invalid-credential' ||
-        code === 'auth/wrong-password' ||
-        code === 'auth/user-not-found' ||
-        code === 'auth/invalid-email'
-      ) {
-        return {
-          ok: false,
-          message: `Invalid User ID or password (tried ${authEmail}).`,
-        };
-      }
+      const firebaseErr = err as { code?: string; message?: string };
+      const code = firebaseErr?.code || '';
+      const exactMessage =
+        firebaseErr?.message || (err instanceof Error ? err.message : String(err));
+      const needsFirebaseSetup =
+        code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found';
+      setAuthError(exactMessage);
       return {
         ok: false,
-        message: err instanceof Error ? err.message : 'Unable to sign in. Please check your credentials.',
+        needsFirebaseSetup,
+        message: exactMessage,
       };
     }
   };

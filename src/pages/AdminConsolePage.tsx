@@ -2915,8 +2915,16 @@ export function AdminConsolePage({
               </button>
 
               {adminFeedback && (
-                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900">
-                  <p className="font-semibold">{adminFeedback.message}</p>
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900 space-y-1.5"
+                >
+                  <p className="font-mono font-semibold break-words">{adminFeedback.message}</p>
+                  {adminFeedback.needsFirebaseSetup && (
+                    <p className="text-[11px] text-red-900/90">
+                      Ensure Email/Password authentication is enabled in Firebase Console → Authentication → Sign-in method.
+                    </p>
+                  )}
                 </div>
               )}
             </form>

@@ -30,10 +30,10 @@ export function CircleCrest({ className = 'size-9' }: { className?: string }) {
   return (
     <img
       src={ASSET_IMAGES.crest}
-      alt="North 24 Parganas DPSC 42nd Annual Sports 2026 official crest"
+      alt="North 24 Parganas District Primary School Council (DPSC) official logo"
       referrerPolicy="no-referrer"
       onError={() => setImgError(true)}
-      className={`${className} rounded-full object-cover ring-2 ring-saffron/35 bg-ochre-deep shrink-0`}
+      className={`${className} rounded-full object-cover ring-2 ring-saffron/40 bg-white shrink-0`}
     />
   );
 }

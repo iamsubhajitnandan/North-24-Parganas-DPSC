@@ -20,8 +20,8 @@ const INK_DARK: [number, number, number] = [41, 21, 7]; // #291507
 const OCHRE_TINT: [number, number, number] = [255, 247, 237]; // #FFF7ED
 const WARM_GRAY: [number, number, number] = [255, 237, 213]; // #FFEDD5
 
-// Official Gaighata East Circle 42nd Annual Sports Logo (served from /public)
-export const OFFICIAL_MEET_LOGO_PATH = '/assets/aistudio/IMG_20261128_000506_244c35fc.jpg';
+// Official North 24 Parganas District Primary School Council (DPSC) Logo (served from /public)
+export const OFFICIAL_MEET_LOGO_PATH = '/assets/aistudio/Gemini_Generated_Image_p380o2p380o2p380_836ce32c.png';
 
 export type PdfFontStyle =
   | 'modern-athletic'

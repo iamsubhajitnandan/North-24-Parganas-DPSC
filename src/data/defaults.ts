@@ -24,6 +24,9 @@ export const DPSC_AUTH_EMAIL = 'admindpsc@n24pdpsc.org';
 export const SI_LOGIN_ID = 'adminsi';
 export const SI_AUTH_EMAIL = 'adminsi@gaighataeastcircle.org';
 export const JUDGE_AUTH_DOMAIN = 'judges.n24pdpsc.internal';
+export const REPORTING_AUTH_DOMAIN = 'reporting.n24pdpsc.internal';
+export const REPORTING_DAY_DATE_ISO = '2026-12-23';
+export const REPORTING_DAY_LABEL = '23/12/2026';
 export const PORTAL_CONFIG_DOC_ID = 'main';
 export const DEFAULT_SUBMISSION_DEADLINE_ISO = '2026-12-15T23:59:00+05:30';
 export const DEFAULT_SUBMISSION_DEADLINE_LABEL = '15 December 2026 at 11:59 PM';
@@ -47,6 +50,52 @@ export function isValidJudgeLoginId(loginId: string): boolean {
 export function judgeLoginIdToAuthEmail(loginId: string): string {
   const clean = normalizeJudgeLoginId(loginId);
   return `${clean}@${JUDGE_AUTH_DOMAIN}`;
+}
+
+export function normalizeReportingLoginId(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/@.*$/, '')
+    .replace(/[^a-z0-9._\-]/g, '')
+    .replace(/^[^a-z0-9]+/, '')
+    .slice(0, 32);
+}
+
+export function isValidReportingLoginId(loginId: string): boolean {
+  return /^[a-z0-9][a-z0-9._\-]{2,31}$/.test(loginId);
+}
+
+export function reportingLoginIdToAuthEmail(loginId: string): string {
+  const clean = normalizeReportingLoginId(loginId);
+  return `${clean}@${REPORTING_AUTH_DOMAIN}`;
+}
+
+export function generateAttendantPassCode(type: 'Guest' | 'Guardian' | 'Teacher'): string {
+  const prefix = type === 'Guest' ? 'GST' : type === 'Guardian' ? 'GRD' : 'TCH';
+  const num = Math.floor(1000 + Math.random() * 9000);
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const suffix = chars[Math.floor(Math.random() * chars.length)] + chars[Math.floor(Math.random() * chars.length)];
+  return `N24P-23DEC-${prefix}-${num}${suffix}`;
+}
+
+export function getCurrentTimeHHMM(): string {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function formatTime24To12(hhmm: string): string {
+  const clean = (hhmm || '').trim();
+  const match = clean.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return clean || '—';
+  const h = Number(match[1]);
+  const m = match[2];
+  if (!Number.isFinite(h) || h < 0 || h > 23) return clean;
+  const period = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${String(h12).padStart(2, '0')}:${m} ${period}`;
 }
 
 export const ASSET_IMAGES = {

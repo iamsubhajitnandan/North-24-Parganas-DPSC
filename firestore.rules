@@ -24,6 +24,11 @@ service cloud.firestore {
         && userEmailLower().matches('^[a-z0-9][a-z0-9_.\\-]{1,31}@judges\\.n24pdpsc\\.internal$');
     }
 
+    function isReportingEmail() {
+      return isSignedIn()
+        && userEmailLower().matches('^[a-z0-9][a-z0-9_.\\-]{1,31}@reporting\\.n24pdpsc\\.internal$');
+    }
+
     // DPSC Official Account (Login ID: admindpsc -> admindpsc@n24pdpsc.org, or legacy adminsi -> adminsi@gaighataeastcircle.org)
     // Has full operational access to all District sports features, strictly excluding admins / staffAccess / staffRoles user management.
     function isSiOfficial() {
@@ -36,6 +41,7 @@ service cloud.firestore {
         && request.auth.token.email is string
         && request.auth.token.email.size() > 0
         && !isJudgeEmail()
+        && !isReportingEmail()
         && !isSiOfficial();
     }
 
@@ -106,6 +112,31 @@ service cloud.firestore {
         && userEmailLower().matches('^[a-z0-9][a-z0-9_.\\-]{1,31}@judges\\.n24pdpsc\\.internal$')
         && exists(/databases/$(database)/documents/judgeAccounts/$(request.auth.uid))
         && get(/databases/$(database)/documents/judgeAccounts/$(request.auth.uid)).data.active == true;
+    }
+
+    function isActiveReportingOfficer() {
+      return isReportingEmail()
+        && exists(/databases/$(database)/documents/reportingAccounts/$(request.auth.uid))
+        && get(/databases/$(database)/documents/reportingAccounts/$(request.auth.uid)).data.active == true;
+    }
+
+    function getReportingOfficer() {
+      return get(/databases/$(database)/documents/reportingAccounts/$(request.auth.uid)).data;
+    }
+
+    function isActiveRegistrar() {
+      return isActiveReportingOfficer()
+        && getReportingOfficer().role in ['registrar', 'both'];
+    }
+
+    function isActiveVerifier() {
+      return isActiveReportingOfficer()
+        && getReportingOfficer().role in ['verifier', 'both'];
+    }
+
+    function officerMatchesSubDiv(subId) {
+      return getReportingOfficer().assignedSubDivision == 'ALL'
+        || getReportingOfficer().assignedSubDivision == subId;
     }
 
     // ==================== VALIDATION BLUEPRINTS ====================
@@ -703,6 +734,129 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidReportingAccount(data, accountUid) {
+      return data.keys().hasAll([
+          'uid', 'loginId', 'fullName', 'role', 'assignedSubDivision',
+          'deskLabel', 'phone', 'active', 'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'loginId', 'fullName', 'role', 'assignedSubDivision',
+          'deskLabel', 'phone', 'active', 'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && data.uid == accountUid
+        && data.loginId is string && data.loginId.size() >= 3 && data.loginId.size() <= 32
+        && data.loginId.matches('^[a-z0-9][a-z0-9_.\\-]{2,31}$')
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.role in ['registrar', 'verifier', 'both']
+        && data.assignedSubDivision is string && data.assignedSubDivision.size() >= 2 && data.assignedSubDivision.size() <= 48
+        && data.deskLabel is string && data.deskLabel.size() <= 80
+        && data.phone is string && data.phone.size() <= 24
+        && data.active is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStudentCheckin(data, studentId) {
+      return data.keys().hasAll([
+          'studentId', 'registrationId', 'refCode', 'panchayatId', 'panchayatName',
+          'circleName', 'schoolName', 'fullName', 'fatherName', 'dob',
+          'className', 'gender', 'groupCode', 'chestNumber', 'penId',
+          'reportingDate', 'registered', 'arrivalTime', 'roomAllocated',
+          'sportsKitDistributed', 'kitDetails', 'foodCouponDistributed', 'couponSerial',
+          'roomEntryAllowed', 'registrationRemarks', 'registeredByUid', 'registeredByName',
+          'verificationStatus', 'nameVerified', 'fatherNameVerified', 'dobVerified',
+          'verificationRemarks', 'verifiedByUid', 'verifiedByName', 'adminCorrectionNote',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'studentId', 'registrationId', 'refCode', 'panchayatId', 'panchayatName',
+          'circleName', 'schoolName', 'fullName', 'fatherName', 'dob',
+          'className', 'gender', 'groupCode', 'chestNumber', 'penId',
+          'reportingDate', 'registered', 'arrivalTime', 'roomAllocated',
+          'sportsKitDistributed', 'kitDetails', 'foodCouponDistributed', 'couponSerial',
+          'roomEntryAllowed', 'registrationRemarks', 'registeredByUid', 'registeredByName', 'registeredAt',
+          'verificationStatus', 'nameVerified', 'fatherNameVerified', 'dobVerified',
+          'verificationRemarks', 'verifiedByUid', 'verifiedByName', 'verifiedAt', 'adminCorrectionNote',
+          'createdAt', 'updatedAt'
+        ])
+        && data.studentId == studentId
+        && data.registrationId is string && data.registrationId.size() >= 1 && data.registrationId.size() <= 128
+        && data.refCode is string && data.refCode.size() >= 1 && data.refCode.size() <= 40
+        && isValidPanchayatId(data.panchayatId)
+        && data.panchayatName is string && data.panchayatName.size() >= 2 && data.panchayatName.size() <= 100
+        && data.circleName is string && data.circleName.size() <= 100
+        && data.schoolName is string && data.schoolName.size() <= 160
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.fatherName is string && data.fatherName.size() <= 120
+        && data.dob is string && data.dob.size() <= 20
+        && data.className is string && data.className.size() <= 32
+        && data.gender in ['Boys', 'Girls']
+        && data.groupCode in ['A', 'B', 'C']
+        && data.chestNumber is string && data.chestNumber.size() <= 24
+        && data.penId is string && data.penId.size() <= 40
+        && data.reportingDate is string && data.reportingDate.size() >= 4 && data.reportingDate.size() <= 20
+        && data.registered is bool
+        && data.arrivalTime is string && data.arrivalTime.size() <= 24
+        && data.roomAllocated is string && data.roomAllocated.size() <= 100
+        && data.sportsKitDistributed is bool
+        && data.kitDetails is string && data.kitDetails.size() <= 120
+        && data.foodCouponDistributed is bool
+        && data.couponSerial is string && data.couponSerial.size() <= 60
+        && data.roomEntryAllowed is bool
+        && data.registrationRemarks is string && data.registrationRemarks.size() <= 300
+        && data.registeredByUid is string && data.registeredByUid.size() <= 128
+        && data.registeredByName is string && data.registeredByName.size() <= 120
+        && data.verificationStatus in ['pending', 'verified', 'discrepancy']
+        && data.nameVerified is bool
+        && data.fatherNameVerified is bool
+        && data.dobVerified is bool
+        && data.verificationRemarks is string && data.verificationRemarks.size() <= 300
+        && data.verifiedByUid is string && data.verifiedByUid.size() <= 128
+        && data.verifiedByName is string && data.verifiedByName.size() <= 120
+        && data.adminCorrectionNote is string && data.adminCorrectionNote.size() <= 300
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAttendantRegistration(data) {
+      return data.keys().hasAll([
+          'passCode', 'attendantType', 'fullName', 'phone',
+          'subDivisionId', 'subDivisionName', 'circleName', 'schoolOrOrg',
+          'linkedStudentName', 'linkedStudentChest', 'reportingDate', 'arrivalTime',
+          'roomAllocated', 'foodCouponDistributed', 'couponSerial', 'kitOrBadgeIssued',
+          'roomEntryAllowed', 'remarks', 'registeredByUid', 'registeredByName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'passCode', 'attendantType', 'fullName', 'phone',
+          'subDivisionId', 'subDivisionName', 'circleName', 'schoolOrOrg',
+          'linkedStudentName', 'linkedStudentChest', 'reportingDate', 'arrivalTime',
+          'roomAllocated', 'foodCouponDistributed', 'couponSerial', 'kitOrBadgeIssued',
+          'roomEntryAllowed', 'remarks', 'registeredByUid', 'registeredByName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.passCode is string && data.passCode.size() >= 4 && data.passCode.size() <= 40
+        && data.attendantType in ['Guest', 'Guardian', 'Teacher']
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.phone is string && data.phone.size() <= 24
+        && data.subDivisionId is string && data.subDivisionId.size() >= 2 && data.subDivisionId.size() <= 48
+        && data.subDivisionName is string && data.subDivisionName.size() >= 2 && data.subDivisionName.size() <= 100
+        && data.circleName is string && data.circleName.size() <= 100
+        && data.schoolOrOrg is string && data.schoolOrOrg.size() <= 160
+        && data.linkedStudentName is string && data.linkedStudentName.size() <= 120
+        && data.linkedStudentChest is string && data.linkedStudentChest.size() <= 24
+        && data.reportingDate is string && data.reportingDate.size() >= 4 && data.reportingDate.size() <= 20
+        && data.arrivalTime is string && data.arrivalTime.size() <= 24
+        && data.roomAllocated is string && data.roomAllocated.size() <= 100
+        && data.foodCouponDistributed is bool
+        && data.couponSerial is string && data.couponSerial.size() <= 60
+        && data.kitOrBadgeIssued is bool
+        && data.roomEntryAllowed is bool
+        && data.remarks is string && data.remarks.size() <= 300
+        && data.registeredByUid is string && data.registeredByUid.size() >= 1 && data.registeredByUid.size() <= 128
+        && data.registeredByName is string && data.registeredByName.size() >= 1 && data.registeredByName.size() <= 120
+        && data.updatedAt == request.time;
+    }
+
     // ==================== COLLECTION RULES ====================
 
     // 1. Portal Configuration (Public read for tournament info; Admin & SI write)
@@ -755,10 +909,18 @@ service cloud.firestore {
       allow delete: if isAdminOrSi() && isValidId(registrationId);
     }
 
-    // 4. Competitor Students (Each student carries their own School Name; atomic create with parent registration; Admin & SI read/edit/delete)
+    // 4. Competitor Students (Admin & SI full CRUD; Active Reporting Officers/Verifiers have scoped READ-ONLY access — ONLY Admin/SI can update student details)
     match /students/{studentId} {
-      allow get: if isValidId(studentId) && isAdminOrSi();
-      allow list: if isAdminOrSi();
+      allow get: if isValidId(studentId) && (
+        isAdminOrSi() || (isActiveReportingOfficer() && officerMatchesSubDiv(existing().panchayatId))
+      );
+      allow list: if isAdminOrSi() || (
+        isActiveReportingOfficer()
+        && (
+          getReportingOfficer().assignedSubDivision == 'ALL'
+          || resource.data.panchayatId == getReportingOfficer().assignedSubDivision
+        )
+      );
       allow create: if isValidId(studentId)
         && isValidStudent(incoming())
         && incoming().createdAt == request.time
@@ -1130,10 +1292,22 @@ service cloud.firestore {
       allow delete: if isAdminOrSi() && isValidId(dignitaryId);
     }
 
-    // 23. Pre-Sports Day Room Allocations (Contains coordinator phone PII — strictly District Admin & DPSC Official)
+    // 23. Pre-Sports Day Room Allocations (Admin & DPSC Official manage; Active Reporting Officers have scoped read-only access for room assignment)
     match /roomAllocations/{allocationId} {
-      allow get: if isValidId(allocationId) && isAdminOrSi();
-      allow list: if isAdminOrSi();
+      allow get: if isValidId(allocationId) && (
+        isAdminOrSi() || (
+          isActiveReportingOfficer()
+          && (existing().subDivisionId == 'ALL' || officerMatchesSubDiv(existing().subDivisionId))
+        )
+      );
+      allow list: if isAdminOrSi() || (
+        isActiveReportingOfficer()
+        && (
+          getReportingOfficer().assignedSubDivision == 'ALL'
+          || resource.data.subDivisionId == 'ALL'
+          || resource.data.subDivisionId == getReportingOfficer().assignedSubDivision
+        )
+      );
       allow create: if isAdminOrSi()
         && isValidId(allocationId)
         && isValidRoomAllocation(incoming())
@@ -1158,6 +1332,133 @@ service cloud.firestore {
         && isValidFoodCouponAllocation(incoming())
         && incoming().createdAt == existing().createdAt;
       allow delete: if isAdminOrSi() && isValidId(allocationId);
+    }
+
+    // 25. Authorized 23/12/2026 Reporting Desk & Document Verifier Accounts (Admin manages; officer reads own account only)
+    match /reportingAccounts/{accountUid} {
+      allow get: if isValidId(accountUid) && (
+        isAdminOrSi() || (isSignedIn() && request.auth.uid == accountUid)
+      );
+      allow list: if isAdminOrSi();
+      allow create: if isAdminOrSi()
+        && isValidId(accountUid)
+        && isValidReportingAccount(incoming(), accountUid)
+        && incoming().createdAt == request.time;
+      allow update: if isAdminOrSi()
+        && isValidId(accountUid)
+        && isValidReportingAccount(incoming(), accountUid)
+        && incoming().createdAt == existing().createdAt
+        && incoming().loginId == existing().loginId;
+      allow delete: if isAdminOrSi() && isValidId(accountUid);
+    }
+
+    // 26. 23/12/2026 Student Reporting & Document Verification Records
+    // Registrars update arrival/room/kit/coupon/room-entry fields only; Verifiers update Name/Father's Name/DOB verification fields only with auto-enforced verifier identity; ONLY Admin/SI can modify student identity fields.
+    match /studentCheckins/{studentId} {
+      allow get: if isValidId(studentId) && (
+        isAdminOrSi() || (isActiveReportingOfficer() && officerMatchesSubDiv(existing().panchayatId))
+      );
+      allow list: if isAdminOrSi() || (
+        isActiveReportingOfficer()
+        && (
+          getReportingOfficer().assignedSubDivision == 'ALL'
+          || resource.data.panchayatId == getReportingOfficer().assignedSubDivision
+        )
+      );
+      allow create: if isValidId(studentId)
+        && isValidStudentCheckin(incoming(), studentId)
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/students/$(studentId))
+        && (
+          isAdminOrSi() || (
+            isActiveRegistrar()
+            && officerMatchesSubDiv(incoming().panchayatId)
+            && incoming().registeredByUid == request.auth.uid
+            && incoming().registeredByName == getReportingOfficer().fullName
+            && incoming().verificationStatus == 'pending'
+            && incoming().nameVerified == false
+            && incoming().fatherNameVerified == false
+            && incoming().dobVerified == false
+            && incoming().verifiedByUid == ''
+            && incoming().verifiedByName == ''
+            && incoming().adminCorrectionNote == ''
+          )
+        );
+      allow update: if isValidId(studentId)
+        && isValidStudentCheckin(incoming(), studentId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().studentId == existing().studentId
+        && incoming().registrationId == existing().registrationId
+        && incoming().refCode == existing().refCode
+        && incoming().panchayatId == existing().panchayatId
+        && (
+          isAdminOrSi() || (
+            isActiveRegistrar()
+            && officerMatchesSubDiv(existing().panchayatId)
+            && incoming().registeredByUid == request.auth.uid
+            && incoming().registeredByName == getReportingOfficer().fullName
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'reportingDate', 'registered', 'arrivalTime', 'roomAllocated',
+              'sportsKitDistributed', 'kitDetails', 'foodCouponDistributed',
+              'couponSerial', 'roomEntryAllowed', 'registrationRemarks',
+              'registeredByUid', 'registeredByName', 'registeredAt', 'updatedAt'
+            ])
+          ) || (
+            isActiveVerifier()
+            && officerMatchesSubDiv(existing().panchayatId)
+            && existing().registered == true
+            && incoming().verifiedByUid == request.auth.uid
+            && incoming().verifiedByName == getReportingOfficer().fullName
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'verificationStatus', 'nameVerified', 'fatherNameVerified', 'dobVerified',
+              'verificationRemarks', 'verifiedByUid', 'verifiedByName', 'verifiedAt', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdminOrSi() && isValidId(studentId);
+    }
+
+    // 27. 23/12/2026 Guest, Guardian & Teacher Attendant Registrations (Admin & Active Registrars create/update; Admin deletes)
+    match /attendantRegistrations/{attendantId} {
+      allow get: if isValidId(attendantId) && (
+        isAdminOrSi() || (
+          isActiveReportingOfficer()
+          && (existing().subDivisionId == 'ALL' || officerMatchesSubDiv(existing().subDivisionId))
+        )
+      );
+      allow list: if isAdminOrSi() || (
+        isActiveReportingOfficer()
+        && (
+          getReportingOfficer().assignedSubDivision == 'ALL'
+          || resource.data.subDivisionId == 'ALL'
+          || resource.data.subDivisionId == getReportingOfficer().assignedSubDivision
+        )
+      );
+      allow create: if isValidId(attendantId)
+        && isValidAttendantRegistration(incoming())
+        && incoming().createdAt == request.time
+        && (
+          isAdminOrSi() || (
+            isActiveRegistrar()
+            && (incoming().subDivisionId == 'ALL' || officerMatchesSubDiv(incoming().subDivisionId))
+            && incoming().registeredByUid == request.auth.uid
+            && incoming().registeredByName == getReportingOfficer().fullName
+          )
+        );
+      allow update: if isValidId(attendantId)
+        && isValidAttendantRegistration(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().passCode == existing().passCode
+        && (
+          isAdminOrSi() || (
+            isActiveRegistrar()
+            && (existing().subDivisionId == 'ALL' || officerMatchesSubDiv(existing().subDivisionId))
+            && (incoming().subDivisionId == 'ALL' || officerMatchesSubDiv(incoming().subDivisionId))
+            && incoming().registeredByUid == request.auth.uid
+            && incoming().registeredByName == getReportingOfficer().fullName
+          )
+        );
+      allow delete: if isAdminOrSi() && isValidId(attendantId);
     }
   }
 }

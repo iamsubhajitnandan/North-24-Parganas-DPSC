@@ -7,7 +7,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { judgeLoginIdToAuthEmail } from '../data/defaults';
+import { judgeLoginIdToAuthEmail, reportingLoginIdToAuthEmail } from '../data/defaults';
 import { OperationType } from '../types/sports';
 
 const app = initializeApp(firebaseConfig);
@@ -17,6 +17,7 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 const JUDGE_PROVISION_APP_NAME = 'judge-account-provisioner';
+const REPORTING_PROVISION_APP_NAME = 'reporting-account-provisioner';
 
 /**
  * Provisions a new Judge login via a secondary Firebase App instance so the
@@ -31,6 +32,34 @@ export async function createJudgeAuthAccount(
   const secondaryApp = existingApp ?? initializeApp(firebaseConfig, JUDGE_PROVISION_APP_NAME);
   const secondaryAuth = getAuth(secondaryApp);
   const syntheticAuthEmail = judgeLoginIdToAuthEmail(loginId);
+
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, syntheticAuthEmail, password);
+    const uid = cred.user.uid;
+    await firebaseSignOut(secondaryAuth);
+    return { uid };
+  } catch (err) {
+    try {
+      await firebaseSignOut(secondaryAuth);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
+  }
+}
+
+/**
+ * Provisions a new Reporting Desk / Document Verifier login via a secondary
+ * Firebase App instance so Admin stays logged in while issuing credentials.
+ */
+export async function createReportingAuthAccount(
+  loginId: string,
+  password: string
+): Promise<{ uid: string }> {
+  const existingApp = getApps().find((a) => a.name === REPORTING_PROVISION_APP_NAME);
+  const secondaryApp = existingApp ?? initializeApp(firebaseConfig, REPORTING_PROVISION_APP_NAME);
+  const secondaryAuth = getAuth(secondaryApp);
+  const syntheticAuthEmail = reportingLoginIdToAuthEmail(loginId);
 
   try {
     const cred = await createUserWithEmailAndPassword(secondaryAuth, syntheticAuthEmail, password);

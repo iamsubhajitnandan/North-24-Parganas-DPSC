@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Gavel, Home, Menu, ShieldCheck, X } from 'lucide-react';
+import { ArrowLeft, ClipboardCheck, Gavel, Home, Menu, ShieldCheck, X } from 'lucide-react';
 import { ASSET_IMAGES } from '../data/defaults';
 import { useFirebase } from '../context/FirebaseContext';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -45,7 +45,7 @@ export function Header({
   activeRoute: AppRoute;
   onNavigate: (route: AppRoute, refCode?: string, panchayatId?: PanchayatId, loginMode?: 'admin' | 'si') => void;
 }) {
-  const { isAdmin, isSiOfficial, isActiveStaff, isActiveJudge } = useFirebase();
+  const { isAdmin, isSiOfficial, isActiveStaff, isActiveJudge, isActiveReportingOfficer } = useFirebase();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const go = (route: AppRoute, loginMode?: 'admin' | 'si') => {
@@ -58,15 +58,22 @@ export function Header({
   const primaryPortalAction = (() => {
     if (isAdmin) {
       return {
-        label: activeRoute === 'admin' ? 'Staff Desk' : 'Admin Console',
-        onClick: () => go(activeRoute === 'admin' ? 'staff' : 'admin', activeRoute === 'admin' ? undefined : 'admin'),
+        label: activeRoute === 'admin' ? '23 Dec Reporting' : 'Admin Console',
+        onClick: () => go(activeRoute === 'admin' ? 'reporting' : 'admin', activeRoute === 'admin' ? undefined : 'admin'),
         showShield: true,
       };
     }
     if (isSiOfficial) {
       return {
-        label: activeRoute === 'admin' ? 'Staff Desk' : 'DPSC Console',
-        onClick: () => go(activeRoute === 'admin' ? 'staff' : 'admin', activeRoute === 'admin' ? undefined : 'si'),
+        label: activeRoute === 'admin' ? '23 Dec Reporting' : 'DPSC Console',
+        onClick: () => go(activeRoute === 'admin' ? 'reporting' : 'admin', activeRoute === 'admin' ? undefined : 'si'),
+        showShield: true,
+      };
+    }
+    if (isActiveReportingOfficer) {
+      return {
+        label: '23 Dec Reporting Desk',
+        onClick: () => go('reporting'),
         showShield: true,
       };
     }
@@ -152,7 +159,7 @@ export function Header({
             type="button"
             onClick={primaryPortalAction.onClick}
             className={`hidden sm:inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              activeRoute === 'admin' || activeRoute === 'staff' || activeRoute === 'judges' || activeRoute === 'register'
+              activeRoute === 'admin' || activeRoute === 'staff' || activeRoute === 'judges' || activeRoute === 'reporting' || activeRoute === 'register'
                 ? 'bg-ochre-deep text-white hover:bg-ochre-dark'
                 : 'bg-saffron text-white hover:bg-saffron-hover shadow-[0_4px_14px_rgba(234,88,12,0.26)]'
             }`}
@@ -218,6 +225,18 @@ export function Header({
               )}
               <button
                 type="button"
+                onClick={() => go('reporting')}
+                className={`col-span-2 px-3 py-2.5 rounded-xl text-xs font-bold text-center transition-colors cursor-pointer border inline-flex items-center justify-center gap-1.5 ${
+                  activeRoute === 'reporting'
+                    ? 'bg-ochre-deep text-white border-ochre-deep'
+                    : 'bg-saffron-soft/70 text-ochre-deep border-saffron/30 hover:border-saffron hover:text-saffron'
+                }`}
+              >
+                <ClipboardCheck className="size-3.5 shrink-0" />
+                23/12/2026 Reporting &amp; Verification Desk
+              </button>
+              <button
+                type="button"
                 onClick={() => go('judges')}
                 className={`px-3 py-2.5 rounded-xl text-xs font-bold text-center transition-colors cursor-pointer border inline-flex items-center justify-center gap-1.5 ${
                   activeRoute === 'judges'
@@ -256,6 +275,7 @@ const ROUTE_LABELS: Record<AppRoute, string> = {
   guide: 'Rules & Guide',
   staff: 'Staff & Certificate Desk',
   judges: 'Judges Result Entry (Restricted)',
+  reporting: '23/12/2026 Reporting & Verification Desk',
   admin: 'District Admin Console',
 };
 
@@ -369,6 +389,9 @@ export function Footer({
             </button>
             <button type="button" onClick={() => go('judges')} className="text-left text-gold hover:text-amber-200 font-semibold transition-colors cursor-pointer">
               Judges Result Entry
+            </button>
+            <button type="button" onClick={() => go('reporting')} className="text-left text-gold hover:text-amber-200 font-semibold transition-colors cursor-pointer">
+              23 Dec Reporting &amp; Verifier
             </button>
           </div>
         </div>

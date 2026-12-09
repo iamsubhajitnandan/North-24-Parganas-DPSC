@@ -18,7 +18,7 @@ export interface StatusMovementEntry {
   at: string;
 }
 
-export type AppRoute = 'home' | 'register' | 'track' | 'schedule' | 'guide' | 'staff' | 'judges' | 'admin';
+export type AppRoute = 'home' | 'register' | 'track' | 'schedule' | 'guide' | 'staff' | 'judges' | 'reporting' | 'admin';
 
 export enum OperationType {
   CREATE = 'create',
@@ -623,3 +623,92 @@ export interface FoodCouponAllocationRecord {
   updatedAt?: unknown;
   updatedBy: string;
 }
+
+export type ReportingOfficerRole = 'registrar' | 'verifier' | 'both';
+
+export interface ReportingAccountRecord {
+  uid: string;
+  loginId: string;
+  fullName: string;
+  role: ReportingOfficerRole;
+  assignedSubDivision: 'ALL' | PanchayatId;
+  deskLabel: string;
+  phone: string;
+  active: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  createdBy: string;
+}
+
+export type VerificationStatus = 'pending' | 'verified' | 'discrepancy';
+
+export interface StudentCheckinRecord {
+  studentId: string;
+  registrationId: string;
+  refCode: string;
+  panchayatId: PanchayatId;
+  panchayatName: string;
+  circleName: string;
+  schoolName: string;
+  fullName: string;
+  fatherName: string;
+  dob: string;
+  className: string;
+  gender: Gender;
+  groupCode: GroupCode;
+  chestNumber: string;
+  penId: string;
+  reportingDate: string;
+  registered: boolean;
+  arrivalTime: string;
+  roomAllocated: string;
+  sportsKitDistributed: boolean;
+  kitDetails: string;
+  foodCouponDistributed: boolean;
+  couponSerial: string;
+  roomEntryAllowed: boolean;
+  registrationRemarks: string;
+  registeredByUid: string;
+  registeredByName: string;
+  registeredAt?: unknown;
+  verificationStatus: VerificationStatus;
+  nameVerified: boolean;
+  fatherNameVerified: boolean;
+  dobVerified: boolean;
+  verificationRemarks: string;
+  verifiedByUid: string;
+  verifiedByName: string;
+  verifiedAt?: unknown;
+  adminCorrectionNote: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type AttendantType = 'Guest' | 'Guardian' | 'Teacher';
+
+export interface AttendantRegistrationRecord {
+  id: string;
+  passCode: string;
+  attendantType: AttendantType;
+  fullName: string;
+  phone: string;
+  subDivisionId: string;
+  subDivisionName: string;
+  circleName: string;
+  schoolOrOrg: string;
+  linkedStudentName: string;
+  linkedStudentChest: string;
+  reportingDate: string;
+  arrivalTime: string;
+  roomAllocated: string;
+  foodCouponDistributed: boolean;
+  couponSerial: string;
+  kitOrBadgeIssued: boolean;
+  roomEntryAllowed: boolean;
+  remarks: string;
+  registeredByUid: string;
+  registeredByName: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+

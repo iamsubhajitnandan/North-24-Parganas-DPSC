@@ -519,6 +519,102 @@
         "updatedBy": { "type": "string", "maxLength": 128 }
       },
       "required": ["allocationCode", "subDivisionId", "subDivisionName", "recipientGroup", "recipientLabel", "mealDay", "breakfastCount", "lunchCount", "tiffinSnacksCount", "teaWaterCount", "totalCoupons", "distributionStatus", "createdAt", "updatedAt", "updatedBy"]
+    },
+    "ReportingAccount": {
+      "title": "Reporting & Verification Officer Account",
+      "description": "Admin-issued Login ID accounts for 23/12/2026 Reporting Desk officers and dedicated Document Verifiers.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "loginId": { "type": "string", "maxLength": 32 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["registrar", "verifier", "both"] },
+        "assignedSubDivision": { "type": "string", "maxLength": 48 },
+        "deskLabel": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "loginId", "fullName", "role", "assignedSubDivision", "deskLabel", "phone", "active", "createdAt", "updatedAt", "createdBy"]
+    },
+    "StudentCheckin": {
+      "title": "23/12/2026 Student Reporting & Document Verification Record",
+      "description": "Tracks student arrival time, room allocation, sports kit and food coupon distribution, room entry gate, and Name/Father's Name/DOB verification.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "registrationId": { "type": "string", "maxLength": 128 },
+        "refCode": { "type": "string", "maxLength": 40 },
+        "panchayatId": { "type": "string", "maxLength": 48 },
+        "panchayatName": { "type": "string", "maxLength": 100 },
+        "circleName": { "type": "string", "maxLength": 100 },
+        "schoolName": { "type": "string", "maxLength": 160 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "fatherName": { "type": "string", "maxLength": 120 },
+        "dob": { "type": "string", "maxLength": 20 },
+        "className": { "type": "string", "maxLength": 32 },
+        "gender": { "type": "string", "enum": ["Boys", "Girls"] },
+        "groupCode": { "type": "string", "enum": ["A", "B", "C"] },
+        "chestNumber": { "type": "string", "maxLength": 24 },
+        "penId": { "type": "string", "maxLength": 40 },
+        "reportingDate": { "type": "string", "maxLength": 20 },
+        "registered": { "type": "boolean" },
+        "arrivalTime": { "type": "string", "maxLength": 24 },
+        "roomAllocated": { "type": "string", "maxLength": 100 },
+        "sportsKitDistributed": { "type": "boolean" },
+        "kitDetails": { "type": "string", "maxLength": 120 },
+        "foodCouponDistributed": { "type": "boolean" },
+        "couponSerial": { "type": "string", "maxLength": 60 },
+        "roomEntryAllowed": { "type": "boolean" },
+        "registrationRemarks": { "type": "string", "maxLength": 300 },
+        "registeredByUid": { "type": "string", "maxLength": 128 },
+        "registeredByName": { "type": "string", "maxLength": 120 },
+        "registeredAt": { "type": "string", "format": "date-time" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "discrepancy"] },
+        "nameVerified": { "type": "boolean" },
+        "fatherNameVerified": { "type": "boolean" },
+        "dobVerified": { "type": "boolean" },
+        "verificationRemarks": { "type": "string", "maxLength": 300 },
+        "verifiedByUid": { "type": "string", "maxLength": 128 },
+        "verifiedByName": { "type": "string", "maxLength": 120 },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "adminCorrectionNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "registrationId", "refCode", "panchayatId", "panchayatName", "circleName", "schoolName", "fullName", "fatherName", "dob", "className", "gender", "groupCode", "chestNumber", "penId", "reportingDate", "registered", "arrivalTime", "roomAllocated", "sportsKitDistributed", "kitDetails", "foodCouponDistributed", "couponSerial", "roomEntryAllowed", "registrationRemarks", "registeredByUid", "registeredByName", "verificationStatus", "nameVerified", "fatherNameVerified", "dobVerified", "verificationRemarks", "verifiedByUid", "verifiedByName", "adminCorrectionNote", "createdAt", "updatedAt"]
+    },
+    "AttendantRegistration": {
+      "title": "23/12/2026 Guest, Guardian & Teacher Attendant Registration",
+      "description": "Pre-sports reporting day check-in for Guests, Guardians, and Teacher Attendants with room and food coupon allocation.",
+      "type": "object",
+      "properties": {
+        "passCode": { "type": "string", "maxLength": 40 },
+        "attendantType": { "type": "string", "enum": ["Guest", "Guardian", "Teacher"] },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "subDivisionId": { "type": "string", "maxLength": 48 },
+        "subDivisionName": { "type": "string", "maxLength": 100 },
+        "circleName": { "type": "string", "maxLength": 100 },
+        "schoolOrOrg": { "type": "string", "maxLength": 160 },
+        "linkedStudentName": { "type": "string", "maxLength": 120 },
+        "linkedStudentChest": { "type": "string", "maxLength": 24 },
+        "reportingDate": { "type": "string", "maxLength": 20 },
+        "arrivalTime": { "type": "string", "maxLength": 24 },
+        "roomAllocated": { "type": "string", "maxLength": 100 },
+        "foodCouponDistributed": { "type": "boolean" },
+        "couponSerial": { "type": "string", "maxLength": 60 },
+        "kitOrBadgeIssued": { "type": "boolean" },
+        "roomEntryAllowed": { "type": "boolean" },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "registeredByUid": { "type": "string", "maxLength": 128 },
+        "registeredByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["passCode", "attendantType", "fullName", "phone", "subDivisionId", "subDivisionName", "circleName", "schoolOrOrg", "linkedStudentName", "linkedStudentChest", "reportingDate", "arrivalTime", "roomAllocated", "foodCouponDistributed", "couponSerial", "kitOrBadgeIssued", "roomEntryAllowed", "remarks", "registeredByUid", "registeredByName", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -536,7 +632,7 @@
     },
     "/students/{studentId}": {
       "schema": { "$ref": "#/entities/Student" },
-      "description": "Competitor student entries with individual School Name per participant (atomic create with parent registration; District Admin & DPSC Official read, edit, delete)."
+      "description": "Competitor student entries with individual School Name per participant (atomic create with parent registration; District Admin & DPSC Official read, edit, delete; scoped read-only for active Reporting Officers/Verifiers)."
     },
     "/tracking/{refCode}": {
       "schema": { "$ref": "#/entities/TrackingProjection" },
@@ -612,11 +708,23 @@
     },
     "/roomAllocations/{allocationId}": {
       "schema": { "$ref": "#/entities/RoomAllocation" },
-      "description": "Pre-Sports Day room and hall allocation records by Sub-Division, Circle, Participants, Co-Ordinators, Officials, and Judges (District Admin & DPSC Official only)."
+      "description": "Pre-Sports Day room and hall allocation records by Sub-Division, Circle, Participants, Co-Ordinators, Officials, and Judges (Admin & scoped read-only for active Reporting Officers)."
     },
     "/foodCouponAllocations/{allocationId}": {
       "schema": { "$ref": "#/entities/FoodCouponAllocation" },
       "description": "Pre-Sports Day food coupon packet allocation records by Sub-Division, Circle, Participants, Co-Ordinators, Escorts, Officials, and Judges (District Admin & DPSC Official only)."
+    },
+    "/reportingAccounts/{accountUid}": {
+      "schema": { "$ref": "#/entities/ReportingAccount" },
+      "description": "Admin-issued Reporting Desk & Document Verifier login accounts for 23/12/2026 check-in and document verification."
+    },
+    "/studentCheckins/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentCheckin" },
+      "description": "23/12/2026 Sub-Division wise student reporting, room/kit/coupon allocation, room entry gate, and Name/Father's Name/DOB verification records."
+    },
+    "/attendantRegistrations/{attendantId}": {
+      "schema": { "$ref": "#/entities/AttendantRegistration" },
+      "description": "23/12/2026 Guest, Guardian, and Teacher Attendant check-in records with room and food coupon allocation."
     }
   }
 }

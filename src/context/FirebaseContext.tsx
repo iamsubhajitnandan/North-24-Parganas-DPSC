@@ -20,11 +20,15 @@ import {
   DPSC_LOGIN_ID,
   isLegacyGaighataPortalConfig,
   isValidJudgeLoginId,
+  isValidReportingLoginId,
   JUDGE_AUTH_DOMAIN,
   judgeLoginIdToAuthEmail,
   mergeOfficialPanchayats,
   normalizeJudgeLoginId,
+  normalizeReportingLoginId,
   PORTAL_CONFIG_DOC_ID,
+  REPORTING_AUTH_DOMAIN,
+  reportingLoginIdToAuthEmail,
   SI_AUTH_EMAIL,
   SI_LOGIN_ID,
 } from '../data/defaults';
@@ -46,6 +50,7 @@ import {
   type PanchayatId,
   type PanchayatLockRecord,
   type PortalConfig,
+  type ReportingAccountRecord,
   type StaffAccessRecord,
 } from '../types/sports';
 
@@ -61,6 +66,13 @@ interface JudgeSignInResult {
   message?: string;
 }
 
+interface ReportingSignInResult {
+  ok: boolean;
+  needsFirebaseSetup?: boolean;
+  message?: string;
+  account?: ReportingAccountRecord;
+}
+
 interface FirebaseContextValue {
   user: User | null;
   authReady: boolean;
@@ -73,6 +85,8 @@ interface FirebaseContextValue {
   isActiveStaff: boolean;
   judgeAccount: JudgeAccountRecord | null;
   isActiveJudge: boolean;
+  reportingAccount: ReportingAccountRecord | null;
+  isActiveReportingOfficer: boolean;
   portalConfig: PortalConfig;
   configLoadedFromDb: boolean;
   publishedResults: EventResultRecord[];
@@ -86,6 +100,7 @@ interface FirebaseContextValue {
   signInAsAdmin: (userId: string, password: string) => Promise<SiSignInResult>;
   signInAsSi: (loginId: string, password: string) => Promise<SiSignInResult>;
   signInAsJudge: (loginId: string, password: string) => Promise<JudgeSignInResult>;
+  signInAsReportingOfficer: (loginId: string, password: string) => Promise<ReportingSignInResult>;
   signOutUser: () => Promise<void>;
   refreshRoleAccess: () => Promise<void>;
   authError: string | null;
@@ -103,6 +118,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const [isSiOfficial, setIsSiOfficial] = useState(false);
   const [staffAccess, setStaffAccess] = useState<StaffAccessRecord | null>(null);
   const [judgeAccount, setJudgeAccount] = useState<JudgeAccountRecord | null>(null);
+  const [reportingAccount, setReportingAccount] = useState<ReportingAccountRecord | null>(null);
   const [portalConfig, setPortalConfig] = useState<PortalConfig>(() => loadCachedPortalConfig());
   const [configLoadedFromDb, setConfigLoadedFromDb] = useState(false);
   const [publishedResults, setPublishedResults] = useState<EventResultRecord[]>(() => loadCachedPublishedResults());
@@ -119,12 +135,14 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       setIsSiOfficial(false);
       setStaffAccess(null);
       setJudgeAccount(null);
+      setReportingAccount(null);
       setRoleLoading(false);
       return;
     }
 
     const emailLower = (currentUser.email || '').trim().toLowerCase();
     const isJudgeAuthEmail = emailLower.endsWith(`@${JUDGE_AUTH_DOMAIN}`);
+    const isReportingAuthEmail = emailLower.endsWith(`@${REPORTING_AUTH_DOMAIN}`);
 
     if (isJudgeAuthEmail) {
       setRoleLoading(true);
@@ -132,6 +150,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       setIsSiOfficial(false);
       setIsAdmin(false);
       setStaffAccess(null);
+      setReportingAccount(null);
       try {
         const judgeSnap = await getDoc(doc(db, 'judgeAccounts', currentUser.uid));
         if (judgeSnap.exists()) {
@@ -142,6 +161,28 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         }
       } catch {
         setJudgeAccount(null);
+      }
+      setRoleLoading(false);
+      return;
+    }
+
+    if (isReportingAuthEmail) {
+      setRoleLoading(true);
+      setIsPrimaryAdmin(false);
+      setIsSiOfficial(false);
+      setIsAdmin(false);
+      setStaffAccess(null);
+      setJudgeAccount(null);
+      try {
+        const repSnap = await getDoc(doc(db, 'reportingAccounts', currentUser.uid));
+        if (repSnap.exists()) {
+          const data = repSnap.data() as ReportingAccountRecord;
+          setReportingAccount(data.active ? data : null);
+        } else {
+          setReportingAccount(null);
+        }
+      } catch {
+        setReportingAccount(null);
       }
       setRoleLoading(false);
       return;
@@ -158,6 +199,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         setIsSiOfficial(false);
         setStaffAccess(null);
         setJudgeAccount(null);
+        setReportingAccount(null);
         setRoleLoading(false);
         setAuthError('Access Denied: Unauthorized Google account.');
         await signOut(auth);
@@ -166,6 +208,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
 
       setAuthError(null);
       setJudgeAccount(null);
+      setReportingAccount(null);
       setStaffAccess(null);
       setIsSiOfficial(false);
       setIsPrimaryAdmin(true);
@@ -174,9 +217,10 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Signed in with Email/Password (non-judge) — allow access immediately since only admins are added in Firebase Console.
+    // Signed in with Email/Password (non-judge, non-reporting) — allow access immediately since only admins are added in Firebase Console.
     setAuthError(null);
     setJudgeAccount(null);
+    setReportingAccount(null);
     setStaffAccess(null);
     setIsSiOfficial(false);
     setIsPrimaryAdmin(true);
@@ -458,11 +502,19 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       ? trimmed.toLowerCase()
       : `${trimmed.toLowerCase()}@${ADMIN_AUTH_DOMAIN}`;
 
+    if (authEmail.endsWith(`@${REPORTING_AUTH_DOMAIN}`) || authEmail.endsWith(`@${JUDGE_AUTH_DOMAIN}`)) {
+      return {
+        ok: false,
+        message: 'This account is for the Reporting/Verification or Judges portal. Please sign in on that desk.',
+      };
+    }
+
     try {
       const cred = await signInWithEmailAndPassword(auth, authEmail, password);
       setUser(cred.user);
       setAuthReady(true);
       setJudgeAccount(null);
+      setReportingAccount(null);
       setStaffAccess(null);
       setIsSiOfficial(false);
       setIsPrimaryAdmin(true);
@@ -617,9 +669,82 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const signInAsReportingOfficer = async (
+    loginId: string,
+    password: string
+  ): Promise<ReportingSignInResult> => {
+    setAuthError(null);
+    const cleanId = normalizeReportingLoginId(loginId);
+    if (!isValidReportingLoginId(cleanId)) {
+      return {
+        ok: false,
+        message: 'Enter a valid Officer / Verifier Login ID (3–32 letters, numbers, dots, hyphens, or underscores).',
+      };
+    }
+    if (!password || password.length < 6) {
+      return {
+        ok: false,
+        message: 'Enter your assigned password (at least 6 characters).',
+      };
+    }
+
+    try {
+      const cred = await signInWithEmailAndPassword(auth, reportingLoginIdToAuthEmail(cleanId), password);
+      const repSnap = await getDoc(doc(db, 'reportingAccounts', cred.user.uid));
+      if (!repSnap.exists()) {
+        await signOut(auth);
+        return {
+          ok: false,
+          message: 'This login is not registered as an active Reporting Desk or Verifier account. Contact the District Admin.',
+        };
+      }
+      const record = repSnap.data() as ReportingAccountRecord;
+      if (!record.active) {
+        await signOut(auth);
+        return {
+          ok: false,
+          message: 'Your Reporting / Verifier login has been deactivated by the District Admin.',
+        };
+      }
+      setReportingAccount(record);
+      return { ok: true, account: record };
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+        return {
+          ok: false,
+          needsFirebaseSetup: true,
+          message:
+            'Password sign-in is not yet enabled in Firebase Authentication. Ask the District Admin to enable Email/Password sign-in once in Firebase Console.',
+        };
+      }
+      if (code === 'auth/too-many-requests') {
+        return {
+          ok: false,
+          message: 'Too many failed login attempts. Please wait a few minutes and try again.',
+        };
+      }
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
+        return {
+          ok: false,
+          message: 'Invalid Login ID or password. Verify the credentials issued by District Admin.',
+        };
+      }
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : 'Unable to sign in to Reporting & Verification Desk.',
+      };
+    }
+  };
+
   const signOutUser = async () => {
     setAuthError(null);
     setJudgeAccount(null);
+    setReportingAccount(null);
     await signOut(auth);
   };
 
@@ -653,6 +778,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         isActiveStaff: Boolean(staffAccess?.active),
         judgeAccount,
         isActiveJudge: Boolean(judgeAccount?.active),
+        reportingAccount,
+        isActiveReportingOfficer: Boolean(reportingAccount?.active),
         portalConfig,
         configLoadedFromDb,
         publishedResults,
@@ -666,6 +793,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         signInAsAdmin,
         signInAsSi,
         signInAsJudge,
+        signInAsReportingOfficer,
         signOutUser,
         refreshRoleAccess,
         authError,

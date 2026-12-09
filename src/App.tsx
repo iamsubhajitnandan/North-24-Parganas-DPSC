@@ -10,12 +10,13 @@ import { GuidePage } from './pages/GuidePage';
 import { HomePage } from './pages/HomePage';
 import { JudgePortalPage } from './pages/JudgePortalPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { ReportingPortalPage } from './pages/ReportingPortalPage';
 import { ScheduleResultsPage, type ScheduleTabMode } from './pages/ScheduleResultsPage';
 import { StaffPortalPage } from './pages/StaffPortalPage';
 import { TrackPage } from './pages/TrackPage';
 import type { AppRoute, PanchayatId } from './types/sports';
 
-const VALID_ROUTES: AppRoute[] = ['home', 'register', 'track', 'schedule', 'guide', 'staff', 'judges', 'admin'];
+const VALID_ROUTES: AppRoute[] = ['home', 'register', 'track', 'schedule', 'guide', 'staff', 'judges', 'reporting', 'admin'];
 
 function isAdminHashLocation(): { isAdminTrigger: boolean; loginMode: 'admin' | 'si' } {
   if (typeof window === 'undefined') return { isAdminTrigger: false, loginMode: 'admin' };
@@ -39,6 +40,9 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
   if (hashClean === 'judge' || hashClean === 'judges' || hashClean === 'judge-result' || hashClean === 'judges-result') {
     return { route: 'judges', loginMode: 'admin', scheduleTab: 'schedule' };
   }
+  if (hashClean === 'reporting' || hashClean === 'verification' || hashClean === 'reporting-day' || hashClean === '23dec') {
+    return { route: 'reporting', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
   if (hashClean === 'results' || hashClean === 'live-results') {
     return { route: 'schedule', loginMode: 'admin', scheduleTab: 'results' };
   }
@@ -54,6 +58,9 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
   }
   if (pathClean === 'judge' || pathClean === 'judges' || pathClean === 'judge-result' || pathClean === 'judges-result') {
     return { route: 'judges', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
+  if (pathClean === 'reporting' || pathClean === 'verification' || pathClean === 'reporting-day' || pathClean === '23dec') {
+    return { route: 'reporting', loginMode: 'admin', scheduleTab: 'schedule' };
   }
   if (pathClean === 'results' || pathClean === 'live-results') {
     return { route: 'schedule', loginMode: 'admin', scheduleTab: 'results' };
@@ -243,6 +250,7 @@ function AppShell() {
         {activeRoute === 'guide' && <GuidePage onNavigate={handleNavigate} />}
         {activeRoute === 'staff' && <StaffPortalPage />}
         {activeRoute === 'judges' && <JudgePortalPage />}
+        {activeRoute === 'reporting' && <ReportingPortalPage />}
         {activeRoute === 'admin' && <AdminConsolePage initialLoginMode={adminLoginMode} />}
       </main>
       <Footer onNavigate={handleNavigate} />

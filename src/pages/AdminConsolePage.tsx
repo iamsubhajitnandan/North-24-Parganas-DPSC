@@ -82,6 +82,7 @@ import { IdentityCardStudio } from '../components/admin/IdentityCardStudio';
 import { JudgesManagerPanel } from '../components/admin/JudgesManagerPanel';
 import { HomeDignitariesManager } from '../components/admin/HomeDignitariesManager';
 import { PreSportsArrangementsPanel } from '../components/admin/PreSportsArrangementsPanel';
+import { ReportingDayManagerPanel } from '../components/admin/ReportingDayManagerPanel';
 import { SchoolModal, StudentModal } from '../components/admin/SchoolStudentModals';
 import { RuleViolationAuditPanel } from '../components/admin/RuleViolationAuditPanel';
 import { EventClashCheckerPanel } from '../components/admin/EventClashCheckerPanel';
@@ -98,6 +99,7 @@ import {
   type ActivityLogActionType,
   type ActivityLogRecord,
   type AdminUserRecord,
+  type AttendantRegistrationRecord,
   type CommitteeMember,
   type DistrictOfficialRecord,
   type EventResultRecord,
@@ -114,8 +116,10 @@ import {
   type ParticipantAttendanceRecord,
   type PodiumEntry,
   type RegistrationStatus,
+  type ReportingAccountRecord,
   type RoomAllocationRecord,
   type SchoolRegistration,
+  type StudentCheckinRecord,
   type StudentEntry,
   type SubDivisionPosition,
   type TrackingProjection,
@@ -123,6 +127,7 @@ import {
 
 type AdminTab =
   | 'overview'
+  | 'reporting_day'
   | 'arrangements'
   | 'coordinators'
   | 'officials'
@@ -200,6 +205,9 @@ export function AdminConsolePage({
   const [homeDignitaries, setHomeDignitaries] = useState<HomeDignitaryRecord[]>([]);
   const [roomAllocations, setRoomAllocations] = useState<RoomAllocationRecord[]>([]);
   const [foodCouponAllocations, setFoodCouponAllocations] = useState<FoodCouponAllocationRecord[]>([]);
+  const [reportingAccounts, setReportingAccounts] = useState<ReportingAccountRecord[]>([]);
+  const [studentCheckins, setStudentCheckins] = useState<StudentCheckinRecord[]>([]);
+  const [attendantRegistrations, setAttendantRegistrations] = useState<AttendantRegistrationRecord[]>([]);
   const [judgeAccounts, setJudgeAccounts] = useState<JudgeAccountRecord[]>([]);
   const [judgeSubmissions, setJudgeSubmissions] = useState<JudgeResultSubmission[]>([]);
   const [idCardStudioMode, setIdCardStudioMode] = useState<'students' | 'officials'>('students');
@@ -446,6 +454,38 @@ export function AdminConsolePage({
           );
         },
         (err) => handleFirestoreError(err, OperationType.LIST, 'foodCouponAllocations')
+      ),
+      onSnapshot(
+        collection(db, 'reportingAccounts'),
+        (snap) => {
+          setReportingAccounts(
+            snap.docs
+              .map((d) => d.data() as ReportingAccountRecord)
+              .sort((a, b) => a.loginId.localeCompare(b.loginId))
+          );
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'reportingAccounts')
+      ),
+      onSnapshot(
+        collection(db, 'studentCheckins'),
+        (snap) => {
+          setStudentCheckins(snap.docs.map((d) => d.data() as StudentCheckinRecord));
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'studentCheckins')
+      ),
+      onSnapshot(
+        collection(db, 'attendantRegistrations'),
+        (snap) => {
+          const list = snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<AttendantRegistrationRecord, 'id'>) }))
+            .sort((a, b) => {
+              const aSec = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+              const bSec = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+              return bSec - aSec;
+            });
+          setAttendantRegistrations(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'attendantRegistrations')
       ),
     ];
 
@@ -3180,6 +3220,10 @@ export function AdminConsolePage({
           [
             { id: 'overview', label: 'Overview' },
             {
+              id: 'reporting_day',
+              label: `23 Dec Reporting & Verify (${studentCheckins.filter((c) => c.registered).length} Reg · ${studentCheckins.filter((c) => c.verificationStatus === 'verified').length} Ver)`,
+            },
+            {
               id: 'arrangements',
               label: `Pre-Sports: Rooms & Food (${roomAllocations.length}R · ${foodCouponAllocations.length}F)`,
             },
@@ -3225,7 +3269,7 @@ export function AdminConsolePage({
                   ? 'bg-red-50 text-red-800 border border-red-200 hover:bg-red-100'
                   : tab.id === 'judges' && judgeSubmissions.filter((s) => s.status === 'pending').length > 0
                     ? 'bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100'
-                    : tab.id === 'id_cards' || tab.id === 'arrangements'
+                    : tab.id === 'id_cards' || tab.id === 'arrangements' || tab.id === 'reporting_day'
                       ? 'bg-saffron-soft text-ochre-deep border border-saffron/40 hover:bg-saffron/20'
                       : 'text-ink-muted hover:text-ink hover:bg-white'
             }`}
@@ -3486,6 +3530,13 @@ export function AdminConsolePage({
                     </button>
                     <button
                       type="button"
+                      onClick={() => setActiveTab('reporting_day')}
+                      className="w-full text-left px-3.5 py-2.5 rounded-lg border border-emerald-600/40 bg-emerald-50 text-emerald-950 font-bold hover:bg-emerald-100 cursor-pointer"
+                    >
+                      23/12/2026 Reporting, Verifier Logins &amp; Activity Reports →
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setActiveTab('clashes')}
                       className="w-full text-left px-3.5 py-2.5 rounded-lg border border-line bg-white text-ochre-deep font-semibold hover:bg-surface cursor-pointer"
                     >
@@ -3495,6 +3546,21 @@ export function AdminConsolePage({
                 </div>
               </div>
             </div>
+          )}
+
+          {/* TAB: 23/12/2026 REPORTING DAY & DOCUMENT VERIFICATION */}
+          {activeTab === 'reporting_day' && (
+            <ReportingDayManagerPanel
+              adminUid={user?.uid || 'admin'}
+              adminName={user?.displayName || (isAdmin ? 'District Admin' : 'DPSC Official')}
+              portalConfig={portalConfig}
+              students={students}
+              checkins={studentCheckins}
+              attendants={attendantRegistrations}
+              reportingAccounts={reportingAccounts}
+              roomAllocations={roomAllocations}
+              onShowToast={(_type, msg) => showToast(msg)}
+            />
           )}
 
           {/* TAB: PRE-SPORTS ARRANGEMENTS (ROOM & FOOD COUPON ALLOCATION) */}

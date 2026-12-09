@@ -17,6 +17,7 @@ import heroGroundImg from '../assets/images/hero_saffron_stadium_1796480872640.j
 import trackSprintImg from '../assets/images/card_saffron_track_1796480866988.jpg';
 import fieldYogaImg from '../assets/images/card_saffron_field_1796480868889.jpg';
 
+export const ALLOWED_GOOGLE_ADMINS: readonly string[] = ['subhajitnandan2@gmail.com'];
 export const ADMIN_AUTH_DOMAIN = 'n24pgsdpsc.in';
 export const DPSC_LOGIN_ID = 'admindpsc';
 export const DPSC_AUTH_EMAIL = 'admindpsc@n24pdpsc.org';

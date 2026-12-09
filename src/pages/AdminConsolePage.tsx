@@ -161,9 +161,11 @@ export function AdminConsolePage({
     hasAdminConsoleAccess,
     portalConfig,
     panchayatLocks,
+    signInAsAdminWithGoogle,
     signInAsAdmin,
     signInAsSi,
     signOutUser,
+    authError,
     clearAuthError,
   } = useFirebase();
 
@@ -2821,7 +2823,7 @@ export function AdminConsolePage({
             </form>
           </div>
 
-          {/* Card 2: District Admin Login (User ID + Password -> @n24pgsdpsc.in) */}
+          {/* Card 2: District Admin Login (Google Sign-In + User ID / Password) */}
           <div
             className={`bg-white rounded-xl p-6 sm:p-7 space-y-5 border-2 transition-colors ${
               !highlightSi ? 'border-saffron shadow-sm' : 'border-line'
@@ -2839,9 +2841,43 @@ export function AdminConsolePage({
                   District Admin Login
                 </h2>
                 <p className="text-xs text-ink-muted leading-relaxed">
-                  Sign in with your District Admin User ID and password (<span className="font-mono">@n24pgsdpsc.in</span> appended automatically).
+                  Sign in with an authorized Google Admin account or your User ID &amp; password (<span className="font-mono">@n24pgsdpsc.in</span> appended automatically).
                 </p>
               </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={adminSubmitting}
+              onClick={() => {
+                setAdminFeedback(null);
+                clearAuthError();
+                setAdminSubmitting(true);
+                void signInAsAdminWithGoogle()
+                  .then((res) => {
+                    if (!res.ok && res.message) {
+                      setAdminFeedback({ message: res.message });
+                    }
+                  })
+                  .finally(() => setAdminSubmitting(false));
+              }}
+              className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-lg bg-white border-2 border-line hover:border-saffron/60 hover:bg-surface/60 text-sm font-bold text-ochre-deep disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              <svg className="size-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z" />
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z" />
+                <path fill="#FBBC05" d="M5.28 14.29a7.2 7.2 0 0 1 0-4.58v-3.1H1.28a12 12 0 0 0 0 10.78l4-3.1z" />
+                <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1c.95-2.84 3.6-4.95 6.72-4.95z" />
+              </svg>
+              Continue with Google
+            </button>
+
+            <div className="relative flex items-center" role="separator" aria-label="or">
+              <div className="flex-1 border-t border-line" />
+              <span className="px-3 text-[11px] font-bold uppercase tracking-widest text-ink-muted bg-white">
+                OR
+              </span>
+              <div className="flex-1 border-t border-line" />
             </div>
 
             <form
@@ -2865,14 +2901,14 @@ export function AdminConsolePage({
             >
               <div>
                 <label htmlFor="admin-page-user-id" className="block text-xs font-semibold text-ink mb-1">
-                  User ID
+                  User ID / Email
                 </label>
                 <input
                   id="admin-page-user-id"
                   type="text"
                   required
                   autoComplete="username"
-                  placeholder="Enter User ID"
+                  placeholder="Enter User ID or Email"
                   value={adminUserId}
                   onChange={(e) => setAdminUserId(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-line bg-surface/50 text-sm font-mono text-ink focus:outline-none focus:border-saffron"
@@ -2914,13 +2950,15 @@ export function AdminConsolePage({
                 {adminSubmitting ? 'Signing In...' : 'Sign In as District Admin'}
               </button>
 
-              {adminFeedback && (
+              {(adminFeedback?.message || authError) && (
                 <div
                   role="alert"
                   className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900 space-y-1.5"
                 >
-                  <p className="font-mono font-semibold break-words">{adminFeedback.message}</p>
-                  {adminFeedback.needsFirebaseSetup && (
+                  <p className="font-mono font-semibold break-words">
+                    {adminFeedback?.message || authError}
+                  </p>
+                  {adminFeedback?.needsFirebaseSetup && (
                     <p className="text-[11px] text-red-900/90">
                       Ensure Email/Password authentication is enabled in Firebase Console → Authentication → Sign-in method.
                     </p>
@@ -3016,10 +3054,10 @@ export function AdminConsolePage({
           <button
             type="button"
             onClick={() => void signOutUser()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-line bg-white text-xs font-semibold text-ink-muted hover:text-ink whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 bg-white text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap cursor-pointer"
           >
             <LogOut className="size-3.5" />
-            Sign Out
+            Logout
           </button>
         </div>
       </div>

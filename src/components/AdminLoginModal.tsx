@@ -11,6 +11,29 @@ interface AdminLoginModalProps {
   onLoginSuccess?: () => void;
 }
 
+function GoogleIcon() {
+  return (
+    <svg className="size-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.29a7.2 7.2 0 0 1 0-4.58v-3.1H1.28a12 12 0 0 0 0 10.78l4-3.1z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.76c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1c.95-2.84 3.6-4.95 6.72-4.95z"
+      />
+    </svg>
+  );
+}
+
 export function AdminLoginModal({
   open,
   onClose,
@@ -22,8 +45,10 @@ export function AdminLoginModal({
     roleLoading,
     hasAdminConsoleAccess,
     portalConfig,
+    signInAsAdminWithGoogle,
     signInAsAdmin,
     signOutUser,
+    authError,
     clearAuthError,
   } = useFirebase();
 
@@ -31,14 +56,14 @@ export function AdminLoginModal({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; needsFirebaseSetup?: boolean } | null>(null);
 
   useEffect(() => {
     if (open) {
       setFeedback(null);
-      clearAuthError();
     }
-  }, [open, clearAuthError]);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -60,6 +85,22 @@ export function AdminLoginModal({
       : `${trimmedId.toLowerCase()}@${ADMIN_AUTH_DOMAIN}`
     : '';
 
+  const handleGoogleSignIn = async () => {
+    setFeedback(null);
+    clearAuthError();
+    setGoogleSubmitting(true);
+    try {
+      const result = await signInAsAdminWithGoogle();
+      if (result.ok) {
+        onLoginSuccess?.();
+      } else if (result.message) {
+        setFeedback({ message: result.message });
+      }
+    } finally {
+      setGoogleSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
@@ -80,6 +121,8 @@ export function AdminLoginModal({
       setSubmitting(false);
     }
   };
+
+  const displayError = feedback?.message || authError;
 
   return (
     <div
@@ -147,10 +190,31 @@ export function AdminLoginModal({
                 </div>
               )}
 
+              {/* 1. Google Sign-In Button at Top */}
+              <button
+                type="button"
+                disabled={googleSubmitting || submitting}
+                onClick={() => void handleGoogleSignIn()}
+                className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl bg-white border-2 border-line hover:border-saffron/60 hover:bg-surface/60 text-sm font-bold text-ochre-deep shadow-xs disabled:opacity-60 transition-all cursor-pointer"
+              >
+                <GoogleIcon />
+                {googleSubmitting ? 'Signing in with Google...' : 'Continue with Google'}
+              </button>
+
+              {/* 2. Clean OR Divider */}
+              <div className="relative flex items-center" role="separator" aria-label="or">
+                <div className="flex-1 border-t border-line" />
+                <span className="px-3 text-[11px] font-bold uppercase tracking-widest text-ink-muted bg-white">
+                  OR
+                </span>
+                <div className="flex-1 border-t border-line" />
+              </div>
+
+              {/* 3. User ID / Email & Password Form */}
               <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
                 <div>
                   <label htmlFor="admin-modal-user-id" className="block text-xs font-semibold text-ink mb-1.5">
-                    User ID
+                    User ID / Email
                   </label>
                   <div className="relative">
                     <User className="size-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -158,9 +222,8 @@ export function AdminLoginModal({
                       id="admin-modal-user-id"
                       type="text"
                       required
-                      autoFocus
                       autoComplete="username"
-                      placeholder="Enter User ID"
+                      placeholder="Enter User ID or Email"
                       value={userId}
                       onChange={(e) => setUserId(e.target.value)}
                       className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-line bg-surface/50 text-sm font-mono text-ink focus:outline-none focus:border-saffron focus:bg-white transition-colors"
@@ -169,7 +232,7 @@ export function AdminLoginModal({
                   <p className="mt-1.5 text-[11px] text-ink-muted font-mono truncate">
                     {resolvedPreviewEmail
                       ? `Signing in as ${resolvedPreviewEmail}`
-                      : `@${ADMIN_AUTH_DOMAIN} is appended automatically`}
+                      : `@${ADMIN_AUTH_DOMAIN} is appended automatically if no @ is entered`}
                   </p>
                 </div>
 
@@ -202,20 +265,20 @@ export function AdminLoginModal({
 
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || googleSubmitting}
                   className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-saffron text-white text-sm font-bold hover:bg-saffron-hover shadow-[0_6px_18px_rgba(234,88,12,0.28)] disabled:opacity-60 transition-colors cursor-pointer"
                 >
                   <Lock className="size-4" />
                   {submitting ? 'Signing In...' : 'Sign In'}
                 </button>
 
-                {feedback && (
+                {displayError && (
                   <div
                     role="alert"
                     className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-1.5"
                   >
-                    <p className="font-mono font-semibold break-words">{feedback.message}</p>
-                    {feedback.needsFirebaseSetup && (
+                    <p className="font-mono font-semibold break-words">{displayError}</p>
+                    {feedback?.needsFirebaseSetup && (
                       <p className="text-[11px] text-red-900/90">
                         Ensure Email/Password authentication is enabled and the user account exists under Firebase Console → Authentication.
                       </p>

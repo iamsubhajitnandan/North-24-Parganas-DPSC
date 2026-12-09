@@ -30,12 +30,23 @@ service cloud.firestore {
       return isSignedIn() && userEmailLower() in ['admindpsc@n24pdpsc.org', 'adminsi@gaighataeastcircle.org'];
     }
 
-    function isPrimaryAdmin() {
+    function isPasswordAdmin() {
       return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider == 'password'
         && request.auth.token.email is string
         && request.auth.token.email.size() > 0
         && !isJudgeEmail()
         && !isSiOfficial();
+    }
+
+    function isAllowedGoogleAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && userEmailLower() in ['subhajitnandan2@gmail.com'];
+    }
+
+    function isPrimaryAdmin() {
+      return isPasswordAdmin() || isAllowedGoogleAdmin();
     }
 
     function isAdmin() {

@@ -1,8 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
+  getRedirectResult,
+  GoogleAuthProvider,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -10,6 +13,7 @@ import { collection, doc, getDoc, limit, onSnapshot, query, serverTimestamp, set
 import { auth, db, googleProvider, handleFirestoreError } from '../lib/firebase';
 import {
   ADMIN_AUTH_DOMAIN,
+  ALLOWED_GOOGLE_ADMINS,
   buildSafePortalConfigPayload,
   DEFAULT_PORTAL_CONFIG,
   DPSC_AUTH_EMAIL,
@@ -78,6 +82,7 @@ interface FirebaseContextValue {
   lastSyncedAt: string | null;
   saveOfflineSnapshotNow: () => string | null;
   signInWithGoogle: () => Promise<User | null>;
+  signInAsAdminWithGoogle: () => Promise<SiSignInResult>;
   signInAsAdmin: (userId: string, password: string) => Promise<SiSignInResult>;
   signInAsSi: (loginId: string, password: string) => Promise<SiSignInResult>;
   signInAsJudge: (loginId: string, password: string) => Promise<JudgeSignInResult>;
@@ -142,8 +147,35 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Any valid Firebase Auth user (non-judge) is immediately authenticated as Admin —
-    // no hardcoded email or Firestore role check blocking login/redirect.
+    const isGoogleProvider =
+      currentUser.providerData.some((p) => p.providerId === 'google.com') &&
+      !currentUser.providerData.some((p) => p.providerId === 'password');
+
+    if (isGoogleProvider) {
+      if (!ALLOWED_GOOGLE_ADMINS.includes(emailLower)) {
+        setIsAdmin(false);
+        setIsPrimaryAdmin(false);
+        setIsSiOfficial(false);
+        setStaffAccess(null);
+        setJudgeAccount(null);
+        setRoleLoading(false);
+        setAuthError('Access Denied: Unauthorized Google account.');
+        await signOut(auth);
+        return;
+      }
+
+      setAuthError(null);
+      setJudgeAccount(null);
+      setStaffAccess(null);
+      setIsSiOfficial(false);
+      setIsPrimaryAdmin(true);
+      setIsAdmin(true);
+      setRoleLoading(false);
+      return;
+    }
+
+    // Signed in with Email/Password (non-judge) — allow access immediately since only admins are added in Firebase Console.
+    setAuthError(null);
     setJudgeAccount(null);
     setStaffAccess(null);
     setIsSiOfficial(false);
@@ -153,6 +185,14 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    void getRedirectResult(auth).catch((err) => {
+      const firebaseErr = err as { code?: string; message?: string };
+      const message = firebaseErr?.message || (err instanceof Error ? err.message : String(err));
+      if (message && !message.includes('popup-closed-by-user')) {
+        setAuthError(message);
+      }
+    });
+
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
       setAuthReady(true);
@@ -335,6 +375,66 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         setAuthError(message);
       }
       return null;
+    }
+  };
+
+  const signInAsAdminWithGoogle = async (): Promise<SiSignInResult> => {
+    setAuthError(null);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    try {
+      const res = await signInWithPopup(auth, provider);
+      const emailLower = (res.user.email || '').trim().toLowerCase();
+      if (!ALLOWED_GOOGLE_ADMINS.includes(emailLower)) {
+        await signOut(auth);
+        const deniedMsg = 'Access Denied: Unauthorized Google account.';
+        setUser(null);
+        setIsAdmin(false);
+        setIsPrimaryAdmin(false);
+        setIsSiOfficial(false);
+        setRoleLoading(false);
+        setAuthError(deniedMsg);
+        return { ok: false, message: deniedMsg };
+      }
+
+      setUser(res.user);
+      setAuthReady(true);
+      setJudgeAccount(null);
+      setStaffAccess(null);
+      setIsSiOfficial(false);
+      setIsPrimaryAdmin(true);
+      setIsAdmin(true);
+      setRoleLoading(false);
+      return { ok: true };
+    } catch (err) {
+      const firebaseErr = err as { code?: string; message?: string };
+      const code = firebaseErr?.code || '';
+
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await signInWithRedirect(auth, provider);
+          return { ok: false, message: 'Redirecting to Google Sign-In...' };
+        } catch (redirectErr) {
+          const rMsg =
+            (redirectErr as { message?: string })?.message ||
+            (redirectErr instanceof Error ? redirectErr.message : String(redirectErr));
+          setAuthError(rMsg);
+          return { ok: false, message: rMsg };
+        }
+      }
+
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return { ok: false, message: 'Google Sign-In was cancelled before completing.' };
+      }
+
+      const exactMessage =
+        firebaseErr?.message || (err instanceof Error ? err.message : String(err));
+      setAuthError(exactMessage);
+      return { ok: false, message: exactMessage };
     }
   };
 
@@ -562,6 +662,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         lastSyncedAt,
         saveOfflineSnapshotNow,
         signInWithGoogle,
+        signInAsAdminWithGoogle,
         signInAsAdmin,
         signInAsSi,
         signInAsJudge,

@@ -341,7 +341,18 @@ export function IdentityCardStudio({
                     </div>
 
                     {/* Body */}
-                    <div className="px-3 py-2 flex-1 flex gap-2.5 items-stretch min-h-0">
+                    <div className="px-3 py-2 flex-1 flex gap-2 items-stretch min-h-0">
+                      {s.photoDataUrl ? (
+                        <div className="w-[54px] shrink-0 flex flex-col justify-center">
+                          <img
+                            src={s.photoDataUrl}
+                            alt={s.fullName}
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full aspect-[4/5] rounded-md object-cover border border-saffron/40 bg-white shadow-xs"
+                          />
+                        </div>
+                      ) : null}
                       <div className="flex-1 min-w-0 flex flex-col justify-between">
                         <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-orange-50 border border-saffron/40 text-[9px] font-bold text-[#9A3412] w-fit">
                           <span>GROUP {s.groupCode} · {s.gender.toUpperCase()}</span>
@@ -366,7 +377,7 @@ export function IdentityCardStudio({
                         </div>
                       </div>
 
-                      <div className="w-[66px] shrink-0 flex flex-col items-center justify-between">
+                      <div className="w-[62px] shrink-0 flex flex-col items-center justify-between">
                         <div className="w-full aspect-square rounded border border-line bg-white flex flex-col items-center justify-center p-1 text-center">
                           <div className="w-full h-full border border-dashed border-ochre-deep/40 rounded-xs flex items-center justify-center text-[8px] font-mono font-bold text-ochre-deep">
                             QR CODE
@@ -494,7 +505,7 @@ export function IdentityCardStudio({
                 onChange={(e) => setStuSubDiv(e.target.value)}
                 className="px-2.5 py-1.5 rounded-lg border border-line bg-white text-xs"
               >
-                <option value="ALL">All 5 Sub-Divisions</option>
+                <option value="ALL">All 4 Sub-Divisions</option>
                 {portalConfig.panchayats.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -612,9 +623,23 @@ export function IdentityCardStudio({
                         {checked ? <CheckSquare className="size-4" /> : <Square className="size-4 text-ink-muted" />}
                       </td>
                       <td className="py-2 px-3 font-mono font-bold text-ochre-deep">{s.chestNumber || 'TBA'}</td>
-                      <td className="py-2 px-3 font-semibold text-ink">{s.fullName}</td>
+                      <td className="py-2 px-3 font-semibold text-ink">
+                        <div className="flex items-center gap-2">
+                          {s.photoDataUrl ? (
+                            <img
+                              src={s.photoDataUrl}
+                              alt={s.fullName}
+                              loading="lazy"
+                              decoding="async"
+                              className="size-7 rounded object-cover border border-line shrink-0 bg-surface"
+                            />
+                          ) : null}
+                          <span>{s.fullName}</span>
+                        </div>
+                      </td>
                       <td className="py-2 px-3 text-ink-muted">
-                        <span className="font-semibold text-ink">{s.panchayatName}</span> · {s.schoolName}
+                        <span className="font-semibold text-ink">{s.panchayatName}</span>
+                        {s.circleName ? ` (${s.circleName})` : ''} · {s.schoolName}
                       </td>
                       <td className="py-2 px-3 font-mono">
                         Grp {s.groupCode} · {s.gender} {s.subDivisionPosition ? `(${s.subDivisionPosition})` : ''}

@@ -83,10 +83,10 @@ export function AdminAnalytics({
       <div className="bg-white border border-line rounded-xl p-5 space-y-4">
         <div>
           <h3 className="font-display text-base font-bold text-ochre-deep">
-            Sub-Division Participation Breakdown (5 Sub-Divisions)
+            Sub-Division Participation Breakdown (4 Sub-Divisions)
           </h3>
           <p className="text-xs text-ink-muted">
-            Circle Submissions &amp; Competitors across {portalConfig.panchayats.length} Circles
+            Host Circle Submissions &amp; Competitors across {portalConfig.panchayats.length} Sub-Divisions
           </p>
         </div>
         <div className="h-64 w-full">

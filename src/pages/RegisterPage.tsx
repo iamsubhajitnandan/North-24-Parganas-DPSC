@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Building2,
+  Camera,
   CheckCircle2,
   Download,
   Edit3,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react';
 import { collection, doc, getDoc, getDocs, query, serverTimestamp, where, writeBatch } from 'firebase/firestore';
 import {
+  ALL_OFFICIAL_DPSC_CIRCLES,
   autoDetectGroup,
   CLASS_OPTIONS,
   createStatusMovement,
@@ -33,6 +35,7 @@ import {
   getEventSelectionLockReason,
   getGroupEventRuleSummary,
   isGymnasticsOnlySelection,
+  isOfficialDpscCircle,
   normalizePenId,
   sanitizeDocId,
   statusLabel,
@@ -43,6 +46,7 @@ import { useToast } from '../context/ToastContext';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { buildActivityLogDocId, buildActivityLogPayload, resolveActivityActor } from '../lib/activityLogger';
 import { buildMailtoHref, buildSchoolEmailDraft, dispatchSchoolPdfEmail } from '../lib/emailHelper';
+import { compressStudentPhoto } from '../lib/imageCompression';
 import { generateSchoolCandidatesPdf } from '../lib/pdfExport';
 import {
   OperationType,
@@ -78,6 +82,7 @@ function createEmptyStudent(defaultSchoolName = '', defaultPosition: SubDivision
     previousStateParticipations: 0,
     extraordinaryOverride: 'none',
     extraordinaryReason: '',
+    photoDataUrl: '',
   };
 }
 
@@ -151,6 +156,9 @@ export function RegisterPage({
   const [draft, setDraft] = useState<DraftStudent>(() => createEmptyStudent());
   const [editingLocalId, setEditingLocalId] = useState<string | null>(null);
   const [studentFormErrors, setStudentFormErrors] = useState<string[]>([]);
+  const [photoProcessing, setPhotoProcessing] = useState(false);
+  const [photoSizeKb, setPhotoSizeKb] = useState<number | null>(null);
+  const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -204,6 +212,26 @@ export function RegisterPage({
     if (!activePanchayat) return [];
     return getCirclesForSubDivision(activePanchayat.name);
   }, [activePanchayat]);
+
+  const otherOfficialCircles = useMemo(() => {
+    const activeSet = new Set(circlesInActiveSubDivision);
+    return ALL_OFFICIAL_DPSC_CIRCLES.filter((c) => !activeSet.has(c));
+  }, [circlesInActiveSubDivision]);
+
+  const handleDraftPhotoUpload = async (file: File | null) => {
+    if (!file) return;
+    setPhotoUploadError(null);
+    setPhotoProcessing(true);
+    try {
+      const result = await compressStudentPhoto(file, 300, 0.7);
+      setDraft((d) => ({ ...d, photoDataUrl: result.dataUrl }));
+      setPhotoSizeKb(result.approxKb);
+    } catch (err) {
+      setPhotoUploadError(err instanceof Error ? err.message : 'Unable to process student photo.');
+    } finally {
+      setPhotoProcessing(false);
+    }
+  };
 
   const isCoordinatorAssignedByAdmin = Boolean(activePanchayat?.convenorName?.trim());
   const activePanchayatLock = activePanchayat ? panchayatLocks[activePanchayat.id] : undefined;
@@ -516,6 +544,9 @@ export function RegisterPage({
     if (draft.schoolName.trim().length < 2) {
       errors.unshift('Enter the participant’s Primary School Name (minimum 2 characters).');
     }
+    if (!draft.circleName || !isOfficialDpscCircle(draft.circleName)) {
+      errors.unshift('Select the participant’s Circle from the official North 24 Parganas DPSC circle list.');
+    }
     if (!draft.className) {
       errors.unshift('Select the participant’s Class (PP to Class V).');
     }
@@ -570,9 +601,12 @@ export function RegisterPage({
       penId: normalizedPen,
       extraordinaryOverride: effectiveOverride,
       extraordinaryReason: effectiveOverride === 'none' ? '' : cleanReason,
+      photoDataUrl: (draft.photoDataUrl || '').trim(),
     };
 
     setStudentFormErrors([]);
+    setPhotoUploadError(null);
+    setPhotoSizeKb(null);
     if (editingLocalId) {
       setStudents((prev) => prev.map((s) => (s.localId === editingLocalId ? { ...cleanedDraft, localId: editingLocalId } : s)));
       setEditingLocalId(null);
@@ -679,6 +713,10 @@ export function RegisterPage({
 
     const batchRuleViolations: string[] = [];
     for (const stu of students) {
+      if (!stu.circleName || !isOfficialDpscCircle(stu.circleName)) {
+        batchRuleViolations.push(`${stu.fullName || 'Participant'} (${stu.schoolName}): Select an official Circle from the DPSC list.`);
+        continue;
+      }
       const cleanPen = normalizePenId(stu.penId);
       const check = validateStudentEntry({ ...stu, penId: cleanPen }, portalConfig);
       const cleanReason = (stu.extraordinaryReason || '').trim();
@@ -697,7 +735,7 @@ export function RegisterPage({
     }
     if (batchRuleViolations.length > 0) {
       setSubmitError(
-        `Cannot submit — ${batchRuleViolations.length} participant(s) violate Event or Date of Birth rules. First issue: ${batchRuleViolations[0]}`
+        `Cannot submit — ${batchRuleViolations.length} participant(s) have validation issues. First issue: ${batchRuleViolations[0]}`
       );
       return;
     }
@@ -882,6 +920,10 @@ export function RegisterPage({
         if (isAdmin && s.extraordinaryOverride === 'admin_approved') {
           studentDoc.extraordinaryApprovedBy = adminApproverLabel;
         }
+        const cleanPhoto = (s.photoDataUrl || '').trim();
+        if (cleanPhoto && cleanPhoto.length <= 75000) {
+          studentDoc.photoDataUrl = cleanPhoto;
+        }
         batch.set(doc(db, 'students', studentId), studentDoc);
 
         return {
@@ -1039,13 +1081,13 @@ export function RegisterPage({
       {/* Page Header */}
       <div className="pb-6 border-b border-line space-y-1.5">
         <p className="text-xs font-semibold text-saffron">
-          {portalConfig.circleName} · 5 Official Sub-Divisions · Max 2 Qualifiers (1st &amp; 2nd Position) per Event
+          {portalConfig.circleName} · 4 Official Sub-Divisions · 57 Official Circles · Entered by Host Circle
         </p>
         <h1 className="font-display text-3xl font-extrabold text-ochre-deep">
-          Sub-Division Co-Ordinator — District Participant Entry
+          Sub-Division Host Circle — District Participant Entry
         </h1>
         <p className="text-sm text-ink-muted">
-          আপনার মহকুমা (Sub-Division) নির্বাচন করুন — শুধুমাত্র মহকুমা ক্রীড়া প্রতিযোগিতার প্রতিটি ইভেন্টে ১ম ও ২য় স্থানাধিকারী (সর্বাধিক ২ জন) প্রতিযোগীর তথ্য জমা দিন
+          সংশ্লিষ্ট মহকুমার হোস্ট সার্কেল (Host Circle) কর্তৃক তথ্য পূরণ — আপনার মহকুমা (4 Sub-Divisions) নির্বাচন করুন এবং প্রতিটি ইভেন্টে ১ম ও ২য় স্থানাধিকারী (সর্বাধিক ২ জন) প্রতিযোগীর তথ্য ও ছবি জমা দিন
         </p>
       </div>
 
@@ -1160,8 +1202,21 @@ export function RegisterPage({
                   <tr key={s.localId}>
                     <td className="py-2.5 px-3 font-mono text-xs text-ink-muted">{idx + 1}</td>
                     <td className="py-2.5 px-3">
-                      <span className="font-semibold text-ink">{s.fullName}</span>
-                      {s.fatherName && <span className="block text-xs text-ink-muted">S/D of {s.fatherName}</span>}
+                      <div className="flex items-center gap-2.5">
+                        {s.photoDataUrl ? (
+                          <img
+                            src={s.photoDataUrl}
+                            alt={s.fullName}
+                            loading="lazy"
+                            decoding="async"
+                            className="size-9 rounded-lg object-cover border border-line shrink-0 bg-surface"
+                          />
+                        ) : null}
+                        <div>
+                          <span className="font-semibold text-ink">{s.fullName}</span>
+                          {s.fatherName && <span className="block text-xs text-ink-muted">S/D of {s.fatherName}</span>}
+                        </div>
+                      </div>
                     </td>
                     <td className="py-2.5 px-3">
                       <span className="font-medium text-ochre-deep block">{s.schoolName}</span>
@@ -1293,10 +1348,10 @@ export function RegisterPage({
               <div className="bg-white border border-line rounded-xl p-6 sm:p-8 space-y-6">
                 <div>
                   <h2 className="font-display text-xl font-bold text-ochre-deep">
-                    01. Select Your Sub-Division (5 Official Sub-Divisions of North 24 Parganas)
+                    01. Select Your Sub-Division (4 Official Sub-Divisions of North 24 Parganas)
                   </h2>
                   <p className="text-xs text-ink-muted mt-0.5">
-                    উত্তর ২৪ পরগনার ৫টি মহকুমার মধ্যে আপনার মহকুমা নির্বাচন করুন — মহকুমা কো-অর্ডিনেটরের নাম ও তথ্য শুধুমাত্র জেলা অ্যাডমিন পোর্টাল থেকে যুক্ত করা হয় এবং পরিবর্তনযোগ্য নয়
+                    উত্তর ২৪ পরগনার ৪টি মহকুমার (Barasat Sadar, Barrackpore, Basirhat, Bongaon) মধ্যে আপনার মহকুমা নির্বাচন করুন — সংশ্লিষ্ট মহকুমার হোস্ট সার্কেল (Host Circle) কর্তৃক প্রতিযোগীদের তথ্য পূরণ করা হবে
                   </p>
                 </div>
 
@@ -1306,15 +1361,15 @@ export function RegisterPage({
                   </div>
                 )}
 
-                {/* 5 Sub-Divisions Selection Grid */}
+                {/* 4 Sub-Divisions Selection Grid */}
                 <div className="space-y-3">
                   <FieldLabel
                     en={`Select Sub-Division (${portalConfig.panchayats.length} Official Sub-Divisions)`}
-                    bn="আপনার মহকুমা নির্বাচন করুন"
+                    bn="আপনার মহকুমা নির্বাচন করুন (হোস্ট সার্কেল এন্ট্রি)"
                     required
                   />
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     {portalConfig.panchayats.map((p) => {
                       const selected = selectedPanchayatId === p.id;
                       const gpClosed = Boolean(panchayatLocks[p.id]?.closed);
@@ -1495,7 +1550,7 @@ export function RegisterPage({
                             <p className="text-xs leading-relaxed">
                               Sub-Division Co-Ordinator names are strictly added by <strong>District Admin</strong> from the Admin Portal and cannot be edited here.{' '}
                               {hasAdminConsoleAccess
-                                ? 'As District Admin, you may assign the Co-Ordinator in Admin Console → 5 Sub-Div Co-Ordinators, or proceed directly.'
+                                ? 'As District Admin, you may assign the Host Circle Co-Ordinator in Admin Console → 4 Sub-Div Host Circles, or proceed directly.'
                                 : 'Please contact the District Admin to assign your Sub-Division Co-Ordinator before submitting participants.'}
                             </p>
                           </div>
@@ -1786,18 +1841,36 @@ export function RegisterPage({
                   </div>
 
                   <div>
-                    <FieldLabel en="Circle Name (Under Sub-Division)" bn="চক্রের নাম (ঐচ্ছিক)" />
+                    <FieldLabel
+                      en="Circle Name (Official DPSC List)"
+                      bn="চক্রের নাম (তালিকা থেকে নির্বাচন বাধ্যতামূলক)"
+                      required
+                    />
                     <select
+                      required
                       value={draft.circleName || ''}
                       onChange={(e) => setDraft((d) => ({ ...d, circleName: e.target.value }))}
                       className="w-full px-3 py-2 rounded-lg border border-line bg-white text-sm focus:outline-none focus:border-saffron"
                     >
-                      <option value="">Select Circle (optional)...</option>
-                      {circlesInActiveSubDivision.map((cir) => (
-                        <option key={cir} value={cir}>
-                          {cir}
-                        </option>
-                      ))}
+                      <option value="">-- Select Official Circle (Required) --</option>
+                      {circlesInActiveSubDivision.length > 0 && (
+                        <optgroup label={`${activePanchayat?.name || 'Concerned'} Sub-Division Circles (${circlesInActiveSubDivision.length})`}>
+                          {circlesInActiveSubDivision.map((cir) => (
+                            <option key={cir} value={cir}>
+                              {cir}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {otherOfficialCircles.length > 0 && (
+                        <optgroup label={`Other North 24 Parganas DPSC Circles (${otherOfficialCircles.length})`}>
+                          {otherOfficialCircles.map((cir) => (
+                            <option key={cir} value={cir}>
+                              {cir}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
                     </select>
                   </div>
 
@@ -1877,6 +1950,84 @@ export function RegisterPage({
                         </option>
                       ))}
                     </select>
+                  </div>
+
+                  {/* Student Photo Upload with Client-Side HTML5 Canvas Compression (max 300x300, JPEG 0.7) */}
+                  <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-line bg-surface/60 p-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                      <div className="size-16 rounded-xl border border-line bg-white overflow-hidden flex items-center justify-center shrink-0">
+                        {draft.photoDataUrl ? (
+                          <img
+                            src={draft.photoDataUrl}
+                            alt="Student photo preview"
+                            className="size-full object-cover"
+                          />
+                        ) : (
+                          <Camera className="size-6 text-ink-muted/60" />
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-ochre-deep">
+                            Student Passport Photo
+                          </span>
+                          <span className="text-[11px] text-ink-muted">(ছাত্র/ছাত্রীর ছবি — আইডি কার্ড ও অ্যাডমিট স্লিপের জন্য)</span>
+                          {draft.photoDataUrl && (
+                            <span className="text-[11px] font-mono font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                              Ready{photoSizeKb ? ` · ~${photoSizeKb} KB` : ''}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-ink-muted">
+                          Automatically resized &amp; compressed to max 300×300px JPEG (30–50 KB) before saving directly to Firestore.
+                        </p>
+                        {photoUploadError && (
+                          <p className="text-xs font-semibold text-red-700">{photoUploadError}</p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-saffron/40 text-xs font-semibold text-ochre-deep hover:bg-saffron-soft transition-colors cursor-pointer">
+                          {photoProcessing ? (
+                            <>
+                              <Loader2 className="size-3.5 animate-spin text-saffron" />
+                              Compressing...
+                            </>
+                          ) : (
+                            <>
+                              <Camera className="size-3.5 text-saffron" />
+                              {draft.photoDataUrl ? 'Change Photo' : 'Upload Photo'}
+                            </>
+                          )}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            disabled={photoProcessing}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0] || null;
+                              void handleDraftPhotoUpload(file);
+                              e.target.value = '';
+                            }}
+                            className="sr-only"
+                          />
+                        </label>
+                        {draft.photoDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDraft((d) => ({ ...d, photoDataUrl: '' }));
+                              setPhotoSizeKb(null);
+                              setPhotoUploadError(null);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-red-200 bg-red-50 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer"
+                          >
+                            <X className="size-3.5" />
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -2166,13 +2317,26 @@ export function RegisterPage({
                           <tr key={s.localId} className="hover:bg-saffron-soft/30">
                             <td className="py-2.5 px-3 font-mono text-xs text-ink-muted">{idx + 1}</td>
                             <td className="py-2.5 px-3">
-                              <span className="font-semibold text-ink">{s.fullName}</span>
-                              {s.subDivisionPosition && (
-                                <span className="ml-1.5 inline-flex px-1.5 py-0.5 rounded bg-saffron-soft border border-saffron/30 text-ochre-deep font-mono text-[10px] font-bold">
-                                  {s.subDivisionPosition}
-                                </span>
-                              )}
-                              {s.fatherName && <span className="block text-xs text-ink-muted">S/D of {s.fatherName}</span>}
+                              <div className="flex items-center gap-2.5">
+                                {s.photoDataUrl ? (
+                                  <img
+                                    src={s.photoDataUrl}
+                                    alt={s.fullName}
+                                    loading="lazy"
+                                    decoding="async"
+                                    className="size-9 rounded-lg object-cover border border-line shrink-0 bg-surface"
+                                  />
+                                ) : null}
+                                <div>
+                                  <span className="font-semibold text-ink">{s.fullName}</span>
+                                  {s.subDivisionPosition && (
+                                    <span className="ml-1.5 inline-flex px-1.5 py-0.5 rounded bg-saffron-soft border border-saffron/30 text-ochre-deep font-mono text-[10px] font-bold">
+                                      {s.subDivisionPosition}
+                                    </span>
+                                  )}
+                                  {s.fatherName && <span className="block text-xs text-ink-muted">S/D of {s.fatherName}</span>}
+                                </div>
+                              </div>
                             </td>
                             <td className="py-2.5 px-3">
                               <span className="font-medium text-ochre-deep block">{s.schoolName}</span>
@@ -2333,8 +2497,21 @@ export function RegisterPage({
                       <tr key={s.localId}>
                         <td className="py-2.5 px-3 font-mono text-xs text-ink-muted">{idx + 1}</td>
                         <td className="py-2.5 px-3">
-                          <span className="font-semibold text-ink">{s.fullName}</span>
-                          {s.fatherName && <span className="block text-xs text-ink-muted">S/D of {s.fatherName}</span>}
+                          <div className="flex items-center gap-2.5">
+                            {s.photoDataUrl ? (
+                              <img
+                                src={s.photoDataUrl}
+                                alt={s.fullName}
+                                loading="lazy"
+                                decoding="async"
+                                className="size-9 rounded-lg object-cover border border-line shrink-0 bg-surface"
+                              />
+                            ) : null}
+                            <div>
+                              <span className="font-semibold text-ink">{s.fullName}</span>
+                              {s.fatherName && <span className="block text-xs text-ink-muted">S/D of {s.fatherName}</span>}
+                            </div>
+                          </div>
                         </td>
                         <td className="py-2.5 px-3">
                           <span className="font-medium text-ochre-deep block">{s.schoolName}</span>

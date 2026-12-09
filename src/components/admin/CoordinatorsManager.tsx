@@ -242,16 +242,16 @@ export function CoordinatorsManager({
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-ochre-deep font-display font-bold text-lg">
             <Users className="size-5 text-saffron" />
-            5 Official Sub-Division Co-Ordinators (Admin-Locked Control)
+            4 Official Sub-Divisions — Host Circle Co-Ordinators (Admin-Locked Control)
           </div>
           <p className="text-xs sm:text-sm text-ink-muted leading-relaxed max-w-3xl">
-            Assign the official Sub-Division Co-Ordinator Name, Mobile, Email, and Office / School for each of the 5 Sub-Divisions of North 24 Parganas. Details saved here appear as <strong>strictly read-only (uneditable)</strong> on the public Participant Entry portal — Sub-Division Co-Ordinators cannot alter their name or details, and participant entry is enabled once the District Admin assigns a Co-Ordinator name.
+            Assign the official Host Circle Co-Ordinator Name, Mobile, Email, and Host Circle / Office for each of the 4 Sub-Divisions of North 24 Parganas (Barasat Sadar, Barrackpore, Basirhat, Bongaon). Details saved here appear as <strong>strictly read-only (uneditable)</strong> on the public Participant Entry portal — Sub-Division wise student details are entered by the Host Circle of the concerned Sub-Division once assigned here.
           </p>
         </div>
         <div className="flex items-center gap-3 shrink-0 bg-white border border-line rounded-lg px-4 py-2.5">
           <ShieldCheck className="size-5 text-emerald-700 shrink-0" />
           <div>
-            <p className="text-[11px] font-semibold text-ink-muted uppercase tracking-wide">Assigned Co-Ordinators</p>
+            <p className="text-[11px] font-semibold text-ink-muted uppercase tracking-wide">Assigned Host Circles</p>
             <p className="font-mono text-base font-bold text-ochre-deep tabular-nums">
               {assignedCount} / {portalConfig.panchayats.length} Sub-Divisions
             </p>
@@ -259,7 +259,7 @@ export function CoordinatorsManager({
         </div>
       </div>
 
-      {/* 5 Sub-Division Cards */}
+      {/* 4 Sub-Division Cards */}
       <div className="grid grid-cols-1 gap-4">
         {portalConfig.panchayats.map((p, idx) => {
           const d = drafts[p.id];

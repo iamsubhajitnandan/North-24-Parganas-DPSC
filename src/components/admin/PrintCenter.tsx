@@ -889,14 +889,14 @@ export function PrintCenter({
 
             <div>
               <label className="block text-[11px] font-semibold text-ochre-deep mb-1">
-                Panchayat Scope
+                Sub-Division Scope
               </label>
               <select
                 value={allEventsGpFilter}
                 onChange={(e) => setAllEventsGpFilter(e.target.value as PanchayatId | 'ALL')}
                 className="w-full px-2.5 py-1.5 rounded-lg border border-line bg-white text-xs font-medium text-ink"
               >
-                <option value="ALL">All 5 Sub-Divisions ({students.length})</option>
+                <option value="ALL">All 4 Sub-Divisions ({students.length})</option>
                 {portalConfig.panchayats.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} ({p.nameBn})
@@ -2525,7 +2525,7 @@ export function PrintCenter({
                 onChange={(e) => setSingleEventGpFilter(e.target.value as PanchayatId | 'ALL')}
                 className="w-full px-3 py-2 rounded-lg border border-line bg-white text-sm"
               >
-                <option value="ALL">All 5 Sub-Divisions</option>
+                <option value="ALL">All 4 Sub-Divisions</option>
                 {portalConfig.panchayats.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} ({p.nameBn})

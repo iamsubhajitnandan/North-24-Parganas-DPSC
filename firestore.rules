@@ -277,7 +277,7 @@ service cloud.firestore {
           'penId', 'dob', 'gender', 'groupCode', 'eventIds',
           'previousStateParticipations', 'chestNumber', 'warnings',
           'extraordinaryOverride', 'extraordinaryReason', 'extraordinaryApprovedBy',
-          'createdAt', 'updatedAt'
+          'photoDataUrl', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.registrationId)
         && data.refCode is string && data.refCode.size() >= 6 && data.refCode.size() <= 40
@@ -305,6 +305,7 @@ service cloud.firestore {
         && (!('extraordinaryOverride' in data) || data.extraordinaryOverride in ['none', 'admin_approved', 'gymnastics_pending'])
         && (!('extraordinaryReason' in data) || (data.extraordinaryReason is string && data.extraordinaryReason.size() <= 400))
         && (!('extraordinaryApprovedBy' in data) || (data.extraordinaryApprovedBy is string && data.extraordinaryApprovedBy.size() <= 120))
+        && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 75000))
         && data.updatedAt == request.time;
     }
 

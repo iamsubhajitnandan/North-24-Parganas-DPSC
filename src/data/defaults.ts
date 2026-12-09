@@ -63,64 +63,94 @@ export const NORTH_24_PARGANAS_SUBDIVISIONS = [
   'Barrackpore',
   'Basirhat',
   'Bongaon',
-  'Bidhannagar',
 ] as const;
 
 export type North24ParganasSubDivision = (typeof NORTH_24_PARGANAS_SUBDIVISIONS)[number];
 
+/**
+ * Official 57 Circles of North 24 Parganas District Primary School Council
+ * (N/7, K.K. Mitra Road, Barasat, Kolkata-700124), mapped across the 4 official Sub-Divisions.
+ */
 export const NORTH_24_PARGANAS_CIRCLES_BY_SUBDIVISION: Record<North24ParganasSubDivision, string[]> = {
   'Barasat Sadar': [
     'AMDANGA',
     'ASHOKENAGAR',
-    'BARASAT EAST',
+    'BANIPUR',
+    'BARASAT',
     'BARASAT WEST',
-    'BARASAT URBAN',
-    'DEGANGA EAST',
-    'DEGANGA WEST',
-    'HABRA EAST',
-    'HABRA WEST',
+    'BERACHAMPA',
+    'DEGANGA',
+    'DUTTAPUKUR',
+    'HABRA - I',
+    'HABRA - II',
     'MADHYAMGRAM',
+    'MADHYAMGRAM EAST',
+    'RAJARHAT',
+    'RAJARHAT WEST',
   ],
   Barrackpore: [
     'BARANAGAR',
     'BARRACKPORE',
     'BHATPARA',
-    'BIJPUR',
+    'BIZPUR',
     'DUM DUM',
+    'DUM DUM NEW',
+    'DUM DUM NORTH',
+    'DUM DUM SOUTH',
     'HALISAHAR',
+    'ICHHAPUR',
     'KAMARHATI',
-    'KANCHRAPARA',
+    'KAMARHATI NEW',
     'KHARDAH',
+    'KHARDAH SOUTH',
     'NAIHATI',
+    'NAIHATI EAST',
     'PANIHATI',
-    'TITAGARH',
+    'SHYAMNAGAR',
   ],
   Basirhat: [
     'BADURIA',
+    'BADURIA EAST',
+    'BADURIA NORTH',
     'BASIRHAT EAST',
+    'BASIRHAT NEW',
+    'BASIRHAT SOUTH',
     'BASIRHAT WEST',
     'HAROA',
     'HASNABAD',
+    'HASNABAD SOUTH',
     'HINGALGANJ',
+    'HINGALGANJ SOUTH',
     'MINAKHAN',
+    'SANDESHKHALI',
     'SANDESHKHALI NORTH',
-    'SANDESHKHALI SOUTH',
     'SWARUPNAGAR',
+    'SWARUPNAGAR NORTH',
   ],
   Bongaon: [
     'BAGDAH EAST',
     'BAGDAH WEST',
-    'BONGAON EAST',
-    'BONGAON WEST',
+    'BONGAON - I',
+    'BONGAON - II',
+    'GAIGHATA',
     'GAIGHATA EAST',
-    'GAIGHATA WEST',
-    'GOBARDANGA',
-  ],
-  Bidhannagar: [
-    'BIDHANNAGAR',
-    'RAJARHAT',
+    'GOPALNAGAR',
+    'NAHATA',
   ],
 };
+
+/** Complete alphabetical list of all 57 official North 24 Parganas DPSC Circles */
+export const ALL_OFFICIAL_DPSC_CIRCLES: readonly string[] = Object.values(
+  NORTH_24_PARGANAS_CIRCLES_BY_SUBDIVISION
+)
+  .flat()
+  .sort((a, b) => a.localeCompare(b));
+
+export function isOfficialDpscCircle(circleName: string): boolean {
+  const clean = (circleName || '').trim().toUpperCase();
+  if (!clean) return false;
+  return ALL_OFFICIAL_DPSC_CIRCLES.includes(clean);
+}
 
 export function getCirclesForSubDivision(subDivIdOrName: string): string[] {
   const clean = (subDivIdOrName || '').trim().toLowerCase();
@@ -157,7 +187,6 @@ export const DEFAULT_PANCHAYATS: PanchayatDefinition[] = [
   makeSubDivision('sub-barrackpore', 'BKP', 'Barrackpore', 'ব্যারাকপুর'),
   makeSubDivision('sub-basirhat', 'BSRH', 'Basirhat', 'বসিরহাট'),
   makeSubDivision('sub-bongaon', 'BNGN', 'Bongaon', 'বনগাঁ'),
-  makeSubDivision('sub-bidhannagar', 'BDNG', 'Bidhannagar', 'বিধাননগর'),
 ];
 
 export const DEFAULT_SUBDIVISIONS = DEFAULT_PANCHAYATS;
@@ -363,7 +392,7 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
   venue: 'North 24 Parganas District Central Sports Ground',
   eventDates: 'December 2026 (Schedule notified by DPSC)',
   announcement:
-    'Official North 24 Parganas 42nd Annual Sports 2026 portal is active. Only District Admin–authorized Sub-Division Co-Ordinators (5 Sub-Divisions) may submit participants — strictly 2 qualifiers (1st & 2nd Position from Sub-Division Sports) per Event.',
+    'Official North 24 Parganas 42nd Annual Sports 2026 portal is active. Sub-Division wise student details are entered by the Host Circle of the concerned Sub-Division (4 Sub-Divisions · 57 Official Circles) — strictly 2 qualifiers (1st & 2nd Position) per Event.',
   registrationOpen: true,
   strictValidation: false,
   maxStateParticipations: 2,
@@ -390,8 +419,8 @@ export function mergeOfficialPanchayats(
     if (cleanId) incomingById.set(cleanId, item);
   }
 
-  // Always return the 5 official North 24 Parganas Sub-Divisions in canonical order,
-  // preserving District Admin–assigned Sub-Division Co-Ordinator details on matching sub-* IDs.
+  // Always return the 4 official North 24 Parganas Sub-Divisions in canonical order,
+  // preserving District Admin–assigned Host Circle / Sub-Division Co-Ordinator details on matching sub-* IDs.
   return DEFAULT_PANCHAYATS.map((def) => {
     const saved = incomingById.get(def.id);
     if (!saved) return def;

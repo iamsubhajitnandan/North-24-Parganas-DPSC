@@ -1413,7 +1413,7 @@ export function PreSportsArrangementsPanel({
                   Sub-Division &amp; Circle Readiness Matrix
                 </h3>
                 <p className="text-xs text-ink-muted">
-                  Live comparison of registered participants vs. room capacity and lunch coupon coverage across all 5 Sub-Divisions.
+                  Live comparison of registered participants vs. room capacity and lunch coupon coverage across all 4 Sub-Divisions.
                 </p>
               </div>
               <div className="flex items-center gap-2">

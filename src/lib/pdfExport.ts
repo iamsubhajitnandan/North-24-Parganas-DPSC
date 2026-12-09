@@ -2268,7 +2268,7 @@ export function generateChestMasterPdf(
     .filter((s) => (groupFilter === 'ALL' || s.groupCode === groupFilter) && (panchayatFilter === 'ALL' || s.panchayatId === panchayatFilter))
     .sort(sortStudents);
 
-  const gpText = panchayatFilter === 'ALL' ? 'All 7 Panchayats' : config.panchayats.find((p) => p.id === panchayatFilter)?.name || panchayatFilter;
+  const gpText = panchayatFilter === 'ALL' ? 'All 4 Sub-Divisions' : config.panchayats.find((p) => p.id === panchayatFilter)?.name || panchayatFilter;
   const startY = drawOfficialHeader(
     doc,
     config,
@@ -2276,8 +2276,10 @@ export function generateChestMasterPdf(
     `Scope: ${gpText} | Total Competitors: ${list.length}`
   );
 
+  const hasAnyPhoto = list.some((s) => Boolean(s.photoDataUrl && s.photoDataUrl.startsWith('data:image/')));
   const rows = list.map((s, idx) => [
     String(idx + 1),
+    '',
     cleanAscii(s.chestNumber || 'Pending'),
     `Group ${s.groupCode}`,
     s.gender,
@@ -2286,18 +2288,42 @@ export function generateChestMasterPdf(
     cleanAscii(formatDobSlash(s.dob)),
     cleanAscii(s.penId),
     cleanAscii(s.schoolName),
-    cleanAscii(s.panchayatName),
+    cleanAscii(`${s.panchayatName}${s.circleName ? ` (${s.circleName})` : ''}`),
     cleanAscii(eventNamesForIds(s.eventIds, config)),
   ]);
 
   autoTable(doc, {
     startY,
-    head: [['SL', 'Chest No.', 'Group', 'Category', 'Participant Name', 'Class', 'DOB', 'Banglarshiksha ID', 'School Name', 'Gram Panchayat', 'Registered Events']],
-    body: rows.length > 0 ? rows : [['-', '-', '-', '-', 'No matching participants found', '-', '-', '-', '-', '-', '-']],
+    head: [['SL', 'Photo', 'Chest No.', 'Group', 'Category', 'Participant Name', 'Class', 'DOB', 'Banglarshiksha ID', 'School Name', 'Sub-Division & Circle', 'Registered Events']],
+    body: rows.length > 0 ? rows : [['-', '-', '-', '-', '-', 'No matching participants found', '-', '-', '-', '-', '-', '-']],
     theme: 'grid',
-    headStyles: { fillColor: OCHRE_DEEP, textColor: [255, 255, 255], fontSize: 7.5 },
-    bodyStyles: { fontSize: 7.2, textColor: INK_DARK },
+    headStyles: { fillColor: OCHRE_DEEP, textColor: [255, 255, 255], fontSize: 7.3 },
+    bodyStyles: {
+      fontSize: 7.1,
+      textColor: INK_DARK,
+      valign: 'middle',
+      ...(hasAnyPhoto ? { minCellHeight: 13 } : {}),
+    },
+    columnStyles: {
+      1: { cellWidth: 13, halign: 'center' },
+    },
     alternateRowStyles: { fillColor: OCHRE_TINT },
+    didDrawCell: (data) => {
+      if (data.section === 'body' && data.column.index === 1) {
+        const stu = list[data.row.index];
+        if (stu?.photoDataUrl && stu.photoDataUrl.startsWith('data:image/')) {
+          try {
+            const fmt = stu.photoDataUrl.includes('image/png') ? 'PNG' : 'JPEG';
+            const size = Math.min(data.cell.width - 2.4, data.cell.height - 2.0, 10.5);
+            const imgX = data.cell.x + (data.cell.width - size) / 2;
+            const imgY = data.cell.y + (data.cell.height - size) / 2;
+            doc.addImage(stu.photoDataUrl, fmt, imgX, imgY, size, size);
+          } catch {
+            // ignore image draw error
+          }
+        }
+      }
+    },
   });
 
   drawFooters(doc, `DPSC, North 24 Parganas Sports 2026 | Chest Number Master Sheet (${gpText})`);
@@ -2397,7 +2423,7 @@ export function generatePrintableBibsPdf(
   return saveAndReturnPdf(doc, `DPSC-North-24-Parganas-2026-Chest-Bibs-${groupFilter}.pdf`);
 }
 
-// 6. Panchayat / School Submitted Candidates PDF (Works for Admin, Convenor & Public Track Admit Slip)
+// 6. Sub-Division / Host Circle Submitted Candidates PDF (Works for Admin, Host Circle & Public Track Admit Slip)
 export function generateSchoolCandidatesPdf(
   reg: Pick<
     SchoolRegistration | TrackingProjection,
@@ -2406,6 +2432,7 @@ export function generateSchoolCandidatesPdf(
   students: Array<{
     fullName: string;
     schoolName?: string;
+    circleName?: string;
     className: string;
     fatherName?: string;
     penId: string;
@@ -2414,6 +2441,7 @@ export function generateSchoolCandidatesPdf(
     groupCode: GroupCode;
     eventIds: string[];
     chestNumber: string;
+    photoDataUrl?: string;
   }>,
   config: PortalConfig,
   skipDownload = false
@@ -2422,32 +2450,34 @@ export function generateSchoolCandidatesPdf(
   const startY = drawOfficialHeader(
     doc,
     config,
-    'OFFICIAL PANCHAYAT ENTRY & PARTICIPANTS ADMIT SLIP',
-    `Reference: ${reg.refCode} | Gram Panchayat: ${reg.panchayatName} | Status: ${statusLabel(reg.status)}`
+    'OFFICIAL SUB-DIVISION ENTRY & PARTICIPANTS ADMIT SLIP',
+    `Reference: ${reg.refCode} | Sub-Division: ${reg.panchayatName} | Status: ${statusLabel(reg.status)}`
   );
 
   autoTable(doc, {
     startY,
     body: [
-      ['Gram Panchayat', cleanAscii(reg.panchayatName), 'Team / Unit', cleanAscii(reg.schoolName)],
-      ['Convenor Name', cleanAscii(reg.coordinatorName || reg.headTeacherName || '—'), 'Convenor Contact', cleanAscii([reg.headTeacherPhone, reg.headTeacherEmail].filter(Boolean).join(' | ') || 'On file')],
+      ['Sub-Division', cleanAscii(reg.panchayatName), 'Host Circle / Batch', cleanAscii(reg.schoolName)],
+      ['Host Circle Co-Ordinator', cleanAscii(reg.coordinatorName || reg.headTeacherName || '—'), 'Contact', cleanAscii([reg.headTeacherPhone, reg.headTeacherEmail].filter(Boolean).join(' | ') || 'On file')],
       ['Competitors Summary', `Total: ${reg.studentCount} (Boys: ${reg.boysCount}, Girls: ${reg.girlsCount})`, 'Organiser Remarks', cleanAscii(reg.adminRemarks || 'None')],
     ],
     theme: 'grid',
     styles: { fontSize: 8.5, textColor: INK_DARK, cellPadding: 2.2 },
     columnStyles: {
-      0: { fontStyle: 'bold', fillColor: OCHRE_TINT, cellWidth: 36 },
-      1: { cellWidth: 100 },
+      0: { fontStyle: 'bold', fillColor: OCHRE_TINT, cellWidth: 40 },
+      1: { cellWidth: 96 },
       2: { fontStyle: 'bold', fillColor: OCHRE_TINT, cellWidth: 40 },
       3: { cellWidth: 94 },
     },
   });
 
+  const hasAnyPhoto = students.some((s) => Boolean(s.photoDataUrl && s.photoDataUrl.startsWith('data:image/')));
   const rows = students.map((s, idx) => [
     String(idx + 1),
+    '',
     cleanAscii(s.chestNumber || 'Pending'),
     cleanAscii(s.fullName),
-    cleanAscii(s.schoolName || reg.schoolName),
+    cleanAscii(`${s.schoolName || reg.schoolName}${s.circleName ? ` (${s.circleName})` : ''}`),
     cleanAscii(s.fatherName || '—'),
     cleanAscii(s.className),
     cleanAscii(formatDobSlash(s.dob)),
@@ -2458,17 +2488,41 @@ export function generateSchoolCandidatesPdf(
 
   autoTable(doc, {
     startY: (doc.lastAutoTable?.finalY ?? 62) + 5,
-    head: [['SL', 'Chest No.', 'Participant Name', 'School Name', "Father's Name", 'Class', 'DOB', 'Banglarshiksha ID', 'Group & Category', 'Registered Events']],
-    body: rows.length > 0 ? rows : [['-', '-', 'No students attached to this submission', '-', '-', '-', '-', '-', '-', '-']],
+    head: [['SL', 'Photo', 'Chest No.', 'Participant Name', 'School & Circle', "Father's Name", 'Class', 'DOB', 'Banglarshiksha ID', 'Group & Category', 'Registered Events']],
+    body: rows.length > 0 ? rows : [['-', '-', '-', 'No students attached to this submission', '-', '-', '-', '-', '-', '-', '-']],
     theme: 'grid',
-    headStyles: { fillColor: OCHRE_DEEP, textColor: [255, 255, 255], fontSize: 7.5 },
-    bodyStyles: { fontSize: 7.4, textColor: INK_DARK },
+    headStyles: { fillColor: OCHRE_DEEP, textColor: [255, 255, 255], fontSize: 7.3 },
+    bodyStyles: {
+      fontSize: 7.2,
+      textColor: INK_DARK,
+      valign: 'middle',
+      ...(hasAnyPhoto ? { minCellHeight: 13 } : {}),
+    },
+    columnStyles: {
+      1: { cellWidth: 13, halign: 'center' },
+    },
     alternateRowStyles: { fillColor: OCHRE_TINT },
+    didDrawCell: (data) => {
+      if (data.section === 'body' && data.column.index === 1) {
+        const stu = students[data.row.index];
+        if (stu?.photoDataUrl && stu.photoDataUrl.startsWith('data:image/')) {
+          try {
+            const fmt = stu.photoDataUrl.includes('image/png') ? 'PNG' : 'JPEG';
+            const size = Math.min(data.cell.width - 2.4, data.cell.height - 2.0, 10.5);
+            const imgX = data.cell.x + (data.cell.width - size) / 2;
+            const imgY = data.cell.y + (data.cell.height - size) / 2;
+            doc.addImage(stu.photoDataUrl, fmt, imgX, imgY, size, size);
+          } catch {
+            // ignore image draw error
+          }
+        }
+      }
+    },
   });
 
   drawSignatureRow(doc, (doc.lastAutoTable?.finalY ?? 150) + 14, [
-    `Panchayat Convenor (${reg.panchayatName})`,
-    'Head Teacher / School Seal (Where Applicable)',
+    `Host Circle Co-Ordinator (${reg.panchayatName})`,
+    'Head Teacher / Circle Seal (Where Applicable)',
     'Verified By — DPSC, North 24 Parganas Sports Committee',
   ]);
   drawFooters(doc, `DPSC, North 24 Parganas Sports 2026 | ${reg.panchayatName} (${reg.refCode})`);

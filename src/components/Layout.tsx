@@ -339,7 +339,7 @@ export function Footer({
             </div>
           </div>
           <p className="text-sm text-white/75 leading-relaxed max-w-sm">
-            {portalConfig.districtLabel}. Official District Sports Management &amp; Participant Data Entry portal for all 5 Sub-Divisions of North 24 Parganas.
+            {portalConfig.districtLabel}. Official District Sports Management &amp; Participant Data Entry portal for all 4 Sub-Divisions (57 official Circles) of North 24 Parganas.
           </p>
           <p className="text-xs text-white/60">
             Venue: {portalConfig.venue} · Dates: {portalConfig.eventDates}
@@ -375,13 +375,13 @@ export function Footer({
 
         <div className="md:col-span-3 space-y-3.5">
           <h3 className="font-display text-xs font-bold uppercase tracking-widest text-gold">
-            5 Sub-Divisions
+            4 Sub-Divisions
           </h3>
           <p className="text-sm text-white/80 leading-relaxed">
-            Barasat Sadar · Barrackpore · Basirhat · Bongaon · Bidhannagar
+            Barasat Sadar · Barrackpore · Basirhat · Bongaon
           </p>
           <p className="text-xs text-white/60 leading-relaxed">
-            Data entry exclusively by District Admin–authorized Sub-Division Co-Ordinators (max 2 qualifiers per Event: 1st &amp; 2nd Position).
+            Sub-Division wise student details are entered by the Host Circle of the concerned Sub-Division (max 2 qualifiers per Event: 1st &amp; 2nd Position).
           </p>
         </div>
       </div>

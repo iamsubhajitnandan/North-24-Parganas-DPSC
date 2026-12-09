@@ -244,6 +244,8 @@ function drawStudentCard(
   doc.setFontSize(9.5);
   doc.text(truncateText(chestDisplay, 8), x + w - 10.7, y + 9.8, { align: 'center' });
 
+  const hasPhoto = Boolean(student.photoDataUrl && student.photoDataUrl.startsWith('data:image/'));
+
   // Category Ribbon Strip (Group + Gender + Sub-Div Position)
   const posTag = student.subDivisionPosition ? ` · ${student.subDivisionPosition.toUpperCase()} SUB-DIV` : '';
   const catText = `GROUP ${student.groupCode}  |  ${student.gender.toUpperCase()}${posTag}`;
@@ -256,38 +258,58 @@ function drawStudentCard(
   doc.setFontSize(6.1);
   doc.text(catText, x + 4.0, y + 19.6);
 
+  if (hasPhoto && student.photoDataUrl) {
+    const photoX = x + 2.4;
+    const photoY = y + 22.0;
+    const photoW = 14.2;
+    const photoH = 18.4;
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(214, 198, 182);
+    doc.setLineWidth(0.25);
+    doc.roundedRect(photoX, photoY, photoW, photoH, 1.0, 1.0, 'FD');
+    try {
+      const fmt = student.photoDataUrl.includes('image/png') ? 'PNG' : 'JPEG';
+      doc.addImage(student.photoDataUrl, fmt, photoX + 0.5, photoY + 0.5, photoW - 1.0, photoH - 1.0);
+    } catch {
+      // ignore malformed photo data
+    }
+  }
+
   // Athlete Name
+  const leftX = hasPhoto ? x + 18.0 : x + 2.6;
+  const labelW = hasPhoto ? 12.2 : 14.8;
+  const maxNameChars = hasPhoto ? 23 : 30;
+  const maxValChars = hasPhoto ? 26 : 34;
+
   doc.setTextColor(31, 20, 14);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.2);
-  doc.text(truncateText(cleanText(student.fullName).toUpperCase(), 30), x + 2.6, y + 25.0);
+  doc.setFontSize(hasPhoto ? 8.4 : 9.2);
+  doc.text(truncateText(cleanText(student.fullName).toUpperCase(), maxNameChars), leftX, y + 25.0);
 
-  // Detail Rows (Left Column)
-  const leftX = x + 2.6;
-  const labelW = 14.8;
+  // Detail Rows (Left / Center Column)
   let rowY = y + 28.6;
   const lineStep = 3.65;
 
-  const drawRow = (label: string, value: string, maxChars = 34) => {
+  const drawRow = (label: string, value: string, maxChars = maxValChars) => {
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(5.5);
+    doc.setFontSize(hasPhoto ? 5.2 : 5.5);
     doc.setTextColor(120, 90, 72);
     doc.text(label, leftX, rowY);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.0);
+    doc.setFontSize(hasPhoto ? 5.6 : 6.0);
     doc.setTextColor(31, 20, 14);
     doc.text(truncateText(cleanText(value), maxChars), leftX + labelW, rowY);
     rowY += lineStep;
   };
 
-  drawRow('SCHOOL:', student.schoolName, 34);
+  drawRow('SCHOOL:', student.schoolName, maxValChars);
   drawRow(
     'SUB-DIV:',
     `${cleanText(student.panchayatName)}${student.circleName ? ` (${cleanText(student.circleName)})` : ''}`,
-    34
+    maxValChars
   );
-  drawRow('DOB / CLS:', `${formatDobSlash(student.dob)}  ·  ${cleanText(student.className)}`, 34);
-  drawRow('PEN ID:', `${cleanText(student.penId)}  ·  Ref: ${cleanText(student.refCode)}`, 34);
+  drawRow('DOB / CLS:', `${formatDobSlash(student.dob)}  ·  ${cleanText(student.className)}`, maxValChars);
+  drawRow('PEN ID:', `${cleanText(student.penId)}  ·  Ref: ${cleanText(student.refCode)}`, maxValChars);
 
   // Events Box
   const eventNames = student.eventIds

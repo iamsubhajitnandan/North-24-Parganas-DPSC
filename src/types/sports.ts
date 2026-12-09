@@ -201,6 +201,7 @@ export interface StudentEntry {
   extraordinaryOverride?: ExtraordinaryOverrideStatus;
   extraordinaryReason?: string;
   extraordinaryApprovedBy?: string;
+  photoDataUrl?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -221,6 +222,7 @@ export interface DraftStudent {
   previousStateParticipations: number;
   extraordinaryOverride?: ExtraordinaryOverrideStatus;
   extraordinaryReason?: string;
+  photoDataUrl?: string;
 }
 
 export interface TrackingStudentSummary {

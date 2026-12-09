@@ -77,7 +77,7 @@
     },
     "Student": {
       "title": "Student",
-      "description": "Competitor student entry (1st or 2nd Position qualifier from Sub-Division Sports) with School Name and Circle under one of the 5 Sub-Divisions of North 24 Parganas DPSC.",
+      "description": "Competitor student entry (1st or 2nd Position qualifier from Sub-Division Sports) with School Name, official Circle, and compressed student photo under one of the 4 Sub-Divisions of North 24 Parganas DPSC.",
       "type": "object",
       "properties": {
         "registrationId": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -102,6 +102,7 @@
         "extraordinaryOverride": { "type": "string", "enum": ["none", "admin_approved", "gymnastics_pending"] },
         "extraordinaryReason": { "type": "string", "maxLength": 400 },
         "extraordinaryApprovedBy": { "type": "string", "maxLength": 120 },
+        "photoDataUrl": { "type": "string", "maxLength": 75000 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

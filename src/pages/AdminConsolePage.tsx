@@ -646,6 +646,7 @@ export function AdminConsolePage({
     extraordinaryOverride: s.extraordinaryOverride || 'none',
     extraordinaryReason: s.extraordinaryReason || '',
     ...(s.extraordinaryApprovedBy ? { extraordinaryApprovedBy: s.extraordinaryApprovedBy } : {}),
+    ...(s.photoDataUrl ? { photoDataUrl: s.photoDataUrl } : {}),
   });
 
   const stripRegistrationForUndo = (
@@ -1330,6 +1331,7 @@ export function AdminConsolePage({
     warnings: string[];
     extraordinaryOverride: ExtraordinaryOverrideStatus;
     extraordinaryReason: string;
+    photoDataUrl?: string;
   }) => {
     if (!user || !studentModal) return;
     const reg = registrations.find((r) => r.id === data.registrationId);
@@ -1383,6 +1385,9 @@ export function AdminConsolePage({
           extraordinaryOverride: effectiveOverride,
           extraordinaryReason: safeExtraReason,
           ...(isAdmin && effectiveOverride === 'admin_approved' ? { extraordinaryApprovedBy: adminActorLabel } : {}),
+          ...(data.photoDataUrl && data.photoDataUrl.trim().length <= 75000
+            ? { photoDataUrl: data.photoDataUrl.trim() }
+            : {}),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         };
@@ -1425,6 +1430,8 @@ export function AdminConsolePage({
           warnings: safeWarnings,
           extraordinaryOverride: effectiveOverride,
           extraordinaryReason: safeExtraReason,
+          photoDataUrl:
+            data.photoDataUrl && data.photoDataUrl.trim().length <= 75000 ? data.photoDataUrl.trim() : '',
           updatedAt: serverTimestamp(),
         };
         if (isAdmin && effectiveOverride === 'admin_approved') {
@@ -3176,7 +3183,7 @@ export function AdminConsolePage({
               id: 'arrangements',
               label: `Pre-Sports: Rooms & Food (${roomAllocations.length}R · ${foodCouponAllocations.length}F)`,
             },
-            { id: 'coordinators', label: '5 Sub-Div Co-Ordinators' },
+            { id: 'coordinators', label: '4 Sub-Div Host Circles' },
             { id: 'officials', label: `Officials (${districtOfficials.length})` },
             { id: 'id_cards', label: 'ID Cards (8.56×5.4cm)' },
             { id: 'submissions', label: `Batches (${registrations.length})` },
@@ -3374,7 +3381,7 @@ export function AdminConsolePage({
                   </div>
                   {registrations.length === 0 ? (
                     <p className="text-sm text-ink-muted py-4">
-                      No Sub-Division entries submitted yet. First assign the 5 Sub-Division Co-Ordinators in the <strong>5 Sub-Div Co-Ordinators</strong> tab so they can enter 1st &amp; 2nd qualifiers.
+                      No Sub-Division entries submitted yet. First assign the 4 Sub-Division Host Circle Co-Ordinators in the <strong>4 Sub-Div Host Circles</strong> tab so they can enter 1st &amp; 2nd qualifiers.
                     </p>
                   ) : (
                     <div className="overflow-x-auto">
@@ -4051,27 +4058,55 @@ export function AdminConsolePage({
                       <tr className="bg-surface border-b border-line text-xs font-semibold text-ochre-deep">
                         <th className="py-3 px-4">Chest No.</th>
                         <th className="py-3 px-4">Competitor &amp; PEN</th>
-                        <th className="py-3 px-4">School &amp; Panchayat</th>
+                        <th className="py-3 px-4">School, Circle &amp; Sub-Div</th>
                         <th className="py-3 px-4">Category &amp; DOB</th>
                         <th className="py-3 px-4">Events</th>
                         <th className="py-3 px-4 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line">
-                      {filteredStudents.map((s) => (
+                      {filteredStudents.map((s) => {
+                        const initials = s.fullName
+                          .trim()
+                          .split(/\s+/)
+                          .slice(0, 2)
+                          .map((w) => w[0])
+                          .join('')
+                          .toUpperCase();
+                        return (
                         <tr key={s.id} className="hover:bg-saffron-soft/30">
                           <td className="py-3 px-4 font-mono text-xs font-bold text-saffron">
                             {s.chestNumber || 'Pending'}
                           </td>
                           <td className="py-3 px-4">
-                            <p className="font-semibold text-ink">{s.fullName}</p>
-                            <p className="font-mono text-xs text-ink-muted">
-                              {s.penId} · {s.className}
-                            </p>
+                            <div className="flex items-center gap-2.5">
+                              {s.photoDataUrl ? (
+                                <img
+                                  src={s.photoDataUrl}
+                                  alt={s.fullName}
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="size-10 rounded-lg object-cover border border-line shrink-0 bg-surface"
+                                />
+                              ) : (
+                                <div className="size-10 rounded-lg border border-line bg-surface flex items-center justify-center text-[11px] font-bold text-ochre-deep/70 shrink-0">
+                                  {initials || 'ST'}
+                                </div>
+                              )}
+                              <div>
+                                <p className="font-semibold text-ink">{s.fullName}</p>
+                                <p className="font-mono text-xs text-ink-muted">
+                                  {s.penId} · {s.className}
+                                </p>
+                              </div>
+                            </div>
                           </td>
                           <td className="py-3 px-4 text-xs">
                             <p className="font-medium text-ink">{s.schoolName}</p>
-                            <p className="text-ink-muted">{s.panchayatName}</p>
+                            <p className="text-ink-muted">
+                              {s.circleName ? `${s.circleName} Circle · ` : ''}
+                              {s.panchayatName}
+                            </p>
                           </td>
                           <td className="py-3 px-4 text-xs">
                             Group {s.groupCode} · {s.gender}
@@ -4125,7 +4160,8 @@ export function AdminConsolePage({
                             </button>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -4569,7 +4605,7 @@ export function AdminConsolePage({
                   onClick={() => void handleSavePortalConfig(undefined, undefined, true)}
                   className="px-3.5 py-2 rounded-lg border border-line bg-surface text-xs font-semibold text-ochre-deep hover:bg-surface-strong cursor-pointer"
                 >
-                  Sync Official 5 Sub-Divisions
+                  Sync Official 4 Sub-Divisions
                 </button>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

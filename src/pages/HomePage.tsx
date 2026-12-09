@@ -265,7 +265,7 @@ export function HomePage({
                   className="size-14 sm:size-16 rounded-full object-cover bg-white ring-2 ring-gold/80 shadow-[0_6px_20px_rgba(0,0,0,0.35)] shrink-0"
                 />
                 <p className="text-xs sm:text-sm font-bold uppercase tracking-[0.14em] text-gold leading-snug">
-                  {portalConfig.districtLabel} · 5 Sub-Divisions · 1st &amp; 2nd Qualifiers
+                  {portalConfig.districtLabel} · 4 Sub-Divisions · 57 Official Circles
                 </p>
               </div>
 
@@ -277,7 +277,7 @@ export function HomePage({
               </h1>
 
               <p className="text-base sm:text-[17px] text-white/85 max-w-xl leading-relaxed">
-                উত্তর ২৪ পরগনা জেলা ৪২তম বার্ষিক প্রাথমিক বিদ্যালয় ক্রীড়া প্রতিযোগিতা ২০২৬ — Official District Sports participant entry by the 5 Sub-Division Co-Ordinators (2 qualifiers — 1st &amp; 2nd Position per Event), allotted chest numbers, live tracking, and Sub-Division championship tally.
+                উত্তর ২৪ পরগনা জেলা ৪২তম বার্ষিক প্রাথমিক বিদ্যালয় ক্রীড়া প্রতিযোগিতা ২০২৬ — Official District Sports participant entry across 4 Sub-Divisions (entered by the Host Circle of the concerned Sub-Division, 2 qualifiers — 1st &amp; 2nd Position per Event), allotted chest numbers, live tracking, and Sub-Division championship tally.
               </p>
 
               {/* Venue & Schedule Metadata Line */}

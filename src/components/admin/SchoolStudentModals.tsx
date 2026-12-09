@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, Camera, Loader2, ShieldCheck, X } from 'lucide-react';
 import {
+  ALL_OFFICIAL_DPSC_CIRCLES,
   autoDetectGroup,
   CLASS_OPTIONS,
   getCirclesForSubDivision,
   getEventSelectionLockReason,
   getGroupEventRuleSummary,
+  isOfficialDpscCircle,
   normalizePenId,
   validateStudentEntry,
 } from '../../data/defaults';
+import { compressStudentPhoto } from '../../lib/imageCompression';
 import type {
   ExtraordinaryOverrideStatus,
   Gender,
@@ -241,6 +244,7 @@ export function StudentModal({
     warnings: string[];
     extraordinaryOverride: ExtraordinaryOverrideStatus;
     extraordinaryReason: string;
+    photoDataUrl: string;
   }) => Promise<void>;
 }) {
   const [registrationId, setRegistrationId] = useState(
@@ -265,6 +269,10 @@ export function StudentModal({
   const [eventIds, setEventIds] = useState<string[]>(initialStudent?.eventIds || []);
   const [prevState, setPrevState] = useState(initialStudent?.previousStateParticipations || 0);
   const [chestNumber, setChestNumber] = useState(initialStudent?.chestNumber || '');
+  const [photoDataUrl, setPhotoDataUrl] = useState(initialStudent?.photoDataUrl || '');
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoKb, setPhotoKb] = useState<number | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [adminOverrideEnabled, setAdminOverrideEnabled] = useState<boolean>(
     initialStudent?.extraordinaryOverride === 'admin_approved'
   );
@@ -278,6 +286,25 @@ export function StudentModal({
     () => (selectedReg ? getCirclesForSubDivision(selectedReg.panchayatName) : []),
     [selectedReg]
   );
+  const otherOfficialCircles = useMemo(() => {
+    const activeSet = new Set(circleSuggestions);
+    return ALL_OFFICIAL_DPSC_CIRCLES.filter((c) => !activeSet.has(c));
+  }, [circleSuggestions]);
+
+  const handlePhotoUpload = async (file: File | null) => {
+    if (!file) return;
+    setPhotoError(null);
+    setPhotoBusy(true);
+    try {
+      const res = await compressStudentPhoto(file, 300, 0.7);
+      setPhotoDataUrl(res.dataUrl);
+      setPhotoKb(res.approxKb);
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'Unable to process photo.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const events = portalConfig.events.filter(
     (e) => e.active && e.groupCode === groupCode && (e.gender === 'Both' || e.gender === gender)
@@ -319,6 +346,10 @@ export function StudentModal({
     const dobViolationSet = new Set(check.dobViolations);
     const nonDobErrors = check.errors.filter((err) => !dobViolationSet.has(err));
     const errors = [...nonDobErrors];
+
+    if (!circleName.trim() || !isOfficialDpscCircle(circleName)) {
+      errors.unshift('Select the participant’s Circle from the official North 24 Parganas DPSC circle list.');
+    }
 
     let finalOverride: ExtraordinaryOverrideStatus = 'none';
     let finalReason = '';
@@ -372,6 +403,7 @@ export function StudentModal({
       warnings: check.warnings,
       extraordinaryOverride: finalOverride,
       extraordinaryReason: finalReason,
+      photoDataUrl: photoDataUrl.trim(),
     });
   };
 
@@ -450,21 +482,35 @@ export function StudentModal({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-ink-muted mb-1">Circle Name (Optional)</label>
-              <input
-                type="text"
-                list="modal-circle-suggestions"
-                maxLength={100}
+              <label className="block text-xs font-semibold text-ink-muted mb-1">
+                Circle Name (Official DPSC List) *
+              </label>
+              <select
+                required
                 value={circleName}
                 onChange={(e) => setCircleName(e.target.value)}
-                placeholder="e.g. Barasat East Circle"
-                className="w-full px-3 py-2 rounded-lg border border-line text-sm"
-              />
-              <datalist id="modal-circle-suggestions">
-                {circleSuggestions.map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
+                className="w-full px-3 py-2 rounded-lg border border-line bg-white text-sm"
+              >
+                <option value="">-- Select Official Circle (Required) --</option>
+                {circleSuggestions.length > 0 && (
+                  <optgroup label={`${selectedReg?.panchayatName || 'Sub-Division'} Circles`}>
+                    {circleSuggestions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {otherOfficialCircles.length > 0 && (
+                  <optgroup label="Other North 24 Parganas DPSC Circles">
+                    {otherOfficialCircles.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
             </div>
             <div>
               <label className="block text-xs font-semibold text-ink-muted mb-1">Father&apos;s Name</label>
@@ -587,6 +633,78 @@ export function StudentModal({
                 onChange={(e) => setPrevState(Number(e.target.value) || 0)}
                 className="w-full px-3 py-2 rounded-lg border border-line text-sm font-mono"
               />
+            </div>
+
+            {/* Student Photo Upload (Client-side Canvas compression max 300x300, JPEG 0.7) */}
+            <div className="sm:col-span-2 rounded-xl border border-line bg-surface/60 p-3.5">
+              <div className="flex flex-wrap items-center gap-3.5">
+                <div className="size-14 rounded-lg border border-line bg-white overflow-hidden flex items-center justify-center shrink-0">
+                  {photoDataUrl ? (
+                    <img
+                      src={photoDataUrl}
+                      alt={fullName || 'Student photo'}
+                      loading="lazy"
+                      decoding="async"
+                      className="size-full object-cover"
+                    />
+                  ) : (
+                    <Camera className="size-5 text-ink-muted/60" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-[160px] space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-ochre-deep">Student Photo</span>
+                    {photoDataUrl && (
+                      <span className="text-[10px] font-mono font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                        Saved{photoKb ? ` · ~${photoKb} KB` : ''}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-ink-muted">
+                    Auto-resized to max 300×300px JPEG (quality 0.7) for Firestore, ID cards &amp; PDFs.
+                  </p>
+                  {photoError && <p className="text-[11px] font-semibold text-red-700">{photoError}</p>}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-saffron/40 text-xs font-semibold text-ochre-deep hover:bg-saffron-soft cursor-pointer">
+                    {photoBusy ? (
+                      <>
+                        <Loader2 className="size-3.5 animate-spin text-saffron" />
+                        Compressing...
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="size-3.5 text-saffron" />
+                        {photoDataUrl ? 'Replace' : 'Upload Photo'}
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={photoBusy}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        void handlePhotoUpload(file);
+                        e.target.value = '';
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                  {photoDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhotoDataUrl('');
+                        setPhotoKb(null);
+                        setPhotoError(null);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
 

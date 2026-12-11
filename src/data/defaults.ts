@@ -1,5 +1,6 @@
 import type {
   AgeGroupConfig,
+  AttendantType,
   DraftStudent,
   GroupCode,
   OfficialEventSlot,
@@ -71,8 +72,29 @@ export function reportingLoginIdToAuthEmail(loginId: string): string {
   return `${clean}@${REPORTING_AUTH_DOMAIN}`;
 }
 
-export function generateAttendantPassCode(type: 'Guest' | 'Guardian' | 'Teacher'): string {
-  const prefix = type === 'Guest' ? 'GST' : type === 'Guardian' ? 'GRD' : 'TCH';
+export const ALL_ATTENDANT_TYPES: readonly AttendantType[] = [
+  'Guardian',
+  'Volunteer',
+  'Judge',
+  'Committee Member',
+  'Teacher',
+  'Official',
+  'Guest',
+  'Other',
+] as const;
+
+export function generateAttendantPassCode(type: AttendantType): string {
+  const prefixMap: Record<AttendantType, string> = {
+    Guest: 'GST',
+    Guardian: 'GRD',
+    Teacher: 'TCH',
+    Volunteer: 'VOL',
+    Judge: 'JDG',
+    'Committee Member': 'MEM',
+    Official: 'OFF',
+    Other: 'OTH',
+  };
+  const prefix = prefixMap[type] || 'REG';
   const num = Math.floor(1000 + Math.random() * 9000);
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   const suffix = chars[Math.floor(Math.random() * chars.length)] + chars[Math.floor(Math.random() * chars.length)];

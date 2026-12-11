@@ -829,19 +829,20 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'passCode', 'attendantType', 'fullName', 'phone',
           'subDivisionId', 'subDivisionName', 'circleName', 'schoolOrOrg',
-          'linkedStudentName', 'linkedStudentChest', 'reportingDate', 'arrivalTime',
+          'designationOrDuty', 'linkedStudentName', 'linkedStudentChest', 'reportingDate', 'arrivalTime',
           'roomAllocated', 'foodCouponDistributed', 'couponSerial', 'kitOrBadgeIssued',
-          'roomEntryAllowed', 'remarks', 'registeredByUid', 'registeredByName',
+          'roomEntryAllowed', 'remarks', 'photoDataUrl', 'registeredByUid', 'registeredByName',
           'createdAt', 'updatedAt'
         ])
         && data.passCode is string && data.passCode.size() >= 4 && data.passCode.size() <= 40
-        && data.attendantType in ['Guest', 'Guardian', 'Teacher']
+        && data.attendantType in ['Guest', 'Guardian', 'Teacher', 'Volunteer', 'Judge', 'Committee Member', 'Official', 'Other']
         && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
         && data.phone is string && data.phone.size() <= 24
         && data.subDivisionId is string && data.subDivisionId.size() >= 2 && data.subDivisionId.size() <= 48
         && data.subDivisionName is string && data.subDivisionName.size() >= 2 && data.subDivisionName.size() <= 100
         && data.circleName is string && data.circleName.size() <= 100
         && data.schoolOrOrg is string && data.schoolOrOrg.size() <= 160
+        && (!('designationOrDuty' in data) || (data.designationOrDuty is string && data.designationOrDuty.size() <= 120))
         && data.linkedStudentName is string && data.linkedStudentName.size() <= 120
         && data.linkedStudentChest is string && data.linkedStudentChest.size() <= 24
         && data.reportingDate is string && data.reportingDate.size() >= 4 && data.reportingDate.size() <= 20
@@ -852,6 +853,7 @@ service cloud.firestore {
         && data.kitOrBadgeIssued is bool
         && data.roomEntryAllowed is bool
         && data.remarks is string && data.remarks.size() <= 300
+        && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 75000))
         && data.registeredByUid is string && data.registeredByUid.size() >= 1 && data.registeredByUid.size() <= 128
         && data.registeredByName is string && data.registeredByName.size() >= 1 && data.registeredByName.size() <= 120
         && data.updatedAt == request.time;

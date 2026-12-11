@@ -684,7 +684,15 @@ export interface StudentCheckinRecord {
   updatedAt?: unknown;
 }
 
-export type AttendantType = 'Guest' | 'Guardian' | 'Teacher';
+export type AttendantType =
+  | 'Guest'
+  | 'Guardian'
+  | 'Teacher'
+  | 'Volunteer'
+  | 'Judge'
+  | 'Committee Member'
+  | 'Official'
+  | 'Other';
 
 export interface AttendantRegistrationRecord {
   id: string;
@@ -696,6 +704,7 @@ export interface AttendantRegistrationRecord {
   subDivisionName: string;
   circleName: string;
   schoolOrOrg: string;
+  designationOrDuty?: string;
   linkedStudentName: string;
   linkedStudentChest: string;
   reportingDate: string;
@@ -706,6 +715,7 @@ export interface AttendantRegistrationRecord {
   kitOrBadgeIssued: boolean;
   roomEntryAllowed: boolean;
   remarks: string;
+  photoDataUrl?: string;
   registeredByUid: string;
   registeredByName: string;
   createdAt?: unknown;

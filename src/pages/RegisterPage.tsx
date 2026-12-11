@@ -8,6 +8,7 @@ import {
   Download,
   Edit3,
   Eye,
+  FileText,
   Loader2,
   Lock,
   Mail,
@@ -47,7 +48,7 @@ import { db, handleFirestoreError } from '../lib/firebase';
 import { buildActivityLogDocId, buildActivityLogPayload, resolveActivityActor } from '../lib/activityLogger';
 import { buildMailtoHref, buildSchoolEmailDraft, dispatchSchoolPdfEmail } from '../lib/emailHelper';
 import { compressStudentPhoto } from '../lib/imageCompression';
-import { generateSchoolCandidatesPdf } from '../lib/pdfExport';
+import { generateIndividualParticipantFormsPdf, generateSchoolCandidatesPdf } from '../lib/pdfExport';
 import {
   OperationType,
   type AppRoute,
@@ -619,8 +620,12 @@ export function RegisterPage({
     setDraft(createEmptyStudent('', cleanedDraft.subDivisionPosition === '1st' ? '2nd' : '1st'));
   };
 
-  const sendSubmissionPdfEmail = async (reg: SchoolRegistration, studentList: DraftStudent[]) => {
-    const recipient = reg.headTeacherEmail?.trim();
+  const sendSubmissionPdfEmail = async (
+    reg: SchoolRegistration,
+    studentList: DraftStudent[],
+    overrideRecipient?: string
+  ) => {
+    const recipient = (overrideRecipient ?? reg.headTeacherEmail ?? '').trim();
     if (!recipient) {
       setEmailDelivery({ status: 'idle', message: '' });
       return;
@@ -628,13 +633,15 @@ export function RegisterPage({
 
     setEmailDelivery({
       status: 'sending',
-      message: `Generating and automatically emailing PDF copy to ${recipient}...`,
+      message: `Generating Participants List PDF & Individual Participant Forms PDF (with Photos) and emailing both in a single email to ${recipient}...`,
     });
 
     try {
-      const pdfResult = generateSchoolCandidatesPdf(
+      const normalizedStudents = studentList.map((s) => ({ ...s, chestNumber: '' }));
+      const listPdfResult = generateSchoolCandidatesPdf(reg, normalizedStudents, portalConfig, true);
+      const individualFormsPdfResult = generateIndividualParticipantFormsPdf(
         reg,
-        studentList.map((s) => ({ ...s, chestNumber: '' })),
+        normalizedStudents,
         portalConfig,
         true
       );
@@ -645,18 +652,24 @@ export function RegisterPage({
         panchayatName: reg.panchayatName,
         coordinatorName: reg.coordinatorName,
         refCode: reg.refCode,
-        stageTitle: 'Submission Copy',
+        stageTitle: 'Submission Copy (List + Individual Forms)',
         status: reg.status,
         studentCount: reg.studentCount,
-        pdfBase64: pdfResult.base64,
-        filename: pdfResult.filename,
+        pdfBase64: listPdfResult.base64,
+        filename: listPdfResult.filename,
+        extraAttachments: [
+          {
+            pdfBase64: individualFormsPdfResult.base64,
+            filename: individualFormsPdfResult.filename,
+          },
+        ],
         isConvenorSubmission: true,
       });
 
       if (dispatchRes.sent) {
         setEmailDelivery({
           status: 'sent',
-          message: `Submission PDF copy automatically emailed to ${recipient}.`,
+          message: `Single email sent automatically to ${recipient} containing BOTH: (1) Complete List of Participants PDF and (2) Individual Participant Forms PDF with Photos.`,
           mailtoHref: dispatchRes.mailtoHref,
         });
       } else if (!dispatchRes.configured) {
@@ -675,7 +688,7 @@ export function RegisterPage({
     } catch (err) {
       setEmailDelivery({
         status: 'error',
-        message: err instanceof Error ? err.message : 'Unable to email PDF automatically. Download the PDF below.',
+        message: err instanceof Error ? err.message : 'Unable to email PDFs automatically. Download both PDFs below.',
       });
     }
   };
@@ -1139,10 +1152,10 @@ export function RegisterPage({
                 <div className="space-y-0.5">
                   <p className="font-semibold">
                     {emailDelivery.status === 'sending'
-                      ? 'Sending Instant PDF Email Copy...'
+                      ? 'Sending Single Email with Participants List + Individual Forms (With Photos)...'
                       : emailDelivery.status === 'sent'
-                        ? 'PDF Copy Automatically Sent to Convenor Email'
-                        : 'Automatic PDF Email Pending Server SMTP Setup'}
+                        ? 'Participants List & Individual Forms PDFs Sent in One Email'
+                        : 'Automatic PDF Bundle Email Pending Server SMTP Setup'}
                   </p>
                   <p className="text-xs opacity-90">{emailDelivery.message}</p>
                 </div>
@@ -1154,7 +1167,7 @@ export function RegisterPage({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-current/20 bg-white/80 text-xs font-semibold hover:bg-white cursor-pointer shrink-0"
                 >
                   <RefreshCw className="size-3.5" />
-                  {emailDelivery.status === 'sent' ? 'Resend PDF Copy' : 'Retry Email'}
+                  {emailDelivery.status === 'sent' ? 'Resend Both PDFs' : 'Retry Email'}
                 </button>
               )}
             </div>
@@ -1259,7 +1272,21 @@ export function RegisterPage({
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-saffron text-white text-sm font-semibold hover:bg-saffron-hover cursor-pointer"
             >
               <Download className="size-4" />
-              Download Candidates PDF
+              Download Complete Participants List PDF
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                generateIndividualParticipantFormsPdf(
+                  submittedSlip.reg,
+                  submittedSlip.students.map((s) => ({ ...s, chestNumber: '' })),
+                  portalConfig
+                )
+              }
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 cursor-pointer"
+            >
+              <FileText className="size-4" />
+              Download Individual Forms PDF (With Photos)
             </button>
             <button
               type="button"
@@ -1283,6 +1310,7 @@ export function RegisterPage({
                       stageTitle: 'Submission Copy',
                       status: submittedSlip.reg.status,
                       studentCount: submittedSlip.reg.studentCount,
+                      extraAttachments: [{ pdfBase64: 'placeholder', filename: 'Individual-Forms.pdf' }],
                       isConvenorSubmission: true,
                     });
                     return buildMailtoHref(submittedSlip.reg.headTeacherEmail, draftMail.subject, draftMail.textBody);

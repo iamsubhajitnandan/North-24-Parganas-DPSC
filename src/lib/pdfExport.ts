@@ -2526,7 +2526,233 @@ export function generateSchoolCandidatesPdf(
     'Verified By — DPSC, North 24 Parganas Sports Committee',
   ]);
   drawFooters(doc, `DPSC, North 24 Parganas Sports 2026 | ${reg.panchayatName} (${reg.refCode})`);
-  return saveAndReturnPdf(doc, `DPSC-North-24-Parganas-2026-${reg.refCode}.pdf`, skipDownload);
+  return saveAndReturnPdf(doc, `Participants-List-${reg.refCode}.pdf`, skipDownload);
+}
+
+// 6B. Individual Participant Registration Forms PDF (1 full page per participant with photo)
+export function generateIndividualParticipantFormsPdf(
+  reg: Pick<
+    SchoolRegistration | TrackingProjection,
+    'refCode' | 'panchayatName' | 'schoolName' | 'udiseCode' | 'headTeacherName' | 'coordinatorName' | 'status' | 'adminRemarks' | 'studentCount' | 'boysCount' | 'girlsCount'
+  > & { headTeacherPhone?: string; headTeacherEmail?: string },
+  students: Array<{
+    fullName: string;
+    schoolName?: string;
+    circleName?: string;
+    subDivisionPosition?: string;
+    className: string;
+    fatherName?: string;
+    penId: string;
+    dob: string;
+    gender: string;
+    groupCode: GroupCode;
+    eventIds: string[];
+    previousStateParticipations?: number;
+    chestNumber?: string;
+    photoDataUrl?: string;
+  }>,
+  config: PortalConfig,
+  skipDownload = false
+) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }) as AutoTableDoc;
+  const pageW = doc.internal.pageSize.getWidth();
+  const total = students.length;
+
+  if (total === 0) {
+    drawOfficialHeader(
+      doc,
+      config,
+      'INDIVIDUAL PARTICIPANT REGISTRATION FORMS',
+      `Reference: ${reg.refCode} | Sub-Division: ${reg.panchayatName} — No participants recorded.`
+    );
+    drawFooters(doc, `DPSC, North 24 Parganas Sports 2026 | Individual Forms (${reg.refCode})`);
+    return saveAndReturnPdf(doc, `Individual-Participant-Forms-${reg.refCode}.pdf`, skipDownload);
+  }
+
+  students.forEach((s, idx) => {
+    if (idx > 0) doc.addPage();
+
+    const startY = drawOfficialHeader(
+      doc,
+      config,
+      'INDIVIDUAL PARTICIPANT REGISTRATION FORM',
+      `Form ${idx + 1} of ${total}  |  Ref: ${reg.refCode}  |  Sub-Division: ${reg.panchayatName}`
+    );
+
+    // Top summary bar
+    doc.setFillColor(...OCHRE_TINT);
+    doc.setDrawColor(...SAFFRON);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(14, startY, pageW - 28, 10, 1.5, 1.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...OCHRE_DEEP);
+    doc.text(`FORM SL: ${idx + 1} / ${total}`, 18, startY + 6.4);
+    doc.text(`REF NO: ${cleanAscii(reg.refCode)}`, 62, startY + 6.4);
+    doc.text(`CHEST NO: ${cleanAscii(s.chestNumber || 'PENDING')}`, 128, startY + 6.4);
+    doc.text(`GROUP ${s.groupCode} (${s.gender.toUpperCase()})`, pageW - 18, startY + 6.4, { align: 'right' });
+
+    const blockTop = startY + 14;
+    const photoW = 36;
+    const photoH = 44;
+    const photoX = pageW - 14 - photoW;
+    const photoY = blockTop;
+
+    // Right-side Passport Photo Box
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(...OCHRE_DEEP);
+    doc.setLineWidth(0.5);
+    doc.roundedRect(photoX, photoY, photoW, photoH, 2, 2, 'FD');
+
+    if (s.photoDataUrl && s.photoDataUrl.startsWith('data:image/')) {
+      try {
+        const fmt = s.photoDataUrl.includes('image/png') ? 'PNG' : 'JPEG';
+        doc.addImage(s.photoDataUrl, fmt, photoX + 1.5, photoY + 1.5, photoW - 3, photoH - 3);
+      } catch {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(120, 90, 70);
+        doc.text('PHOTO ATTACHED', photoX + photoW / 2, photoY + photoH / 2, { align: 'center' });
+      }
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(135, 105, 85);
+      doc.text('AFFIX PASSPORT', photoX + photoW / 2, photoY + photoH / 2 - 2, { align: 'center' });
+      doc.text('PHOTOGRAPH', photoX + photoW / 2, photoY + photoH / 2 + 2.5, { align: 'center' });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.5);
+      doc.text('(Attested by HT)', photoX + photoW / 2, photoY + photoH / 2 + 7, { align: 'center' });
+    }
+
+    // Left-side Participant Core Identity Grid (fits cleanly beside Photo Box)
+    const leftTableWidth = photoX - 14 - 4;
+    autoTable(doc, {
+      startY: blockTop,
+      margin: { left: 14, right: pageW - (14 + leftTableWidth) },
+      tableWidth: leftTableWidth,
+      body: [
+        ['Participant Name', cleanAscii(s.fullName).toUpperCase()],
+        ["Father's Name", cleanAscii(s.fatherName || '—')],
+        ['Date of Birth', `${cleanAscii(formatDobSlash(s.dob))}  (Group ${s.groupCode} · ${s.gender})`],
+        ['Class & PEN ID', `${cleanAscii(s.className)}  |  PEN: ${cleanAscii(s.penId)}`],
+        ['Sub-Div Rank', cleanAscii(s.subDivisionPosition ? `${s.subDivisionPosition} Position Qualifier` : 'Sub-Division Qualifier')],
+      ],
+      theme: 'grid',
+      styles: { fontSize: 8.8, textColor: INK_DARK, cellPadding: 2.4, valign: 'middle' },
+      columnStyles: {
+        0: { fontStyle: 'bold', fillColor: OCHRE_TINT, cellWidth: 38, textColor: OCHRE_DEEP },
+        1: { fontStyle: 'bold', cellWidth: leftTableWidth - 38 },
+      },
+    });
+
+    const afterTopY = Math.max(doc.lastAutoTable?.finalY ?? blockTop + 44, photoY + photoH) + 5;
+
+    // School, Circle & Sub-Division Affiliation Details
+    autoTable(doc, {
+      startY: afterTopY,
+      head: [['SUB-DIVISION, CIRCLE & SCHOOL AFFILIATION DETAILS', '']],
+      body: [
+        ['Sub-Division', cleanAscii(reg.panchayatName)],
+        ['Official Circle Name', cleanAscii(s.circleName || '—')],
+        ['Primary School Name', cleanAscii(s.schoolName || reg.schoolName)],
+        ['Host Circle / Batch', cleanAscii(reg.schoolName)],
+        ['Host Circle Co-Ordinator', cleanAscii(reg.coordinatorName || reg.headTeacherName || '—')],
+        [
+          'Co-Ordinator Contact',
+          cleanAscii([reg.headTeacherPhone, reg.headTeacherEmail].filter(Boolean).join('  |  ') || 'On file'),
+        ],
+        [
+          'Previous State Sports',
+          `${Number.isFinite(s.previousStateParticipations) ? s.previousStateParticipations : 0} time(s) participated`,
+        ],
+      ],
+      theme: 'grid',
+      headStyles: { fillColor: OCHRE_DEEP, textColor: [255, 255, 255], fontSize: 8.5, fontStyle: 'bold' },
+      styles: { fontSize: 8.6, textColor: INK_DARK, cellPadding: 2.3 },
+      columnStyles: {
+        0: { fontStyle: 'bold', fillColor: OCHRE_TINT, cellWidth: 50, textColor: OCHRE_DEEP },
+        1: { cellWidth: pageW - 28 - 50 },
+      },
+    });
+
+    // Registered Sports Events Box
+    const eventsStartY = (doc.lastAutoTable?.finalY ?? afterTopY + 56) + 5;
+    const eventRows = s.eventIds.map((eid, eIdx) => {
+      const ev = config.events.find((e) => e.id === eid);
+      return [
+        String(eIdx + 1),
+        cleanAscii(ev ? ev.name : eid),
+        cleanAscii(ev ? ev.category : 'Sports'),
+        cleanAscii(ev ? `Group ${ev.groupCode} (${s.gender})` : `Group ${s.groupCode} (${s.gender})`),
+        cleanAscii(ev?.scheduleTime || 'As notified'),
+      ];
+    });
+
+    autoTable(doc, {
+      startY: eventsStartY,
+      head: [['SL', 'Registered Sports Event', 'Discipline', 'Category', 'Scheduled Slot']],
+      body: eventRows.length > 0 ? eventRows : [['-', 'No events selected', '-', '-', '-']],
+      theme: 'grid',
+      headStyles: { fillColor: SAFFRON, textColor: [255, 255, 255], fontSize: 8.2, fontStyle: 'bold' },
+      styles: { fontSize: 8.4, textColor: INK_DARK, cellPadding: 2.2 },
+      columnStyles: {
+        0: { cellWidth: 12, halign: 'center', fontStyle: 'bold' },
+        1: { fontStyle: 'bold' },
+      },
+      alternateRowStyles: { fillColor: OCHRE_TINT },
+    });
+
+    // Office Use — 23/12/2026 Reporting Desk & Document Verification Section
+    const verifyStartY = (doc.lastAutoTable?.finalY ?? eventsStartY + 26) + 6;
+    autoTable(doc, {
+      startY: verifyStartY,
+      head: [['FOR OFFICE USE ONLY — 23/12/2026 REPORTING & DOCUMENT VERIFICATION DESK', '']],
+      body: [
+        [
+          'Document Verification Checklist',
+          '[  ] Name Verified      [  ] Father\'s Name Verified      [  ] Date of Birth (DOB) Verified',
+        ],
+        [
+          'Reporting & Logistics Issued',
+          '[  ] Arrival Logged     [  ] Room Allotted: __________   [  ] Sports Kit & Food Coupon Issued',
+        ],
+        [
+          'Verifier Name & Remarks',
+          'Verifier: __________________________   Signature: ______________________   Date: 23/12/2026',
+        ],
+      ],
+      theme: 'grid',
+      headStyles: { fillColor: [92, 42, 16], textColor: [255, 255, 255], fontSize: 8, fontStyle: 'bold' },
+      styles: { fontSize: 8, textColor: INK_DARK, cellPadding: 2.4 },
+      columnStyles: {
+        0: { fontStyle: 'bold', fillColor: WARM_GRAY, cellWidth: 50 },
+        1: { cellWidth: pageW - 28 - 50 },
+      },
+    });
+
+    // Declaration & Signature Row
+    const declY = (doc.lastAutoTable?.finalY ?? verifyStartY + 34) + 6;
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7.6);
+    doc.setTextColor(90, 62, 42);
+    doc.text(
+      'Declaration: I certify that the particulars of the participant furnished above (including Date of Birth, School, and Circle) are true as per official School Admission Register & Banglarshiksha records.',
+      14,
+      declY,
+      { maxWidth: pageW - 28 }
+    );
+
+    const sigY = Math.min(declY + 22, doc.internal.pageSize.getHeight() - 20);
+    drawSignatureRow(doc, sigY, [
+      'Signature of Participant / Guardian',
+      'Head Teacher / Host Circle Co-Ordinator (Seal)',
+      'DPSC Sports Committee Verifier',
+    ]);
+  });
+
+  drawFooters(doc, `DPSC, North 24 Parganas Sports 2026 | Individual Participant Forms (${reg.refCode})`);
+  return saveAndReturnPdf(doc, `Individual-Participant-Forms-${reg.refCode}.pdf`, skipDownload);
 }
 
 // 7. Reporting Desk & Verification Sheet PDF

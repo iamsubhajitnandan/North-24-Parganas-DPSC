@@ -412,10 +412,15 @@ export function ReportingDayManagerPanel({
                   onChange={(e) => setReportAttType(e.target.value as 'ALL' | AttendantType)}
                   className="px-3 py-2 rounded-xl border border-line bg-white text-xs font-bold text-ochre-deep"
                 >
-                  <option value="ALL">Attendants: All Categories</option>
+                  <option value="ALL">Personnel: All Categories</option>
                   <option value="Teacher">Teachers Only</option>
                   <option value="Guardian">Guardians Only</option>
                   <option value="Guest">Guests Only</option>
+                  <option value="Volunteer">Volunteers Only</option>
+                  <option value="Judge">Judges Only</option>
+                  <option value="Committee Member">Committee Members Only</option>
+                  <option value="Official">Officials Only</option>
+                  <option value="Other">Other / Staff Only</option>
                 </select>
               </div>
             </div>

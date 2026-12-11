@@ -1011,19 +1011,21 @@ export function ReportingVerificationWorkspace({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              {(['Teacher', 'Guardian', 'Guest'] as const).map((t) => (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {(
+                ['Teacher', 'Guardian', 'Guest', 'Volunteer', 'Judge', 'Committee Member', 'Official', 'Other'] as const
+              ).map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => setAttType(t)}
-                  className={`py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                  className={`py-2 px-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
                     attType === t
                       ? 'bg-ochre-deep text-white border-ochre-deep'
                       : 'bg-surface text-ochre-deep border-line hover:border-saffron'
                   }`}
                 >
-                  {t === 'Teacher' ? 'Teacher (Attendant)' : t}
+                  {t === 'Teacher' ? 'Teacher' : t === 'Committee Member' ? 'Member' : t}
                 </button>
               ))}
             </div>
@@ -1234,19 +1236,21 @@ export function ReportingVerificationWorkspace({
                   className="w-full pl-9 pr-3 py-2 rounded-xl border border-line bg-white text-sm focus:outline-none focus:border-saffron"
                 />
               </div>
-              <div className="flex gap-1.5">
-                {(['ALL', 'Teacher', 'Guardian', 'Guest'] as const).map((t) => (
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  ['ALL', 'Teacher', 'Guardian', 'Guest', 'Volunteer', 'Judge', 'Committee Member', 'Official', 'Other'] as const
+                ).map((t) => (
                   <button
                     key={t}
                     type="button"
                     onClick={() => setAttTypeFilter(t)}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer ${
                       attTypeFilter === t
                         ? 'bg-ochre-deep text-white'
                         : 'bg-white border border-line text-ink-muted hover:text-ochre-deep'
                     }`}
                   >
-                    {t}
+                    {t === 'Committee Member' ? 'Member' : t}
                   </button>
                 ))}
               </div>

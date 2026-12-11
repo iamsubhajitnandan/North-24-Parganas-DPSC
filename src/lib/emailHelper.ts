@@ -1,6 +1,11 @@
 import { statusLabel } from '../data/defaults';
 import type { RegistrationStatus } from '../types/sports';
 
+export interface EmailPdfAttachment {
+  pdfBase64: string;
+  filename: string;
+}
+
 export interface SchoolEmailPayload {
   toEmail: string;
   schoolName: string;
@@ -13,28 +18,39 @@ export interface SchoolEmailPayload {
   adminRemarks?: string;
   pdfBase64?: string;
   filename?: string;
+  extraAttachments?: EmailPdfAttachment[];
   isConvenorSubmission?: boolean;
 }
 
 export function buildSchoolEmailDraft(payload: SchoolEmailPayload) {
+  const hasMultiplePdfs = Boolean(payload.extraAttachments && payload.extraAttachments.length > 0);
+
   if (payload.isConvenorSubmission) {
-    const subject = `[North 24 Parganas 42nd Annual Sports 2026] Submission Copy — ${payload.panchayatName} Circle (${payload.refCode})`;
-    const convenorLabel = payload.coordinatorName?.trim() || 'Circle Convenor / SI of Schools';
+    const subject = `[North 24 Parganas 42nd Annual Sports 2026] Participants List & Individual Forms — ${payload.panchayatName} (${payload.refCode})`;
+    const convenorLabel = payload.coordinatorName?.trim() || 'Host Circle Co-Ordinator / SI of Schools';
     const lines = [
-      `Dear ${convenorLabel} (${payload.panchayatName} Circle),`,
+      `Dear ${convenorLabel} (${payload.panchayatName} Sub-Division),`,
       '',
-      'Thank you for submitting your Circle participant list for the North 24 Parganas 42nd Annual Sports 2026 (North 24 Parganas District Primary School Council, West Bengal).',
-      'An official PDF copy of your complete submission (including each participant’s School Name, Class, Banglarshiksha ID, and registered events) is attached to this email.',
+      'Thank you for submitting the participant registration list for the North 24 Parganas 42nd Annual Sports 2026 (North 24 Parganas District Primary School Council, West Bengal).',
+      hasMultiplePdfs
+        ? 'Two official PDF documents are attached together in this single email:'
+        : 'An official PDF copy of your complete submission is attached to this email.',
+      ...(hasMultiplePdfs
+        ? [
+            '  1. Complete List of Participants PDF (all submitted participants with photos, school, circle, PEN ID & events)',
+            '  2. Individual Participant Registration Forms PDF (one full-page form per participant with uploaded photo for signing & 23/12/2026 verification)',
+          ]
+        : []),
       '',
-      `Participating Circle: ${payload.panchayatName}`,
-      `Team / Unit: ${payload.schoolName}`,
-      `Circle Convenor / Official: ${convenorLabel}`,
+      `Sub-Division: ${payload.panchayatName}`,
+      `Host Circle / Batch: ${payload.schoolName}`,
+      `Host Circle Co-Ordinator: ${convenorLabel}`,
       `Reference Number: ${payload.refCode}`,
       `Current Stage: ${statusLabel(payload.status)}`,
       `Total Registered Participants: ${payload.studentCount}`,
       '',
       'You can track live District Sports Committee approval and chest number allotment anytime using your Reference Number on the Track Status page.',
-      'Please retain a signed copy of the attached PDF along with student birth certificates and Banglarshiksha ID verification on sports day.',
+      'Please print and retain signed copies of both the complete participant list and individual participant forms along with student birth certificates and Banglarshiksha ID verification on 23/12/2026 reporting day.',
       '',
       'Regards,',
       'North 24 Parganas DPSC Sports Committee (42nd Annual Sports 2026)',
@@ -44,11 +60,14 @@ export function buildSchoolEmailDraft(payload: SchoolEmailPayload) {
 
   const subject = `[North 24 Parganas 42nd Annual Sports 2026] ${payload.stageTitle} — ${payload.schoolName} (${payload.refCode})`;
   const lines = [
-    `Dear ${payload.coordinatorName?.trim() ? `${payload.coordinatorName.trim()} / ` : ''}Circle Convenor / SI of Schools (${payload.schoolName}),`,
+    `Dear ${payload.coordinatorName?.trim() ? `${payload.coordinatorName.trim()} / ` : ''}Host Circle Co-Ordinator (${payload.schoolName}),`,
     '',
     'This is an official update from the North 24 Parganas District Primary School Council (DPSC) 42nd Annual Sports 2026 Committee.',
+    hasMultiplePdfs
+      ? 'Both the Complete List of Participants PDF and Individual Participant Registration Forms PDF (with Photos) are attached to this email.'
+      : 'An updated PDF copy of the participant list is attached to this email.',
     '',
-    `Participating Circle: ${payload.panchayatName}`,
+    `Sub-Division: ${payload.panchayatName}`,
     `Reference Number: ${payload.refCode}`,
     `Current Stage: ${statusLabel(payload.status)}`,
     `Registered Competitors: ${payload.studentCount}`,
@@ -58,7 +77,7 @@ export function buildSchoolEmailDraft(payload: SchoolEmailPayload) {
   }
   lines.push(
     '',
-    'Please retain a signed and sealed copy of your admit slip along with student birth certificates and Banglarshiksha ID verification on sports day.',
+    'Please retain signed and sealed copies of the complete participant list and individual forms along with student birth certificates and Banglarshiksha ID verification on 23/12/2026 reporting day.',
     '',
     'Regards,',
     'North 24 Parganas DPSC Sports Committee (42nd Annual Sports 2026)'
@@ -90,6 +109,22 @@ export async function dispatchSchoolPdfEmail(payload: SchoolEmailPayload): Promi
 }> {
   const { subject, textBody } = buildSchoolEmailDraft(payload);
   const mailtoHref = buildMailtoHref(payload.toEmail, subject, textBody);
+
+  const combinedAttachments: EmailPdfAttachment[] = [];
+  if (payload.pdfBase64 && payload.pdfBase64.length > 0) {
+    combinedAttachments.push({
+      pdfBase64: payload.pdfBase64,
+      filename: payload.filename || `Participants-List-${payload.refCode}.pdf`,
+    });
+  }
+  if (Array.isArray(payload.extraAttachments)) {
+    for (const att of payload.extraAttachments) {
+      if (att?.pdfBase64 && att.pdfBase64.length > 0) {
+        combinedAttachments.push(att);
+      }
+    }
+  }
+
   try {
     const res = await fetch('/api/email/send-school-update', {
       method: 'POST',
@@ -102,28 +137,33 @@ export async function dispatchSchoolPdfEmail(payload: SchoolEmailPayload): Promi
         toEmail: payload.toEmail,
         subject,
         textBody,
-        pdfBase64: payload.pdfBase64,
-        filename: payload.filename,
+        pdfBase64: combinedAttachments[0]?.pdfBase64,
+        filename: combinedAttachments[0]?.filename,
+        attachments: combinedAttachments,
       }),
     });
     const text = await res.text();
-    let parsed: { sent?: boolean; configured?: boolean; error?: string } | null = null;
+    let parsed: { sent?: boolean; configured?: boolean; error?: string; attachmentCount?: number } | null = null;
     try {
       parsed = JSON.parse(text);
     } catch {
       return {
         sent: false,
         configured: false,
-        message: `Email server returned an unexpected response (HTTP ${res.status}). Download the PDF or use Open Email Draft.`,
+        message: `Email server returned an unexpected response (HTTP ${res.status}). Download the PDFs or use Open Email Draft.`,
         mailtoHref,
       };
     }
 
     if (res.ok && parsed?.sent) {
+      const count = parsed.attachmentCount ?? combinedAttachments.length;
       return {
         sent: true,
         configured: true,
-        message: `PDF copy emailed automatically to ${payload.toEmail}.`,
+        message:
+          count > 1
+            ? `Single email sent automatically to ${payload.toEmail} with ${count} PDFs (Complete Participants List + Individual Participant Forms with Photos).`
+            : `PDF copy emailed automatically to ${payload.toEmail}.`,
         mailtoHref,
       };
     }
@@ -131,7 +171,7 @@ export async function dispatchSchoolPdfEmail(payload: SchoolEmailPayload): Promi
       return {
         sent: false,
         configured: false,
-        message: `PDF copy generated for ${payload.toEmail}, but automatic SMTP mail is not configured yet (set SMTP_HOST, SMTP_USER, SMTP_PASS in Secrets). You can download the PDF below.`,
+        message: `Both PDFs generated for ${payload.toEmail}, but automatic SMTP mail is not configured yet (set SMTP_HOST, SMTP_USER, SMTP_PASS in Secrets). You can download both PDFs below.`,
         mailtoHref,
       };
     }
@@ -145,7 +185,7 @@ export async function dispatchSchoolPdfEmail(payload: SchoolEmailPayload): Promi
     return {
       sent: false,
       configured: false,
-      message: `Email service unavailable${err instanceof Error ? ` (${err.message})` : ''}. Download the PDF or use Open Email Draft.`,
+      message: `Email service unavailable${err instanceof Error ? ` (${err.message})` : ''}. Download both PDFs below or use Open Email Draft.`,
       mailtoHref,
     };
   }

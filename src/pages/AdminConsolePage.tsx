@@ -66,7 +66,7 @@ import {
 import { useFirebase } from '../context/FirebaseContext';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { checkEmailServerStatus, dispatchSchoolPdfEmail, downloadCsv } from '../lib/emailHelper';
-import { generateSchoolCandidatesPdf } from '../lib/pdfExport';
+import { generateIndividualParticipantFormsPdf, generateSchoolCandidatesPdf } from '../lib/pdfExport';
 import {
   buildDefaultCertOptions,
   extractCertificateEntriesFromResults,
@@ -74,6 +74,7 @@ import {
 } from '../lib/certificateGenerator';
 import { AdminAnalytics } from '../components/admin/AdminAnalytics';
 import { ActivityLogsPanel } from '../components/admin/ActivityLogsPanel';
+import { AdminUniversalRegistrationPanel } from '../components/admin/AdminUniversalRegistrationPanel';
 import { CoordinatorsManager } from '../components/admin/CoordinatorsManager';
 import { PrintCenter } from '../components/admin/PrintCenter';
 import { StaffAdminPanel } from '../components/admin/StaffAdminPanel';
@@ -127,6 +128,7 @@ import {
 
 type AdminTab =
   | 'overview'
+  | 'universal_reg'
   | 'reporting_day'
   | 'arrangements'
   | 'coordinators'
@@ -1043,24 +1045,32 @@ export function AdminConsolePage({
 
   const handleEmailSchoolPdf = async (reg: SchoolRegistration) => {
     if (!reg.headTeacherEmail) {
-      showToast('This school does not have an email address recorded.');
+      showToast('This batch does not have an email address recorded.');
       return;
     }
     setActionBusy(true);
     try {
       const schStudents = students.filter((s) => s.registrationId === reg.id);
-      const { filename, base64 } = generateSchoolCandidatesPdf(reg, schStudents, portalConfig, true);
+      const listPdf = generateSchoolCandidatesPdf(reg, schStudents, portalConfig, true);
+      const individualFormsPdf = generateIndividualParticipantFormsPdf(reg, schStudents, portalConfig, true);
       const result = await dispatchSchoolPdfEmail({
         toEmail: reg.headTeacherEmail,
         schoolName: reg.schoolName,
         panchayatName: reg.panchayatName,
+        coordinatorName: reg.coordinatorName,
         refCode: reg.refCode,
         stageTitle: statusLabel(reg.status),
         status: reg.status,
         studentCount: reg.studentCount,
         adminRemarks: reg.adminRemarks,
-        pdfBase64: base64,
-        filename,
+        pdfBase64: listPdf.base64,
+        filename: listPdf.filename,
+        extraAttachments: [
+          {
+            pdfBase64: individualFormsPdf.base64,
+            filename: individualFormsPdf.filename,
+          },
+        ],
       });
       showToast(result.message, result.mailtoHref);
     } finally {
@@ -3220,6 +3230,10 @@ export function AdminConsolePage({
           [
             { id: 'overview', label: 'Overview' },
             {
+              id: 'universal_reg',
+              label: `Register Everyone (${students.length} Stu · ${attendantRegistrations.length} All Roles)`,
+            },
+            {
               id: 'reporting_day',
               label: `23 Dec Reporting & Verify (${studentCheckins.filter((c) => c.registered).length} Reg · ${studentCheckins.filter((c) => c.verificationStatus === 'verified').length} Ver)`,
             },
@@ -3269,9 +3283,11 @@ export function AdminConsolePage({
                   ? 'bg-red-50 text-red-800 border border-red-200 hover:bg-red-100'
                   : tab.id === 'judges' && judgeSubmissions.filter((s) => s.status === 'pending').length > 0
                     ? 'bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100'
-                    : tab.id === 'id_cards' || tab.id === 'arrangements' || tab.id === 'reporting_day'
-                      ? 'bg-saffron-soft text-ochre-deep border border-saffron/40 hover:bg-saffron/20'
-                      : 'text-ink-muted hover:text-ink hover:bg-white'
+                    : tab.id === 'universal_reg'
+                      ? 'bg-saffron text-white hover:bg-saffron-hover'
+                      : tab.id === 'id_cards' || tab.id === 'arrangements' || tab.id === 'reporting_day'
+                        ? 'bg-saffron-soft text-ochre-deep border border-saffron/40 hover:bg-saffron/20'
+                        : 'text-ink-muted hover:text-ink hover:bg-white'
             }`}
           >
             {tab.label}
@@ -3546,6 +3562,22 @@ export function AdminConsolePage({
                 </div>
               </div>
             </div>
+          )}
+
+          {/* TAB: UNIVERSAL ADMIN REGISTRATION (ALL ROLES) */}
+          {activeTab === 'universal_reg' && (
+            <AdminUniversalRegistrationPanel
+              portalConfig={portalConfig}
+              registrations={registrations}
+              students={students}
+              attendants={attendantRegistrations}
+              roomAllocations={roomAllocations}
+              adminUid={user?.uid || 'admin'}
+              adminName={user?.displayName || (isAdmin ? 'District Admin' : 'DPSC Official')}
+              adminEmail={user?.email || 'admin@n24pgsdpsc.in'}
+              onShowToast={(msg) => showToast(msg)}
+              onJumpToStudentsTab={() => setActiveTab('students')}
+            />
           )}
 
           {/* TAB: 23/12/2026 REPORTING DAY & DOCUMENT VERIFICATION */}
@@ -3985,15 +4017,26 @@ export function AdminConsolePage({
                                 const schStudents = students.filter((s) => s.registrationId === reg.id);
                                 generateSchoolCandidatesPdf(reg, schStudents, portalConfig);
                               }}
-                              title="Download School PDF"
+                              title="Download Complete Participants List PDF"
                               className="inline-flex p-1.5 text-ochre hover:text-ochre-deep cursor-pointer"
                             >
                               <Download className="size-4" />
                             </button>
                             <button
                               type="button"
+                              onClick={() => {
+                                const schStudents = students.filter((s) => s.registrationId === reg.id);
+                                generateIndividualParticipantFormsPdf(reg, schStudents, portalConfig);
+                              }}
+                              title="Download Individual Participant Forms PDF (With Photos)"
+                              className="inline-flex p-1.5 text-emerald-700 hover:text-emerald-900 cursor-pointer"
+                            >
+                              <FileText className="size-4" />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => void handleEmailSchoolPdf(reg)}
-                              title="Email PDF to School"
+                              title="Email Both PDFs (Participants List + Individual Forms with Photos)"
                               className="inline-flex p-1.5 text-saffron hover:text-saffron-hover cursor-pointer"
                             >
                               <Mail className="size-4" />

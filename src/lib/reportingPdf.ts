@@ -528,8 +528,8 @@ export async function generateAttendantRegisterPdf(
 
   const y = drawOfficialHeader(
     doc,
-    '23/12/2026 GUEST, GUARDIAN & TEACHER ATTENDANT REGISTER',
-    `Category Filter: ${typeFilter === 'ALL' ? 'All Categories (Guest, Guardian, Teacher)' : typeFilter} | Total Count: ${filtered.length}`,
+    'MASTER REGISTERED PERSONNEL & ATTENDANT REGISTER',
+    `Category Filter: ${typeFilter === 'ALL' ? 'All Roles (Guardian, Volunteer, Judge, Member, Teacher, Official, Guest, Other)' : typeFilter} | Total Count: ${filtered.length}`,
     portalConfig,
     logoDataUrl
   );
@@ -542,7 +542,7 @@ export async function generateAttendantRegisterPdf(
     asciiSafe(a.phone || '-'),
     asciiSafe(a.subDivisionName),
     asciiSafe(a.circleName || '-'),
-    asciiSafe(a.schoolOrOrg || '-'),
+    asciiSafe([a.designationOrDuty, a.schoolOrOrg].filter(Boolean).join(' / ') || '-'),
     asciiSafe(a.linkedStudentName ? `${a.linkedStudentName}${a.linkedStudentChest ? ` (${a.linkedStudentChest})` : ''}` : '-'),
     asciiSafe(formatTime24To12(a.arrivalTime)),
     asciiSafe(a.roomAllocated || '-'),
@@ -675,11 +675,12 @@ export function exportAttendantsCsv(
   const headers = [
     'Reporting Date',
     'Pass Code',
-    'Category',
+    'Role / Category',
     'Full Name',
     'Phone',
     'Sub-Division',
     'Circle',
+    'Designation / Duty',
     'School / Organisation',
     'Linked Student Name',
     'Linked Student Chest',
@@ -701,6 +702,7 @@ export function exportAttendantsCsv(
     a.phone,
     a.subDivisionName,
     a.circleName,
+    a.designationOrDuty || '',
     a.schoolOrOrg,
     a.linkedStudentName,
     a.linkedStudentChest,

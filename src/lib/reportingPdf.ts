@@ -37,18 +37,42 @@ let cachedCrestDataUrl: string | null | undefined = undefined;
 
 async function loadLogoDataUrl(): Promise<string | null> {
   if (cachedCrestDataUrl !== undefined) return cachedCrestDataUrl;
+  if (typeof window === 'undefined') {
+    cachedCrestDataUrl = null;
+    return null;
+  }
   try {
-    const res = await fetch(OFFICIAL_DPSC_LOGO_URL);
-    if (!res.ok) {
-      cachedCrestDataUrl = null;
-      return null;
-    }
-    const blob = await res.blob();
     const dataUrl = await new Promise<string | null>((resolve) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(blob);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const size = 240;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(null);
+            return;
+          }
+          ctx.beginPath();
+          ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+          ctx.closePath();
+          ctx.clip();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, size, size);
+          const scale = Math.min(size / img.width, size / img.height);
+          const w = img.width * scale;
+          const h = img.height * scale;
+          ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+          resolve(canvas.toDataURL('image/png'));
+        } catch {
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = OFFICIAL_DPSC_LOGO_URL;
     });
     cachedCrestDataUrl = dataUrl;
     return dataUrl;

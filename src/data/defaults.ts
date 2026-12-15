@@ -32,7 +32,7 @@ export const PORTAL_CONFIG_DOC_ID = 'main';
 export const DEFAULT_SUBMISSION_DEADLINE_ISO = '2026-12-15T23:59:00+05:30';
 export const DEFAULT_SUBMISSION_DEADLINE_LABEL = '15 December 2026 at 11:59 PM';
 
-export const OFFICIAL_DPSC_LOGO_URL = '/assets/aistudio/Gemini_Generated_Image_p380o2p380o2p380_836ce32c.png';
+export const OFFICIAL_DPSC_LOGO_URL = '/assets/aistudio/1797143755217_79312f79.png';
 export const OFFICIAL_ANDROID_APP_URL = 'https://drive.google.com/file/d/1qdhUNqKHswspaCnlSaOt8Lvmr8pqBWkC/view?usp=drivesdk';
 
 export function normalizeJudgeLoginId(raw: string): string {

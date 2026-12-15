@@ -31,9 +31,10 @@ export function CircleCrest({ className = 'size-9' }: { className?: string }) {
     <img
       src={ASSET_IMAGES.crest}
       alt="North 24 Parganas District Primary School Council (DPSC) official logo"
-      referrerPolicy="no-referrer"
+      loading="eager"
+      decoding="async"
       onError={() => setImgError(true)}
-      className={`${className} rounded-full object-cover ring-2 ring-saffron/40 bg-white shrink-0`}
+      className={`${className} rounded-full object-contain p-[1px] ring-2 ring-saffron/45 bg-white shadow-xs shrink-0`}
     />
   );
 }
@@ -110,7 +111,7 @@ export function Header({
           onClick={() => go('home')}
           className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer group"
         >
-          <CircleCrest className="size-9 transition-transform duration-200 group-hover:scale-105" />
+          <CircleCrest className="size-10 sm:size-11 transition-transform duration-200 group-hover:scale-105" />
           <span className="font-display text-base sm:text-[17px] font-extrabold tracking-tight text-ochre-deep">
             North 24 Parganas <span className="text-saffron">Sports</span>
           </span>
@@ -352,7 +353,7 @@ export function Footer({
       <div className="mx-auto max-w-6xl px-4 sm:px-6 py-14 grid grid-cols-1 md:grid-cols-12 gap-10">
         <div className="md:col-span-5 space-y-4">
           <div className="flex items-center gap-3.5">
-            <CircleCrest className="size-11 ring-gold/60" />
+            <CircleCrest className="size-12 sm:size-14 ring-gold/70" />
             <div>
               <p className="font-display text-lg font-extrabold text-white leading-tight">{portalConfig.circleName}</p>
               <p className="text-xs font-semibold text-gold mt-0.5">{portalConfig.seasonLabel}</p>

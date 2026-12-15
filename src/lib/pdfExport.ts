@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import QRCode from 'qrcode';
-import { formatDobSlash, OFFICIAL_32_EVENT_SLOTS, statusLabel } from '../data/defaults';
+import { formatDobSlash, OFFICIAL_32_EVENT_SLOTS, OFFICIAL_DPSC_LOGO_URL, statusLabel } from '../data/defaults';
 import type {
   EventResultRecord,
   FieldEntryRecord,
@@ -20,8 +20,8 @@ const INK_DARK: [number, number, number] = [41, 21, 7]; // #291507
 const OCHRE_TINT: [number, number, number] = [255, 247, 237]; // #FFF7ED
 const WARM_GRAY: [number, number, number] = [255, 237, 213]; // #FFEDD5
 
-// Official North 24 Parganas District Primary School Council (DPSC) Logo (served from /public)
-export const OFFICIAL_MEET_LOGO_PATH = '/assets/aistudio/Gemini_Generated_Image_p380o2p380o2p380_836ce32c.png';
+// Official North 24 Parganas District Primary School Council (DPSC) Logo (served publicly from /public)
+export const OFFICIAL_MEET_LOGO_PATH = OFFICIAL_DPSC_LOGO_URL;
 
 export type PdfFontStyle =
   | 'modern-athletic'

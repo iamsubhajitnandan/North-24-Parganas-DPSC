@@ -264,7 +264,9 @@ export function HomePage({
                 <img
                   src={ASSET_IMAGES.crest}
                   alt="North 24 Parganas District Primary School Council (DPSC) official logo"
-                  className="size-14 sm:size-16 rounded-full object-cover bg-white ring-2 ring-gold/80 shadow-[0_6px_20px_rgba(0,0,0,0.35)] shrink-0"
+                  loading="eager"
+                  decoding="async"
+                  className="size-16 sm:size-20 rounded-full object-contain p-0.5 bg-white ring-2 ring-gold/90 shadow-[0_8px_28px_rgba(0,0,0,0.45)] shrink-0"
                 />
                 <p className="text-xs sm:text-sm font-bold uppercase tracking-[0.14em] text-gold leading-snug">
                   {portalConfig.districtLabel} · 4 Sub-Divisions · 57 Official Circles
@@ -473,7 +475,9 @@ export function HomePage({
                 <img
                   src={ASSET_IMAGES.crest}
                   alt="North 24 Parganas DPSC Official App"
-                  className="size-14 sm:size-16 rounded-2xl object-cover bg-white ring-2 ring-emerald-500/35 shadow-sm"
+                  loading="eager"
+                  decoding="async"
+                  className="size-14 sm:size-16 rounded-2xl object-contain p-0.5 bg-white ring-2 ring-emerald-500/35 shadow-sm"
                 />
                 <span className="absolute -bottom-1.5 -right-1.5 size-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow">
                   <Smartphone className="size-4" />

@@ -7,6 +7,7 @@ import {
   Camera,
   ClipboardCheck,
   Download,
+  ExternalLink,
   Gavel,
   Lock,
   Mail,
@@ -16,11 +17,12 @@ import {
   Phone,
   Search,
   ShieldCheck,
+  Smartphone,
   Trophy,
   UserCheck,
   Users,
 } from 'lucide-react';
-import { ASSET_IMAGES, formatDob, getCirclesForSubDivision } from '../data/defaults';
+import { ASSET_IMAGES, formatDob, getCirclesForSubDivision, OFFICIAL_ANDROID_APP_URL } from '../data/defaults';
 import { useFirebase } from '../context/FirebaseContext';
 import { generateFinalResultsTallyPdf } from '../lib/pdfExport';
 import type { ScheduleTabMode } from './ScheduleResultsPage';
@@ -329,6 +331,17 @@ export function HomePage({
                   <Medal className="size-4 text-gold shrink-0" />
                   Schedule &amp; Tally
                 </button>
+
+                <a
+                  href={OFFICIAL_ANDROID_APP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-600/95 hover:bg-emerald-500 text-white border border-emerald-400/40 font-bold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0 shadow-sm"
+                >
+                  <Smartphone className="size-4 shrink-0" />
+                  Download Official DPSC Android App
+                  <Download className="size-3.5 shrink-0" />
+                </a>
               </div>
             </div>
 
@@ -447,6 +460,48 @@ export function HomePage({
                 <ArrowRight className="size-3.5 text-saffron-bright transition-transform group-hover:translate-x-0.5" />
               </p>
             </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Official North 24 Parganas DPSC Android App Download Strip */}
+      <section aria-label="Download Official North 24 Parganas DPSC Android App" className="bg-surface border-b border-line py-7">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-white via-emerald-50/50 to-saffron-soft/45 p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-5">
+            <div className="flex items-start sm:items-center gap-4">
+              <div className="relative shrink-0">
+                <img
+                  src={ASSET_IMAGES.crest}
+                  alt="North 24 Parganas DPSC Official App"
+                  className="size-14 sm:size-16 rounded-2xl object-cover bg-white ring-2 ring-emerald-500/35 shadow-sm"
+                />
+                <span className="absolute -bottom-1.5 -right-1.5 size-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow">
+                  <Smartphone className="size-4" />
+                </span>
+              </div>
+              <div className="space-y-1">
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-emerald-700">
+                  Official Mobile App · Android APK
+                </p>
+                <h2 className="font-display text-lg sm:text-xl font-extrabold text-ochre-deep tracking-tight">
+                  Download Official North 24 Parganas DPSC Android App
+                </h2>
+                <p className="text-xs sm:text-sm text-ink-muted max-w-2xl leading-relaxed">
+                  Install the official Android app on your mobile phone for quick access to 42nd Annual Sports 2026 notices, live results, Sub-Division participant tracking, and reporting updates.
+                </p>
+              </div>
+            </div>
+
+            <a
+              href={OFFICIAL_ANDROID_APP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm shadow-sm transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="size-4 shrink-0" />
+              <span>Download Android App</span>
+              <ExternalLink className="size-3.5 opacity-85 shrink-0" />
+            </a>
           </div>
         </div>
       </section>
@@ -991,7 +1046,7 @@ export function HomePage({
               District Administrative Structure · {portalConfig.panchayats.length} Sub-Divisions · 2 Qualifiers / Event
             </p>
             <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-ochre-deep tracking-tight">
-              01. Five Sub-Divisions &amp; Co-Ordinators
+              01. Four Sub-Divisions &amp; Co-Ordinators
             </h2>
           </div>
           <p className="text-sm text-ink-muted max-w-md">

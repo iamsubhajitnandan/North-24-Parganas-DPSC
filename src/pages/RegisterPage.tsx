@@ -1379,7 +1379,7 @@ export function RegisterPage({
                     01. Select Your Sub-Division (4 Official Sub-Divisions of North 24 Parganas)
                   </h2>
                   <p className="text-xs text-ink-muted mt-0.5">
-                    উত্তর ২৪ পরগনার ৪টি মহকুমার (Barasat Sadar, Barrackpore, Basirhat, Bongaon) মধ্যে আপনার মহকুমা নির্বাচন করুন — সংশ্লিষ্ট মহকুমার হোস্ট সার্কেল (Host Circle) কর্তৃক প্রতিযোগীদের তথ্য পূরণ করা হবে
+                    উত্তর ২৪ পরগনার ৪টি মহকুমার (Barasat, Barrackpore, Basirhat, Bongaon) মধ্যে আপনার মহকুমা নির্বাচন করুন — সংশ্লিষ্ট মহকুমার হোস্ট সার্কেল (Host Circle) কর্তৃক প্রতিযোগীদের তথ্য পূরণ করা হবে
                   </p>
                 </div>
 

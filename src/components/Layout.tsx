@@ -401,7 +401,7 @@ export function Footer({
             4 Sub-Divisions
           </h3>
           <p className="text-sm text-white/80 leading-relaxed">
-            Barasat Sadar · Barrackpore · Basirhat · Bongaon
+            Barasat · Barrackpore · Basirhat · Bongaon
           </p>
           <p className="text-xs text-white/60 leading-relaxed">
             Sub-Division wise student details are entered by the Host Circle of the concerned Sub-Division (max 2 qualifiers per Event: 1st &amp; 2nd Position).

@@ -245,7 +245,7 @@ export function CoordinatorsManager({
             4 Official Sub-Divisions — Host Circle Co-Ordinators (Admin-Locked Control)
           </div>
           <p className="text-xs sm:text-sm text-ink-muted leading-relaxed max-w-3xl">
-            Assign the official Host Circle Co-Ordinator Name, Mobile, Email, and Host Circle / Office for each of the 4 Sub-Divisions of North 24 Parganas (Barasat Sadar, Barrackpore, Basirhat, Bongaon). Details saved here appear as <strong>strictly read-only (uneditable)</strong> on the public Participant Entry portal — Sub-Division wise student details are entered by the Host Circle of the concerned Sub-Division once assigned here.
+            Assign the official Host Circle Co-Ordinator Name, Mobile, Email, and Host Circle / Office for each of the 4 Sub-Divisions of North 24 Parganas (Barasat, Barrackpore, Basirhat, Bongaon). Details saved here appear as <strong>strictly read-only (uneditable)</strong> on the public Participant Entry portal — Sub-Division wise student details are entered by the Host Circle of the concerned Sub-Division once assigned here.
           </p>
         </div>
         <div className="flex items-center gap-3 shrink-0 bg-white border border-line rounded-lg px-4 py-2.5">
@@ -398,7 +398,7 @@ export function CoordinatorsManager({
                   <label className="block text-xs font-semibold text-ink-muted mb-1">Office / School / Circle</label>
                   <input
                     type="text"
-                    placeholder="e.g. Barasat Sadar Sub-Division Sports Office"
+                    placeholder="e.g. Barasat Sub-Division Sports Office"
                     value={d?.coordinatorSchool ?? ''}
                     onChange={(e) =>
                       setDrafts((prev) => ({

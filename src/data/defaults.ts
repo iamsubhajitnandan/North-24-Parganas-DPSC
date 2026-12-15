@@ -33,6 +33,7 @@ export const DEFAULT_SUBMISSION_DEADLINE_ISO = '2026-12-15T23:59:00+05:30';
 export const DEFAULT_SUBMISSION_DEADLINE_LABEL = '15 December 2026 at 11:59 PM';
 
 export const OFFICIAL_DPSC_LOGO_URL = '/assets/aistudio/Gemini_Generated_Image_p380o2p380o2p380_836ce32c.png';
+export const OFFICIAL_ANDROID_APP_URL = 'https://drive.google.com/file/d/1qdhUNqKHswspaCnlSaOt8Lvmr8pqBWkC/view?usp=drivesdk';
 
 export function normalizeJudgeLoginId(raw: string): string {
   return raw
@@ -130,7 +131,7 @@ export const ASSET_IMAGES = {
 export const CLASS_OPTIONS = ['PP', 'Class I', 'Class II', 'Class III', 'Class IV', 'Class V'];
 
 export const NORTH_24_PARGANAS_SUBDIVISIONS = [
-  'Barasat Sadar',
+  'Barasat',
   'Barrackpore',
   'Basirhat',
   'Bongaon',
@@ -143,7 +144,7 @@ export type North24ParganasSubDivision = (typeof NORTH_24_PARGANAS_SUBDIVISIONS)
  * (N/7, K.K. Mitra Road, Barasat, Kolkata-700124), mapped across the 4 official Sub-Divisions.
  */
 export const NORTH_24_PARGANAS_CIRCLES_BY_SUBDIVISION: Record<North24ParganasSubDivision, string[]> = {
-  'Barasat Sadar': [
+  Barasat: [
     'AMDANGA',
     'ASHOKENAGAR',
     'BANIPUR',
@@ -254,7 +255,7 @@ const makeSubDivision = (
 });
 
 export const DEFAULT_PANCHAYATS: PanchayatDefinition[] = [
-  makeSubDivision('sub-barasat-sadar', 'BRST', 'Barasat Sadar', 'বারাসাত সদর'),
+  makeSubDivision('sub-barasat-sadar', 'BRST', 'Barasat', 'বারাসাত'),
   makeSubDivision('sub-barrackpore', 'BKP', 'Barrackpore', 'ব্যারাকপুর'),
   makeSubDivision('sub-basirhat', 'BSRH', 'Basirhat', 'বসিরহাট'),
   makeSubDivision('sub-bongaon', 'BNGN', 'Bongaon', 'বনগাঁ'),

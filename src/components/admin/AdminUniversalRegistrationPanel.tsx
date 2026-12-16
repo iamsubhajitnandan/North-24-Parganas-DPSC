@@ -48,6 +48,9 @@ import {
   getCurrentTimeHHMM,
   getEventSelectionLockReason,
   getGroupEventRuleSummary,
+  isGymnasticsOlderInSmallerGroup,
+  isGymnasticsOnlySelection,
+  isGymnasticsYoungerAgeUpEligible,
   isValidJudgeLoginId,
   normalizeJudgeLoginId,
   normalizePenId,
@@ -317,8 +320,34 @@ export function AdminUniversalRegistrationPanel({
     }
   };
 
+  const stuGymYoungerEligible = useMemo(
+    () =>
+      isGymnasticsYoungerAgeUpEligible(
+        { dob: stuDob, groupCode: stuGroupCode, eventIds: stuEventIds },
+        portalConfig
+      ),
+    [stuDob, stuGroupCode, stuEventIds, portalConfig]
+  );
+
+  const stuGymOlderBlocked = useMemo(
+    () =>
+      isGymnasticsOlderInSmallerGroup(
+        { dob: stuDob, groupCode: stuGroupCode, eventIds: stuEventIds },
+        portalConfig
+      ),
+    [stuDob, stuGroupCode, stuEventIds, portalConfig]
+  );
+
   const handleStuDobChange = (nextDob: string) => {
     setStuDob(nextDob);
+    const currentGrp = portalConfig.groups.find((g) => g.code === stuGroupCode);
+    const keepYoungerHigherGymGroup =
+      stuGroupCode !== 'A' &&
+      isGymnasticsOnlySelection(stuEventIds, portalConfig.events) &&
+      Boolean(currentGrp?.dobMax && /^\d{4}-\d{2}-\d{2}$/.test(nextDob) && nextDob > currentGrp.dobMax);
+
+    if (keepYoungerHigherGymGroup) return;
+
     const detected = autoDetectGroup(nextDob, portalConfig.groups);
     if (detected && detected !== stuGroupCode) {
       setStuGroupCode(detected);
@@ -1263,6 +1292,16 @@ export function AdminUniversalRegistrationPanel({
                 );
               })}
             </div>
+            {stuGymYoungerEligible && (
+              <p className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5">
+                ✓ Gymnastics Age-Up Rule Applied: Younger participant ({formatDobSlash(stuDob)}) is eligible to compete above their age group in Group {stuGroupCode} Gymnastics.
+              </p>
+            )}
+            {stuGymOlderBlocked && (
+              <p className="text-[11px] font-semibold text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5">
+                ✗ Not Eligible: An older participant ({formatDobSlash(stuDob)}) cannot compete in a smaller age group (Group {stuGroupCode}) for Gymnastics.
+              </p>
+            )}
           </div>
 
           {/* Optional 23/12/2026 Immediate Check-in */}

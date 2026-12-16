@@ -951,13 +951,6 @@ service cloud.firestore {
             && (
               !('extraordinaryOverride' in incoming())
               || incoming().extraordinaryOverride == 'none'
-              || (
-                incoming().extraordinaryOverride == 'gymnastics_pending'
-                && incoming().eventIds.size() == 1
-                && incoming().eventIds[0] in ['b-gymnastic', 'c-gymnastic']
-                && 'extraordinaryReason' in incoming()
-                && incoming().extraordinaryReason.size() >= 3
-              )
             )
           )
         );

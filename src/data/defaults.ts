@@ -671,11 +671,36 @@ export function isGymnasticsOnlySelection(
   return eventIds[0].toLowerCase().includes('gymnastic');
 }
 
+export function isGymnasticsYoungerAgeUpEligible(
+  student: Pick<DraftStudent, 'dob' | 'groupCode' | 'eventIds'>,
+  config: Pick<PortalConfig, 'groups' | 'events'>
+): boolean {
+  if (!student.dob || !/^\d{4}-\d{2}-\d{2}$/.test(student.dob)) return false;
+  const grp = config.groups.find((g) => g.code === student.groupCode);
+  if (!grp || grp.code === 'A' || !grp.dobMax) return false;
+  if (student.dob <= grp.dobMax) return false;
+  return isGymnasticsOnlySelection(student.eventIds, config.events);
+}
+
+export function isGymnasticsOlderInSmallerGroup(
+  student: Pick<DraftStudent, 'dob' | 'groupCode' | 'eventIds'>,
+  config: Pick<PortalConfig, 'groups' | 'events'>
+): boolean {
+  if (!student.dob || !/^\d{4}-\d{2}-\d{2}$/.test(student.dob)) return false;
+  const grp = config.groups.find((g) => g.code === student.groupCode);
+  if (!grp || !grp.dobMin) return false;
+  if (student.dob >= grp.dobMin) return false;
+  return student.eventIds.some((eid) => {
+    const ev = config.events.find((e) => e.id === eid);
+    return ev ? classifySportsEvent(ev) === 'gymnastic' : eid.toLowerCase().includes('gymnastic');
+  });
+}
+
 export function getGroupEventRuleSummary(groupCode: GroupCode): string {
   if (groupCode === 'A') {
-    return 'Group A (Boys & Girls): 75m Race, Long Jump, Shuttle Race (Crouch / Normal Start) — Maximum 2 events OR Yoga only.';
+    return 'Group A (Boys & Girls): 75m Race, Long Jump, Shuttle Race (Crouch / Normal Start) — Maximum 2 events OR Yoga only. (Gymnastics is in Group B & C; younger athletes may compete above their age group for Gymnastics only.)';
   }
-  return `Group ${groupCode} (Boys & Girls): 100m Race, 200m Race, High Jump, Long Jump — Maximum 2 events OR Yoga only OR Gymnastics only.`;
+  return `Group ${groupCode} (Boys & Girls): 100m Race, 200m Race, High Jump, Long Jump — Maximum 2 events OR Yoga only OR Gymnastics only. (Gymnastics rule: only a younger participant may compete above their age group; an older participant cannot enter a smaller age group.)`;
 }
 
 export function getEventSelectionLockReason(
@@ -758,7 +783,16 @@ export function validateStudentEntry(
     errors.push(msg);
   }
 
+  const uniqueEvents = Array.from(new Set(student.eventIds));
   const grp = config.groups.find((g) => g.code === student.groupCode);
+  const isGymOnlyForHigherGroup = Boolean(
+    grp && grp.code !== 'A' && isGymnasticsOnlySelection(uniqueEvents, config.events)
+  );
+  const hasAnyGymnasticsSelected = uniqueEvents.some((eid) => {
+    const ev = config.events.find((e) => e.id === eid);
+    return ev ? classifySportsEvent(ev) === 'gymnastic' : eid.toLowerCase().includes('gymnastic');
+  });
+
   if (!grp) {
     const msg = 'Select a valid age group (A, B, or C).';
     dobViolations.push(msg);
@@ -769,23 +803,33 @@ export function validateStudentEntry(
       ? `${formatDobSlash(grp.dobMin)} to ${formatDobSlash(grp.dobMax)}`
       : `${formatDobSlash(grp.dobMin)} to Onwards`;
 
+    // Older in age (earlier DOB) competing in a smaller age group — strictly NOT allowed, even for Gymnastics
     if (grp.dobMin && student.dob < grp.dobMin) {
-      const msg = detectedGroup
-        ? `Date of Birth (${formatDobSlash(student.dob)}) violates ${grp.name} rule (${rangeLabel}) — this DOB belongs to Group ${detectedGroup}.`
-        : `Date of Birth (${formatDobSlash(student.dob)}) is earlier than the ${grp.name} cutoff (${formatDobSlash(grp.dobMin)}) and is over-age.`;
+      const msg = hasAnyGymnasticsSelected
+        ? detectedGroup
+          ? `Date of Birth (${formatDobSlash(student.dob)}) is older than ${grp.name} (${rangeLabel}) — belongs to Group ${detectedGroup}. For Gymnastics, only a younger participant can compete above their age group; an older participant cannot participate in a smaller age group.`
+          : `Date of Birth (${formatDobSlash(student.dob)}) is older than the ${grp.name} cutoff (${formatDobSlash(grp.dobMin)}). For Gymnastics, an older participant cannot participate in a smaller age group.`
+        : detectedGroup
+          ? `Date of Birth (${formatDobSlash(student.dob)}) violates ${grp.name} rule (${rangeLabel}) — this DOB belongs to Group ${detectedGroup}.`
+          : `Date of Birth (${formatDobSlash(student.dob)}) is earlier than the ${grp.name} cutoff (${formatDobSlash(grp.dobMin)}) and is over-age.`;
       dobViolations.push(msg);
       errors.push(msg);
     }
-    if (grp.dobMax && student.dob > grp.dobMax) {
+
+    // Younger / smaller in age (later DOB) competing above their age group — ALLOWED ONLY for Gymnastics in Group B or C
+    if (grp.dobMax && student.dob > grp.dobMax && !isGymOnlyForHigherGroup) {
+      const gymHint =
+        grp.code !== 'A' && uniqueEvents.length === 0
+          ? ' (For Gymnastics only, a younger participant may compete above their age group — select Gymnastic below to apply.)'
+          : '';
       const msg = detectedGroup
-        ? `Date of Birth (${formatDobSlash(student.dob)}) violates ${grp.name} rule (${rangeLabel}) — this DOB belongs to Group ${detectedGroup}.`
-        : `Date of Birth (${formatDobSlash(student.dob)}) is later than the ${grp.name} upper limit (${formatDobSlash(grp.dobMax)}).`;
+        ? `Date of Birth (${formatDobSlash(student.dob)}) violates ${grp.name} rule (${rangeLabel}) — this DOB belongs to Group ${detectedGroup}.${gymHint}`
+        : `Date of Birth (${formatDobSlash(student.dob)}) is later than the ${grp.name} upper limit (${formatDobSlash(grp.dobMax)}).${gymHint}`;
       dobViolations.push(msg);
       errors.push(msg);
     }
   }
 
-  const uniqueEvents = Array.from(new Set(student.eventIds));
   if (uniqueEvents.length !== student.eventIds.length) {
     const msg = 'The same event is selected twice.';
     eventViolations.push(msg);

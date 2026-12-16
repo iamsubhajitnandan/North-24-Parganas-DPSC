@@ -102,8 +102,8 @@ export function GuidePage({ onNavigate }: { onNavigate: (route: AppRoute) => voi
               text: 'Group A: 75m Race, Long Jump, Shuttle Race (Crouch / Normal Start) — Max 2 events OR Yoga only. Group B & C: 100m Race, 200m Race, High Jump, Long Jump — Max 2 events OR Yoga only OR Gymnastics only.',
             },
             {
-              title: 'No Cross-Group Entries',
-              text: 'Students must strictly compete in the division matching their verified Date of Birth. Cross-group participation is disqualified.',
+              title: 'Age Group & Gymnastics Cross-Group Rule',
+              text: 'For Athletics and Yoga, students must strictly compete in the age group matching their Date of Birth. For Gymnastics only (Group B & C), a participant smaller (younger) in age may participate above their age group, but an older participant cannot participate in a smaller age group.',
             },
             {
               title: 'State Sports Participation Cap',

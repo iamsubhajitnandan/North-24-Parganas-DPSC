@@ -7,6 +7,9 @@ import {
   getCirclesForSubDivision,
   getEventSelectionLockReason,
   getGroupEventRuleSummary,
+  isGymnasticsOlderInSmallerGroup,
+  isGymnasticsOnlySelection,
+  isGymnasticsYoungerAgeUpEligible,
   isOfficialDpscCircle,
   normalizePenId,
   validateStudentEntry,
@@ -320,6 +323,14 @@ export function StudentModal({
   );
 
   const hasDobViolation = Boolean(dob) && liveCheck.dobViolations.length > 0;
+  const isGymYoungerEligible = useMemo(
+    () => isGymnasticsYoungerAgeUpEligible({ dob, groupCode, eventIds }, portalConfig),
+    [dob, groupCode, eventIds, portalConfig]
+  );
+  const isGymOlderBlocked = useMemo(
+    () => isGymnasticsOlderInSmallerGroup({ dob, groupCode, eventIds }, portalConfig),
+    [dob, groupCode, eventIds, portalConfig]
+  );
   const wasGymnasticsPending = initialStudent?.extraordinaryOverride === 'gymnastics_pending';
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -355,7 +366,9 @@ export function StudentModal({
     let finalReason = '';
 
     if (check.dobViolations.length > 0) {
-      if (isAdmin && adminOverrideEnabled) {
+      if (isGymnasticsOlderInSmallerGroup({ dob, groupCode, eventIds }, portalConfig)) {
+        errors.push(...check.dobViolations);
+      } else if (isAdmin && adminOverrideEnabled) {
         const cleanReason = extraordinaryReason.trim();
         if (cleanReason.length < 3) {
           errors.push(
@@ -568,6 +581,12 @@ export function StudentModal({
                 onChange={(e) => {
                   const val = e.target.value;
                   setDob(val);
+                  const currentGrp = portalConfig.groups.find((g) => g.code === groupCode);
+                  const keepYoungerHigherGymGroup =
+                    groupCode !== 'A' &&
+                    isGymnasticsOnlySelection(eventIds, portalConfig.events) &&
+                    Boolean(currentGrp?.dobMax && /^\d{4}-\d{2}-\d{2}$/.test(val) && val > currentGrp.dobMax);
+                  if (keepYoungerHigherGymGroup) return;
                   const det = autoDetectGroup(val, portalConfig.groups);
                   if (det && det !== groupCode && !adminOverrideEnabled) {
                     setGroupCode(det);
@@ -708,11 +727,23 @@ export function StudentModal({
             </div>
           </div>
 
+          {/* Gymnastics Younger-Playing-Up Eligible Notice */}
+          {isGymYoungerEligible && (
+            <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-xs text-emerald-950">
+              <p className="font-bold text-emerald-900">
+                ✓ Gymnastics Age-Up Rule Applied (Eligible)
+              </p>
+              <p className="mt-0.5 text-emerald-800">
+                This younger participant is permitted to compete above their age group in Group {groupCode} Gymnastics without any override.
+              </p>
+            </div>
+          )}
+
           {/* DOB / Group Violation & Admin-Only Extraordinary Override Panel */}
           {(hasDobViolation || wasGymnasticsPending) && (
             <div
               className={`rounded-xl border p-4 space-y-3 text-xs ${
-                isAdmin ? 'bg-amber-50/80 border-amber-300 text-amber-950' : 'bg-red-50 border-red-200 text-red-900'
+                isAdmin && !isGymOlderBlocked ? 'bg-amber-50/80 border-amber-300 text-amber-950' : 'bg-red-50 border-red-200 text-red-900'
               }`}
             >
               <div className="flex items-start gap-2">
@@ -731,7 +762,11 @@ export function StudentModal({
                 </div>
               </div>
 
-              {isAdmin ? (
+              {isGymOlderBlocked ? (
+                <p className="font-semibold text-red-800 pt-1 border-t border-red-200">
+                  Prohibited by Gymnastics Rule: Only a younger participant can compete above their age group. An older participant cannot participate in a smaller age group (no override permitted).
+                </p>
+              ) : isAdmin ? (
                 <div className="pt-2 border-t border-amber-200 space-y-2.5">
                   <label className="flex items-start gap-2 font-bold text-emerald-900 cursor-pointer">
                     <input

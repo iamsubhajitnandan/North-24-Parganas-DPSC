@@ -1285,6 +1285,15 @@ export function HomePage({
               </div>
             ))}
           </div>
+
+          <div className="mt-5 rounded-xl border border-saffron/30 bg-white px-4 py-3 text-xs sm:text-sm text-ochre-deep flex flex-col sm:flex-row sm:items-center gap-2">
+            <span className="font-bold text-saffron shrink-0 uppercase tracking-wider text-[11px]">
+              Gymnastics Eligibility Rule:
+            </span>
+            <span className="text-ink-muted leading-relaxed">
+              For <strong className="text-ochre-deep">Gymnastics only (Group B &amp; C)</strong>, a participant <strong className="text-emerald-800">smaller (younger) in age</strong> may participate above their age group, whereas an <strong className="text-red-800">older-in-age participant cannot</strong> participate in a smaller age group.
+            </span>
+          </div>
         </div>
       </section>
 

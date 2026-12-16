@@ -10,7 +10,7 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
-import { formatDobSlash, getGroupEventRuleSummary } from '../../data/defaults';
+import { formatDobSlash, getGroupEventRuleSummary, isGymnasticsOlderInSmallerGroup } from '../../data/defaults';
 import { downloadCsv } from '../../lib/emailHelper';
 import {
   buildViolationAuditCsvRows,
@@ -158,7 +158,10 @@ export function RuleViolationAuditPanel({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {isAdmin && onApproveExtraordinary && !isApprovingHere && (
+                      {isAdmin &&
+                        onApproveExtraordinary &&
+                        !isApprovingHere &&
+                        !isGymnasticsOlderInSmallerGroup(v.student, portalConfig) && (
                         <button
                           type="button"
                           disabled={actionBusy}
@@ -168,6 +171,11 @@ export function RuleViolationAuditPanel({
                           <ShieldCheck className="size-3.5" />
                           Approve Extraordinary Case
                         </button>
+                      )}
+                      {isGymnasticsOlderInSmallerGroup(v.student, portalConfig) && (
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-red-100 border border-red-300 text-red-900 text-[11px] font-bold">
+                          Older in Smaller Group (Cannot Approve — Edit Group)
+                        </span>
                       )}
                       <button
                         type="button"
@@ -239,7 +247,7 @@ export function RuleViolationAuditPanel({
                 Official Event Combination &amp; Date of Birth Rule Audit (Boys &amp; Girls)
               </h2>
               <p className="text-xs text-ink-muted">
-                Live automated audit across every school and participant submitted under North 24 Parganas 42nd Annual Sports 2026. Only District Admin may authorize DOB/Group violations as an extraordinary case with remarks.
+                Live automated audit across every school and participant submitted under North 24 Parganas 42nd Annual Sports 2026. For Gymnastics only, a younger participant may compete above their age group directly, while an older participant is strictly barred from smaller age groups.
               </p>
             </div>
           </div>

@@ -54,6 +54,7 @@ import {
   formatDobSlash,
   generateRefCode,
   getOfficialPanchayatName,
+  isGymnasticsOlderInSmallerGroup,
   isoToIstDatetimeLocal,
   istDatetimeLocalToIso,
   normalizePenId,
@@ -1427,6 +1428,16 @@ export function AdminConsolePage({
       const safeWarnings = data.warnings.slice(0, 10);
       const safePrevState = Math.min(5, Math.max(0, Number(data.previousStateParticipations) || 0));
 
+      const isGymOlderBlocked = isGymnasticsOlderInSmallerGroup(
+        { dob: data.dob, groupCode: data.groupCode, eventIds: safeEvents },
+        portalConfig
+      );
+      if (isGymOlderBlocked) {
+        showToast('Not allowed: For Gymnastics, an older participant cannot participate in a smaller age group.');
+        setActionBusy(false);
+        return;
+      }
+
       const effectiveOverride: ExtraordinaryOverrideStatus =
         isAdmin && data.extraordinaryOverride === 'admin_approved'
           ? 'admin_approved'
@@ -1550,6 +1561,10 @@ export function AdminConsolePage({
   const handleApproveExtraordinaryStudent = async (stu: StudentEntry, remarks: string) => {
     if (!isAdmin || !user) {
       showToast('Only Circle Admin can approve Group or Date of Birth extraordinary exceptions.');
+      return;
+    }
+    if (isGymnasticsOlderInSmallerGroup(stu, portalConfig)) {
+      showToast('Cannot approve: For Gymnastics, an older participant cannot participate in a smaller age group.');
       return;
     }
     const cleanRemarks = remarks.trim().slice(0, 400);

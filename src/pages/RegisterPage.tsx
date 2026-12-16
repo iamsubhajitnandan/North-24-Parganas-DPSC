@@ -35,7 +35,9 @@ import {
   getCirclesForSubDivision,
   getEventSelectionLockReason,
   getGroupEventRuleSummary,
+  isGymnasticsOlderInSmallerGroup,
   isGymnasticsOnlySelection,
+  isGymnasticsYoungerAgeUpEligible,
   isOfficialDpscCircle,
   normalizePenId,
   sanitizeDocId,
@@ -389,9 +391,13 @@ export function RegisterPage({
     [draft, portalConfig]
   );
   const draftHasDobViolation = Boolean(draft.dob && liveDraftValidation.dobViolations.length > 0);
-  const draftIsGymnasticsOnly = useMemo(
-    () => isGymnasticsOnlySelection(draft.eventIds, portalConfig.events),
-    [draft.eventIds, portalConfig.events]
+  const draftIsGymnasticsYoungerEligible = useMemo(
+    () => isGymnasticsYoungerAgeUpEligible(draft, portalConfig),
+    [draft, portalConfig]
+  );
+  const draftIsGymnasticsOlderViolation = useMemo(
+    () => isGymnasticsOlderInSmallerGroup(draft, portalConfig),
+    [draft, portalConfig]
   );
   const duplicatePens = useMemo(() => detectDuplicatePenIds(students), [students]);
 
@@ -423,6 +429,21 @@ export function RegisterPage({
   const handleDobChange = (newDob: string) => {
     const detected = autoDetectGroup(newDob, portalConfig.groups);
     setDraft((prev) => {
+      const currentGrp = portalConfig.groups.find((g) => g.code === prev.groupCode);
+      const keepYoungerHigherGymGroup =
+        prev.groupCode !== 'A' &&
+        isGymnasticsOnlySelection(prev.eventIds, portalConfig.events) &&
+        Boolean(currentGrp?.dobMax && /^\d{4}-\d{2}-\d{2}$/.test(newDob) && newDob > currentGrp.dobMax);
+
+      if (keepYoungerHigherGymGroup) {
+        return {
+          ...prev,
+          dob: newDob,
+          extraordinaryOverride: 'none',
+          extraordinaryReason: '',
+        };
+      }
+
       const nextGroup = detected ?? prev.groupCode;
       const nextEventIds = nextGroup !== prev.groupCode ? [] : prev.eventIds;
       return {
@@ -506,21 +527,16 @@ export function RegisterPage({
     const normalizedPen = normalizePenId(draft.penId);
     const check = validateStudentEntry({ ...draft, penId: normalizedPen }, portalConfig);
     const hasDobViolation = check.dobViolations.length > 0;
-    const isGymOnly = isGymnasticsOnlySelection(draft.eventIds, portalConfig.events);
+    const isGymOlderBlocked = isGymnasticsOlderInSmallerGroup(draft, portalConfig);
     const cleanReason = (draft.extraordinaryReason || '').trim().slice(0, 400);
 
     let effectiveOverride: ExtraordinaryOverrideStatus = 'none';
     let dobOverrideAuthorized = false;
 
-    if (hasDobViolation) {
+    if (hasDobViolation && !isGymOlderBlocked) {
       if (isAdmin && draft.extraordinaryOverride === 'admin_approved') {
         if (cleanReason.length >= 3) {
           effectiveOverride = 'admin_approved';
-          dobOverrideAuthorized = true;
-        }
-      } else if (!isAdmin && draft.extraordinaryOverride === 'gymnastics_pending' && isGymOnly) {
-        if (cleanReason.length >= 3) {
-          effectiveOverride = 'gymnastics_pending';
           dobOverrideAuthorized = true;
         }
       }
@@ -530,14 +546,13 @@ export function RegisterPage({
     const errors = check.errors.filter((msg) => !(dobOverrideAuthorized && dobViolationSet.has(msg)));
 
     if (hasDobViolation && !dobOverrideAuthorized) {
-      if (
-        (isAdmin && draft.extraordinaryOverride === 'admin_approved') ||
-        (!isAdmin && draft.extraordinaryOverride === 'gymnastics_pending' && isGymOnly)
-      ) {
+      if (isGymOlderBlocked) {
+        // Already clearly explained by check.dobViolations — never allow overriding older-in-smaller-group Gymnastics
+      } else if (isAdmin && draft.extraordinaryOverride === 'admin_approved') {
         errors.push('Enter a clear reason / remarks (minimum 3 characters) for this extraordinary DOB/Group exception.');
-      } else if (!isAdmin && !isGymOnly) {
+      } else if (!isAdmin) {
         errors.push(
-          'Only District Admin can approve Group/DOB violations as an extraordinary case with remarks. Sub-Division Co-Ordinators may enter a DOB/Group exception ONLY for Gymnastics (requiring District Admin approval before finalising).'
+          'Only District Admin can approve Group/DOB violations as an extraordinary case with remarks. (For Gymnastics only, a younger participant can enter Group B or C directly without an override.)'
         );
       }
     }
@@ -732,14 +747,14 @@ export function RegisterPage({
       }
       const cleanPen = normalizePenId(stu.penId);
       const check = validateStudentEntry({ ...stu, penId: cleanPen }, portalConfig);
+      const isGymOlderBlocked = isGymnasticsOlderInSmallerGroup(stu, portalConfig);
       const cleanReason = (stu.extraordinaryReason || '').trim();
       const dobOverrideValid =
+        !isGymOlderBlocked &&
         check.dobViolations.length > 0 &&
         cleanReason.length >= 3 &&
-        ((isAdmin && stu.extraordinaryOverride === 'admin_approved') ||
-          (!isAdmin &&
-            stu.extraordinaryOverride === 'gymnastics_pending' &&
-            isGymnasticsOnlySelection(stu.eventIds, portalConfig.events)));
+        isAdmin &&
+        stu.extraordinaryOverride === 'admin_approved';
       const dobSet = new Set(check.dobViolations);
       const blockingErrors = check.errors.filter((e) => !(dobOverrideValid && dobSet.has(e)));
       if (blockingErrors.length > 0) {
@@ -825,18 +840,12 @@ export function RegisterPage({
         else groupCCount += 1;
         if (check.warnings.length > 0) flaggedCount += 1;
 
+        const isGymOlderBlocked = isGymnasticsOlderInSmallerGroup(stu, portalConfig);
         const cleanReason = (stu.extraordinaryReason || '').trim().slice(0, 400);
         let overrideStatus: ExtraordinaryOverrideStatus = 'none';
-        if (check.dobViolations.length > 0 && cleanReason.length >= 3) {
+        if (!isGymOlderBlocked && check.dobViolations.length > 0 && cleanReason.length >= 3) {
           if (isAdmin && stu.extraordinaryOverride === 'admin_approved') {
             overrideStatus = 'admin_approved';
-          } else if (
-            !isAdmin &&
-            stu.extraordinaryOverride === 'gymnastics_pending' &&
-            isGymnasticsOnlySelection(stu.eventIds, portalConfig.events)
-          ) {
-            overrideStatus = 'gymnastics_pending';
-            pendingGymCount += 1;
           }
         }
 
@@ -2176,6 +2185,21 @@ export function RegisterPage({
                   </div>
                 </div>
 
+                {/* Confirmed Gymnastics Younger-Playing-Up Notice */}
+                {draftIsGymnasticsYoungerEligible && (
+                  <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 flex items-start gap-2">
+                    <CheckCircle2 className="size-4 text-emerald-700 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold text-emerald-900">
+                        Gymnastics Age-Up Rule Applied (Eligible)
+                      </p>
+                      <p className="mt-0.5 text-emerald-800">
+                        This younger participant ({formatDobSlash(draft.dob)}) is permitted to compete above their age group in Group {draft.groupCode} Gymnastics without any override required.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 {/* Live Strict DOB & Event Rule Violations + Extraordinary Override Rules */}
                 {(draftHasDobViolation || (draft.eventIds.length > 0 && liveDraftValidation.eventViolations.length > 0)) && (
                   <div className="p-4 rounded-lg bg-red-50 border border-red-300 text-xs text-red-950 space-y-2.5">
@@ -2195,7 +2219,11 @@ export function RegisterPage({
                     {/* DOB/Group Extraordinary Case Controls */}
                     {draftHasDobViolation && (
                       <div className="pt-2.5 border-t border-red-200 space-y-2.5">
-                        {isAdmin ? (
+                        {draftIsGymnasticsOlderViolation ? (
+                          <p className="text-[11px] font-semibold text-red-900 bg-white/85 border border-red-300 rounded-md px-3 py-2 leading-relaxed">
+                            <strong>Not Permitted by Gymnastics Rule:</strong> Only a participant <strong>smaller (younger) in age</strong> can participate above their age group in Gymnastics. An <strong>older participant cannot participate in a smaller age group</strong>. Please move this participant to their matching age group.
+                          </p>
+                        ) : isAdmin ? (
                           <div className="rounded-lg bg-white border border-emerald-300 p-3 space-y-2">
                             <label className="flex items-start gap-2 cursor-pointer text-xs font-bold text-emerald-950">
                               <input
@@ -2230,47 +2258,9 @@ export function RegisterPage({
                               </div>
                             )}
                           </div>
-                        ) : draftIsGymnasticsOnly ? (
-                          <div className="rounded-lg bg-amber-50 border border-amber-300 p-3 space-y-2 text-amber-950">
-                            <label className="flex items-start gap-2 cursor-pointer text-xs font-bold text-amber-950">
-                              <input
-                                type="checkbox"
-                                checked={draft.extraordinaryOverride === 'gymnastics_pending'}
-                                onChange={(e) =>
-                                  setDraft((d) => ({
-                                    ...d,
-                                    extraordinaryOverride: e.target.checked ? 'gymnastics_pending' : 'none',
-                                    extraordinaryReason: e.target.checked ? d.extraordinaryReason : '',
-                                  }))
-                                }
-                                className="mt-0.5 accent-amber-700"
-                              />
-                              <span>
-                                Circle Convenor Gymnastics Exception — Submit for District Admin Approval (Required before finalising the list)
-                              </span>
-                            </label>
-                            <p className="text-[11px] text-amber-900 leading-relaxed">
-                              Convenors may enter a DOB / Age Group exception <strong>strictly for Gymnastics only</strong>. This entry will remain marked <em>Pending District Admin Approval</em> and the submission cannot be finalised until District Admin approves it with remarks.
-                            </p>
-                            {draft.extraordinaryOverride === 'gymnastics_pending' && (
-                              <div>
-                                <label className="block text-[11px] font-semibold text-amber-950 mb-1">
-                                  Convenor Remarks / Reason for Gymnastics Exception * (Required)
-                                </label>
-                                <textarea
-                                  rows={2}
-                                  maxLength={400}
-                                  value={draft.extraordinaryReason || ''}
-                                  onChange={(e) => setDraft((d) => ({ ...d, extraordinaryReason: e.target.value }))}
-                                  placeholder="Explain why this Gymnastics participant is entered under this Age Group..."
-                                  className="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white text-xs text-ink focus:outline-none focus:border-saffron"
-                                />
-                              </div>
-                            )}
-                          </div>
                         ) : (
                           <p className="text-[11px] font-medium text-red-900 bg-white/80 border border-red-200 rounded-md px-3 py-2 leading-relaxed">
-                            <strong>Policy Notice:</strong> Only <strong>District Admin</strong> can allow any Group or Date of Birth violation as an extraordinary case with remarks. Circle Convenors may enter a DOB/Group exception <strong>ONLY for Gymnastics</strong> (select only the Gymnastics event above), which requires District Admin approval before finalising the list.
+                            <strong>Policy Notice:</strong> For Athletics and Yoga, DOB/Group must match the participant&apos;s age group (only District Admin can approve exceptions). For <strong>Gymnastics only (Group B &amp; C)</strong>, a younger participant can compete above their age group directly — just select <strong>Gymnastic</strong> above.
                           </p>
                         )}
                       </div>

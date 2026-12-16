@@ -73,6 +73,23 @@ export function loadCachedPortalConfig(): PortalConfig {
     panchayats: mergeOfficialPanchayats(raw.panchayats),
     committeeMembers: Array.isArray(raw.committeeMembers) ? raw.committeeMembers : [],
     websiteDesigner: typeof raw.websiteDesigner === 'string' ? raw.websiteDesigner : '',
+    appDownloadEnabled:
+      typeof raw.appDownloadEnabled === 'boolean' ? raw.appDownloadEnabled : DEFAULT_PORTAL_CONFIG.appDownloadEnabled,
+    appDownloadUrl:
+      typeof raw.appDownloadUrl === 'string' && /^https?:\/\/\S+$/i.test(raw.appDownloadUrl.trim())
+        ? raw.appDownloadUrl.trim()
+        : DEFAULT_PORTAL_CONFIG.appDownloadUrl,
+    appDownloadTitle:
+      typeof raw.appDownloadTitle === 'string' && raw.appDownloadTitle.trim()
+        ? raw.appDownloadTitle.trim()
+        : DEFAULT_PORTAL_CONFIG.appDownloadTitle,
+    appDownloadVersion:
+      typeof raw.appDownloadVersion === 'string' && raw.appDownloadVersion.trim()
+        ? raw.appDownloadVersion.trim()
+        : DEFAULT_PORTAL_CONFIG.appDownloadVersion,
+    appDownloadNotes:
+      typeof raw.appDownloadNotes === 'string' ? raw.appDownloadNotes.trim() : DEFAULT_PORTAL_CONFIG.appDownloadNotes,
+    appDownloadUpdatedAt: typeof raw.appDownloadUpdatedAt === 'string' ? raw.appDownloadUpdatedAt.trim() : '',
   };
 }
 

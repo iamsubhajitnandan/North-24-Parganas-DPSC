@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ArrowLeft, ClipboardCheck, Gavel, Home, Menu, ShieldCheck, X } from 'lucide-react';
-import { ASSET_IMAGES } from '../data/defaults';
+import { ArrowLeft, ClipboardCheck, Download, ExternalLink, Gavel, Home, Menu, ShieldCheck, Smartphone, X } from 'lucide-react';
+import { ASSET_IMAGES, OFFICIAL_ANDROID_APP_URL } from '../data/defaults';
 import { useFirebase } from '../context/FirebaseContext';
 import { PWAInstallButton } from './PWAInstallButton';
 import type { AppRoute, PanchayatId } from '../types/sports';
@@ -46,8 +46,11 @@ export function Header({
   activeRoute: AppRoute;
   onNavigate: (route: AppRoute, refCode?: string, panchayatId?: PanchayatId, loginMode?: 'admin' | 'si') => void;
 }) {
-  const { isAdmin, isSiOfficial, isActiveStaff, isActiveJudge, isActiveReportingOfficer } = useFirebase();
+  const { isAdmin, isSiOfficial, isActiveStaff, isActiveJudge, isActiveReportingOfficer, portalConfig } = useFirebase();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const appDownloadEnabled = portalConfig.appDownloadEnabled !== false;
+  const appDownloadUrl = (portalConfig.appDownloadUrl || OFFICIAL_ANDROID_APP_URL).trim();
+  const appDownloadVersion = (portalConfig.appDownloadVersion || '').trim();
 
   const go = (route: AppRoute, loginMode?: 'admin' | 'si') => {
     onNavigate(route, undefined, undefined, loginMode);
@@ -104,21 +107,21 @@ export function Header({
       {/* Radiant Saffron Signature Ribbon */}
       <div className="h-[3px] w-full bg-gradient-to-r from-[#C2410C] via-[#EA580C] via-50% to-[#F59E0B]" />
 
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
-        {/* Zone 1: Single-line Brand Wordmark */}
+      <div className="mx-auto max-w-6xl w-full px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4 lg:gap-6">
+        {/* Zone 1: Responsive Brand Wordmark (never overflows on 320px+ phones) */}
         <button
           type="button"
           onClick={() => go('home')}
-          className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer group"
+          className="flex items-center gap-2 sm:gap-2.5 text-left min-w-0 shrink cursor-pointer group"
         >
-          <CircleCrest className="size-10 sm:size-11 transition-transform duration-200 group-hover:scale-105" />
-          <span className="font-display text-base sm:text-[17px] font-extrabold tracking-tight text-ochre-deep">
+          <CircleCrest className="size-9 sm:size-10 lg:size-11 transition-transform duration-200 group-hover:scale-105" />
+          <span className="font-display text-sm sm:text-base lg:text-[17px] font-extrabold tracking-tight text-ochre-deep truncate">
             North 24 Parganas <span className="text-saffron">Sports</span>
           </span>
         </button>
 
         {/* Zone 2: 5 Clean Single-line Navigation Links */}
-        <nav className="hidden lg:flex items-center gap-7 text-sm font-medium" aria-label="Main navigation">
+        <nav className="hidden lg:flex items-center gap-5 xl:gap-7 text-sm font-medium shrink-0" aria-label="Main navigation">
           {PRIMARY_NAV.map((item) => {
             const active = activeRoute === item.id;
             return (
@@ -140,7 +143,7 @@ export function Header({
         </nav>
 
         {/* Zone 3: Single Primary Saffron Action + Mobile Menu Toggle */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <a
             href="#register"
             onClick={(e) => {
@@ -260,6 +263,21 @@ export function Header({
                 {isActiveStaff ? 'Field Staff Desk' : 'Staff & Cert Desk'}
               </button>
             </div>
+            {appDownloadEnabled && appDownloadUrl && (
+              <a
+                href={appDownloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setMobileOpen(false)}
+                className="w-full px-3.5 py-2.5 rounded-xl text-xs font-bold text-center transition-colors bg-emerald-700 hover:bg-emerald-800 text-white inline-flex items-center justify-center gap-2 shadow-xs"
+              >
+                <Smartphone className="size-4 shrink-0" />
+                <span>
+                  Download Official DPSC Android App{appDownloadVersion ? ` (${appDownloadVersion})` : ''}
+                </span>
+                <Download className="size-3.5 shrink-0" />
+              </a>
+            )}
             <PWAInstallButton compact tone="light" />
           </div>
         </div>
@@ -407,6 +425,20 @@ export function Footer({
           <p className="text-xs text-white/60 leading-relaxed">
             Sub-Division wise student details are entered by the Host Circle of the concerned Sub-Division (max 2 qualifiers per Event: 1st &amp; 2nd Position).
           </p>
+          {portalConfig.appDownloadEnabled !== false && (portalConfig.appDownloadUrl || OFFICIAL_ANDROID_APP_URL) && (
+            <a
+              href={(portalConfig.appDownloadUrl || OFFICIAL_ANDROID_APP_URL).trim()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold transition-colors mt-1"
+            >
+              <Smartphone className="size-3.5 shrink-0" />
+              <span>
+                DPSC Android App{portalConfig.appDownloadVersion ? ` (${portalConfig.appDownloadVersion})` : ''}
+              </span>
+              <ExternalLink className="size-3 shrink-0 opacity-85" />
+            </a>
+          )}
         </div>
       </div>
 

@@ -182,23 +182,33 @@ export function HomePage({
 
   const displayedLiveResults = showAllLiveResults ? filteredLiveResults : filteredLiveResults.slice(0, 6);
 
+  const appDownloadEnabled = portalConfig.appDownloadEnabled !== false;
+  const appDownloadUrl = (portalConfig.appDownloadUrl || OFFICIAL_ANDROID_APP_URL).trim();
+  const appDownloadTitle =
+    (portalConfig.appDownloadTitle || '').trim() || 'Download Official North 24 Parganas DPSC Android App';
+  const appDownloadVersion = (portalConfig.appDownloadVersion || 'v1.0').trim();
+  const appDownloadNotes =
+    (portalConfig.appDownloadNotes || '').trim() ||
+    'Install the official Android app on your mobile phone for quick access to 42nd Annual Sports 2026 notices, live results, Sub-Division participant tracking, and reporting updates.';
+  const appDownloadUpdatedAt = (portalConfig.appDownloadUpdatedAt || '').trim();
+
   return (
-    <div className="bg-canvas">
+    <div className="bg-canvas w-full min-w-0 overflow-x-clip">
       {/* Live Scrolling Notice Ticker (Admin-Managed) */}
       {liveNotices.length > 0 && (
         <div
-          className="bg-ochre-dark text-white border-b border-white/10 overflow-hidden"
+          className="bg-ochre-dark text-white border-b border-white/10 overflow-hidden w-full"
           role="region"
           aria-label="Live Sports Meet Notices"
         >
-          <div className="flex items-stretch">
-            <div className="bg-saffron px-3.5 sm:px-5 py-2.5 flex items-center gap-2 shrink-0 z-10">
+          <div className="flex items-stretch min-w-0">
+            <div className="bg-saffron px-3 sm:px-5 py-2.5 flex items-center gap-2 shrink-0 z-10">
               <Megaphone className="size-3.5 text-white shrink-0" />
               <span className="text-[11px] font-extrabold uppercase tracking-wider whitespace-nowrap text-white">
                 Live Notice
               </span>
             </div>
-            <div className="notice-marquee-container flex-1 overflow-hidden flex items-center py-2.5">
+            <div className="notice-marquee-container flex-1 min-w-0 overflow-hidden flex items-center py-2.5">
               <div className="notice-marquee-track items-center">
                 {[0, 1].map((dupIndex) => (
                   <div key={dupIndex} className="inline-flex items-center shrink-0" aria-hidden={dupIndex === 1}>
@@ -256,36 +266,36 @@ export function HomePage({
         <div className="absolute inset-0 bg-gradient-to-r from-[#180B04]/95 via-[#261207]/82 to-[#431407]/50" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#180B04]/90 via-transparent to-[#180B04]/30" />
 
-        <div className="relative mx-auto max-w-6xl px-4 sm:px-6 pt-14 pb-12 sm:pt-20 sm:pb-16 lg:pt-22 lg:pb-16">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+        <div className="relative mx-auto max-w-6xl w-full px-4 sm:px-6 pt-10 pb-10 sm:pt-16 sm:pb-14 lg:pt-20 lg:pb-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
             {/* Left Editorial Column */}
-            <div className="lg:col-span-7 space-y-6">
-              <div className="flex items-center gap-3.5">
+            <div className="lg:col-span-7 min-w-0 space-y-5 sm:space-y-6">
+              <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
                 <img
                   src={ASSET_IMAGES.crest}
                   alt="North 24 Parganas District Primary School Council (DPSC) official logo"
                   loading="eager"
                   decoding="async"
-                  className="size-16 sm:size-20 rounded-full object-contain p-0.5 bg-white ring-2 ring-gold/90 shadow-[0_8px_28px_rgba(0,0,0,0.45)] shrink-0"
+                  className="size-14 sm:size-20 rounded-full object-contain p-0.5 bg-white ring-2 ring-gold/90 shadow-[0_8px_28px_rgba(0,0,0,0.45)] shrink-0"
                 />
-                <p className="text-xs sm:text-sm font-bold uppercase tracking-[0.14em] text-gold leading-snug">
+                <p className="text-[11px] sm:text-sm font-bold uppercase tracking-[0.1em] sm:tracking-[0.14em] text-gold leading-snug min-w-0">
                   {portalConfig.districtLabel} · 4 Sub-Divisions · 57 Official Circles
                 </p>
               </div>
 
               <h1
-                className="font-display font-extrabold tracking-tight leading-[1.08] text-white"
-                style={{ fontSize: 'clamp(2.2rem, 4.2vw, 3.45rem)', textWrap: 'balance' }}
+                className="font-display font-extrabold tracking-tight leading-[1.1] text-white"
+                style={{ fontSize: 'clamp(1.75rem, 5vw, 3.35rem)', textWrap: 'balance' }}
               >
                 North 24 Parganas <span className="text-gold">42nd Annual Sports</span> 2026
               </h1>
 
-              <p className="text-base sm:text-[17px] text-white/85 max-w-xl leading-relaxed">
+              <p className="text-sm sm:text-[17px] text-white/85 max-w-xl leading-relaxed">
                 উত্তর ২৪ পরগনা জেলা ৪২তম বার্ষিক প্রাথমিক বিদ্যালয় ক্রীড়া প্রতিযোগিতা ২০২৬ — Official District Sports participant entry across 4 Sub-Divisions (entered by the Host Circle of the concerned Sub-Division, 2 qualifiers — 1st &amp; 2nd Position per Event), allotted chest numbers, live tracking, and Sub-Division championship tally.
               </p>
 
               {/* Venue & Schedule Metadata Line */}
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-white/90 pt-1">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm text-white/90 pt-1">
                 <span className="inline-flex items-center gap-2 font-medium">
                   <Calendar className="size-4 text-saffron-bright shrink-0" />
                   {portalConfig.eventDates}
@@ -296,59 +306,65 @@ export function HomePage({
                 </span>
               </div>
 
-              {/* Clean CTA Hierarchy */}
-              <div className="flex flex-wrap items-center gap-3 pt-2">
+              {/* Clean CTA Hierarchy — stacks smoothly on mobile, wraps cleanly on desktop */}
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 pt-2">
                 <a
                   href="#register"
                   onClick={(e) => {
                     e.preventDefault();
                     onNavigate('register');
                   }}
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-saffron text-white font-bold text-sm hover:bg-saffron-hover transition-all shadow-[0_10px_28px_rgba(234,88,12,0.4)] whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3.5 rounded-xl bg-saffron text-white font-bold text-sm hover:bg-saffron-hover transition-all shadow-[0_10px_28px_rgba(234,88,12,0.4)] text-center cursor-pointer"
                 >
                   <ShieldCheck className="size-4 shrink-0" />
-                  Sub-Division Participant Entry
+                  <span>Sub-Division Participant Entry</span>
                   <ArrowRight className="size-4 shrink-0" />
                 </a>
 
-                <button
-                  type="button"
-                  onClick={scrollToLiveResults}
-                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-white text-ochre-deep font-bold text-sm hover:bg-saffron-soft transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
-                >
-                  <Trophy className="size-4 text-saffron shrink-0" />
-                  <span>Live Results</span>
-                  {publishedResults.length > 0 && (
-                    <span className="font-mono text-xs font-extrabold text-saffron tabular-nums">
-                      ({publishedResults.length})
+                <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={scrollToLiveResults}
+                    className="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-3.5 rounded-xl bg-white text-ochre-deep font-bold text-xs sm:text-sm hover:bg-saffron-soft transition-colors cursor-pointer shadow-sm"
+                  >
+                    <Trophy className="size-4 text-saffron shrink-0" />
+                    <span>Live Results</span>
+                    {publishedResults.length > 0 && (
+                      <span className="font-mono text-xs font-extrabold text-saffron tabular-nums">
+                        ({publishedResults.length})
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('schedule', undefined, undefined, undefined, 'tally')}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-3.5 rounded-xl bg-white/10 sm:bg-transparent border border-white/15 sm:border-transparent text-white/95 hover:text-gold font-semibold text-xs sm:text-sm transition-colors cursor-pointer"
+                  >
+                    <Medal className="size-4 text-gold shrink-0" />
+                    <span>Schedule &amp; Tally</span>
+                  </button>
+                </div>
+
+                {appDownloadEnabled && appDownloadUrl && (
+                  <a
+                    href={appDownloadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600/95 hover:bg-emerald-500 text-white border border-emerald-400/40 font-bold text-xs sm:text-sm transition-colors text-center shadow-sm"
+                  >
+                    <Smartphone className="size-4 shrink-0" />
+                    <span>
+                      Download DPSC Android App{appDownloadVersion ? ` (${appDownloadVersion})` : ''}
                     </span>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigate('schedule', undefined, undefined, undefined, 'tally')}
-                  className="inline-flex items-center gap-1.5 px-4 py-3.5 rounded-xl text-white/90 hover:text-gold font-semibold text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Medal className="size-4 text-gold shrink-0" />
-                  Schedule &amp; Tally
-                </button>
-
-                <a
-                  href={OFFICIAL_ANDROID_APP_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-600/95 hover:bg-emerald-500 text-white border border-emerald-400/40 font-bold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0 shadow-sm"
-                >
-                  <Smartphone className="size-4 shrink-0" />
-                  Download Official DPSC Android App
-                  <Download className="size-3.5 shrink-0" />
-                </a>
+                    <Download className="size-3.5 shrink-0" />
+                  </a>
+                )}
               </div>
             </div>
 
             {/* Right Column: Elevated Crisp White Command Card */}
-            <div className="lg:col-span-5 bg-white text-ink rounded-2xl p-6 sm:p-7 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)] border border-white/80 space-y-6">
+            <div className="lg:col-span-5 min-w-0 bg-white text-ink rounded-2xl p-5 sm:p-7 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)] border border-white/80 space-y-6">
               {/* Public Admit Slip & Chest Lookup */}
               <div className="space-y-4">
                 <div>
@@ -466,49 +482,61 @@ export function HomePage({
         </div>
       </section>
 
-      {/* Official North 24 Parganas DPSC Android App Download Strip */}
-      <section aria-label="Download Official North 24 Parganas DPSC Android App" className="bg-surface border-b border-line py-7">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-white via-emerald-50/50 to-saffron-soft/45 p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-5">
-            <div className="flex items-start sm:items-center gap-4">
-              <div className="relative shrink-0">
-                <img
-                  src={ASSET_IMAGES.crest}
-                  alt="North 24 Parganas DPSC Official App"
-                  loading="eager"
-                  decoding="async"
-                  className="size-14 sm:size-16 rounded-2xl object-contain p-0.5 bg-white ring-2 ring-emerald-500/35 shadow-sm"
-                />
-                <span className="absolute -bottom-1.5 -right-1.5 size-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow">
-                  <Smartphone className="size-4" />
-                </span>
+      {/* Official North 24 Parganas DPSC Android App Download Strip (Admin-Managed Live Updates) */}
+      {appDownloadEnabled && appDownloadUrl && (
+        <section aria-label="Download Official North 24 Parganas DPSC Android App" className="bg-surface border-b border-line py-6 sm:py-7">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-white via-emerald-50/50 to-saffron-soft/45 p-4 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-5">
+              <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0">
+                <div className="relative shrink-0">
+                  <img
+                    src={ASSET_IMAGES.crest}
+                    alt="North 24 Parganas DPSC Official App"
+                    loading="eager"
+                    decoding="async"
+                    className="size-13 sm:size-16 rounded-2xl object-contain p-0.5 bg-white ring-2 ring-emerald-500/35 shadow-sm"
+                  />
+                  <span className="absolute -bottom-1.5 -right-1.5 size-6 sm:size-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow">
+                    <Smartphone className="size-3.5 sm:size-4" />
+                  </span>
+                </div>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.12em] text-emerald-700">
+                    <span>Official Mobile App · Android APK</span>
+                    {appDownloadVersion && (
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 font-mono tracking-normal">
+                        {appDownloadVersion}
+                      </span>
+                    )}
+                    {appDownloadUpdatedAt && (
+                      <span className="text-ink-muted font-semibold normal-case tracking-normal">
+                        Updated: {appDownloadUpdatedAt}
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="font-display text-base sm:text-xl font-extrabold text-ochre-deep tracking-tight leading-snug">
+                    {appDownloadTitle}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-ink-muted max-w-2xl leading-relaxed">
+                    {appDownloadNotes}
+                  </p>
+                </div>
               </div>
-              <div className="space-y-1">
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-emerald-700">
-                  Official Mobile App · Android APK
-                </p>
-                <h2 className="font-display text-lg sm:text-xl font-extrabold text-ochre-deep tracking-tight">
-                  Download Official North 24 Parganas DPSC Android App
-                </h2>
-                <p className="text-xs sm:text-sm text-ink-muted max-w-2xl leading-relaxed">
-                  Install the official Android app on your mobile phone for quick access to 42nd Annual Sports 2026 notices, live results, Sub-Division participant tracking, and reporting updates.
-                </p>
-              </div>
-            </div>
 
-            <a
-              href={OFFICIAL_ANDROID_APP_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm shadow-sm transition-colors whitespace-nowrap shrink-0"
-            >
-              <Download className="size-4 shrink-0" />
-              <span>Download Android App</span>
-              <ExternalLink className="size-3.5 opacity-85 shrink-0" />
-            </a>
+              <a
+                href={appDownloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm shadow-sm transition-colors whitespace-nowrap shrink-0"
+              >
+                <Download className="size-4 shrink-0" />
+                <span>Download App{appDownloadVersion ? ` (${appDownloadVersion})` : ''}</span>
+                <ExternalLink className="size-3.5 opacity-85 shrink-0" />
+              </a>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* Official Dignitaries & Patrons Portrait Showcase (Admin-Uploaded) */}
       {(homeDignitaries.length > 0 || isAdmin || isSiOfficial) && (
@@ -696,32 +724,32 @@ export function HomePage({
 
           {/* Mode Switch + Filters */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="inline-flex items-center p-1 bg-white border border-line rounded-xl self-start">
+            <div className="flex flex-wrap sm:inline-flex items-center p-1 bg-white border border-line rounded-xl w-full sm:w-auto gap-1">
               <button
                 type="button"
                 onClick={() => setLiveResultView('events')}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                   liveResultView === 'events' ? 'bg-saffron text-white shadow-xs' : 'text-ink-muted hover:text-ochre-deep'
                 }`}
               >
                 <Trophy className="size-3.5 shrink-0" />
-                Event Results ({publishedResults.length})
+                <span>Event Results ({publishedResults.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setLiveResultView('tally')}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                   liveResultView === 'tally' ? 'bg-saffron text-white shadow-xs' : 'text-ink-muted hover:text-ochre-deep'
                 }`}
               >
                 <Award className="size-3.5 shrink-0" />
-                Sub-Division Medal Tally
+                <span>Sub-Division Tally</span>
               </button>
             </div>
 
             {liveResultView === 'events' && publishedResults.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center p-1 bg-white border border-line rounded-xl">
+              <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                <div className="inline-flex flex-wrap items-center p-1 bg-white border border-line rounded-xl max-w-full">
                   {(['ALL', 'A', 'B', 'C'] as const).map((g) => (
                     <button
                       key={g}
@@ -739,7 +767,7 @@ export function HomePage({
                   ))}
                 </div>
 
-                <div className="inline-flex items-center p-1 bg-white border border-line rounded-xl">
+                <div className="inline-flex flex-wrap items-center p-1 bg-white border border-line rounded-xl max-w-full">
                   {(['ALL', 'Boys', 'Girls'] as const).map((gen) => (
                     <button
                       key={gen}
@@ -757,7 +785,7 @@ export function HomePage({
                   ))}
                 </div>
 
-                <div className="relative min-w-[210px] flex-1 sm:flex-initial">
+                <div className="relative w-full sm:w-56 min-w-0">
                   <Search className="size-3.5 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
@@ -1058,7 +1086,7 @@ export function HomePage({
           </p>
         </div>
 
-        <div className="mt-7 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="mt-7 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {portalConfig.panchayats.map((subDiv) => {
             const gpLock = panchayatLocks[subDiv.id];
             const isClosed = Boolean(gpLock?.closed);
@@ -1177,29 +1205,30 @@ export function HomePage({
             );
           })}
 
-          {/* Co-Ordinator Direct Submission Highlight Card */}
-          <button
-            type="button"
-            onClick={() => onNavigate('register')}
-            className="rounded-2xl p-6 text-left flex flex-col justify-between gap-4 bg-gradient-to-br from-ochre-deep to-[#431407] text-white border border-saffron/30 hover:shadow-[0_14px_32px_-8px_rgba(234,88,12,0.3)] transition-all cursor-pointer group"
-          >
+        </div>
+
+        {/* Co-Ordinator Direct Submission Highlight Strip */}
+        <button
+          type="button"
+          onClick={() => onNavigate('register')}
+          className="mt-5 w-full rounded-2xl p-5 sm:p-6 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-ochre-deep to-[#431407] text-white border border-saffron/30 hover:shadow-[0_14px_32px_-8px_rgba(234,88,12,0.3)] transition-all cursor-pointer group"
+        >
+          <div className="space-y-1">
             <span className="text-[11px] font-bold uppercase tracking-widest text-gold">
               Sub-Division Co-Ordinator Portal
             </span>
-            <div className="space-y-2">
-              <p className="font-display text-xl font-extrabold text-white tracking-tight">
-                Submit 1st &amp; 2nd Qualifiers
-              </p>
-              <p className="text-xs text-white/80 leading-relaxed">
-                Enter maximum 2 participants (1st &amp; 2nd Position from Sub-Division Sports) per Event across Group A, B &amp; C.
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-gold group-hover:translate-x-0.5 transition-transform">
-              Open Entry Form
-              <ArrowRight className="size-3.5" />
-            </span>
-          </button>
-        </div>
+            <p className="font-display text-lg sm:text-xl font-extrabold text-white tracking-tight">
+              Submit 1st &amp; 2nd Qualifiers for Your Sub-Division
+            </p>
+            <p className="text-xs text-white/80 leading-relaxed max-w-2xl">
+              Enter maximum 2 participants (1st &amp; 2nd Position from Sub-Division Sports) per Event across Group A, B &amp; C.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-saffron text-white text-xs font-bold group-hover:bg-saffron-hover transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto">
+            Open Entry Form
+            <ArrowRight className="size-3.5 group-hover:translate-x-0.5 transition-transform" />
+          </span>
+        </button>
       </section>
 
       {/* Section 02: Age Group Eligibility Divisions */}
@@ -1260,9 +1289,9 @@ export function HomePage({
       </section>
 
       {/* Section 03: Event Directory + Editorial Saffron Photography */}
-      <section className="mx-auto max-w-6xl px-4 sm:px-6 py-16 sm:py-20">
+      <section className="mx-auto max-w-6xl px-4 sm:px-6 py-14 sm:py-20">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-8 space-y-6">
+          <div className="lg:col-span-8 min-w-0 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div className="space-y-1.5">
                 <p className="text-xs font-bold uppercase tracking-[0.12em] text-saffron">
@@ -1273,14 +1302,14 @@ export function HomePage({
                 </h2>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center p-1 bg-surface border border-line rounded-xl">
+              <div className="flex flex-wrap items-center gap-2 max-w-full">
+                <div className="inline-flex flex-wrap items-center p-1 bg-surface border border-line rounded-xl max-w-full">
                   {(['ALL', 'A', 'B', 'C'] as const).map((g) => (
                     <button
                       key={g}
                       type="button"
                       onClick={() => setGroupFilter(g)}
-                      className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         groupFilter === g ? 'bg-ochre-deep text-white' : 'text-ink-muted hover:text-ink'
                       }`}
                     >
@@ -1289,7 +1318,7 @@ export function HomePage({
                   ))}
                 </div>
 
-                <div className="inline-flex items-center p-1 bg-surface border border-line rounded-xl">
+                <div className="inline-flex flex-wrap items-center p-1 bg-surface border border-line rounded-xl max-w-full">
                   {(['ALL', 'Track', 'Field', 'Gymnastics & Yoga'] as const).map((cat) => (
                     <button
                       key={cat}
@@ -1306,33 +1335,33 @@ export function HomePage({
               </div>
             </div>
 
-            <div className="saffron-card rounded-2xl overflow-hidden">
-              <div className="overflow-x-auto">
+            <div className="saffron-card rounded-2xl overflow-hidden w-full">
+              <div className="overflow-x-auto w-full">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-surface/90 border-b border-line text-xs font-bold text-ochre-deep">
-                      <th className="py-3.5 px-4">Time</th>
-                      <th className="py-3.5 px-4">Event</th>
-                      <th className="py-3.5 px-4">Group</th>
-                      <th className="py-3.5 px-4">Discipline</th>
-                      <th className="py-3.5 px-4">Ground Zone</th>
+                      <th className="py-3.5 px-3 sm:px-4">Time</th>
+                      <th className="py-3.5 px-3 sm:px-4">Event</th>
+                      <th className="py-3.5 px-3 sm:px-4">Group</th>
+                      <th className="py-3.5 px-3 sm:px-4">Discipline</th>
+                      <th className="py-3.5 px-3 sm:px-4">Ground Zone</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line text-sm">
                     {filteredEvents.map((ev) => (
                       <tr key={ev.id} className="hover:bg-saffron-soft/45 transition-colors">
-                        <td className="py-3 px-4 font-mono text-xs text-saffron font-bold whitespace-nowrap tabular-nums">
+                        <td className="py-3 px-3 sm:px-4 font-mono text-xs text-saffron font-bold whitespace-nowrap tabular-nums">
                           {ev.scheduleTime}
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-3 sm:px-4">
                           <span className="font-bold text-ink">{ev.name}</span>
                           <span className="text-xs text-ink-muted ml-2">{ev.nameBn}</span>
                         </td>
-                        <td className="py-3 px-4 text-xs font-medium text-ink whitespace-nowrap">
+                        <td className="py-3 px-3 sm:px-4 text-xs font-medium text-ink whitespace-nowrap">
                           Group {ev.groupCode} · Boys &amp; Girls
                         </td>
-                        <td className="py-3 px-4 text-xs text-ink-muted whitespace-nowrap">{ev.category}</td>
-                        <td className="py-3 px-4 text-xs text-ink-muted">{ev.groundArea}</td>
+                        <td className="py-3 px-3 sm:px-4 text-xs text-ink-muted whitespace-nowrap">{ev.category}</td>
+                        <td className="py-3 px-3 sm:px-4 text-xs text-ink-muted">{ev.groundArea}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1342,7 +1371,7 @@ export function HomePage({
           </div>
 
           {/* Editorial Ground Photography Side Column */}
-          <div className="lg:col-span-4 space-y-5">
+          <div className="lg:col-span-4 min-w-0 space-y-5">
             <figure className="saffron-card rounded-2xl overflow-hidden">
               {!trackImgFailed ? (
                 <img

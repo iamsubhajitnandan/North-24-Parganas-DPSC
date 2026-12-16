@@ -96,6 +96,12 @@ export interface PortalConfig {
   submissionDeadlineIso?: string;
   submissionDeadlineLabel?: string;
   websiteDesigner: string;
+  appDownloadEnabled?: boolean;
+  appDownloadUrl?: string;
+  appDownloadTitle?: string;
+  appDownloadVersion?: string;
+  appDownloadNotes?: string;
+  appDownloadUpdatedAt?: string;
   groups: AgeGroupConfig[];
   events: SportsEventConfig[];
   panchayats: PanchayatDefinition[];

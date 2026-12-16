@@ -471,6 +471,13 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
   submissionDeadlineIso: DEFAULT_SUBMISSION_DEADLINE_ISO,
   submissionDeadlineLabel: DEFAULT_SUBMISSION_DEADLINE_LABEL,
   websiteDesigner: '',
+  appDownloadEnabled: true,
+  appDownloadUrl: OFFICIAL_ANDROID_APP_URL,
+  appDownloadTitle: 'Download Official North 24 Parganas DPSC Android App',
+  appDownloadVersion: 'v1.0',
+  appDownloadNotes:
+    'Install the official Android app on your mobile phone for quick access to 42nd Annual Sports 2026 notices, live results, Sub-Division participant tracking, and reporting updates.',
+  appDownloadUpdatedAt: '',
   groups: DEFAULT_GROUPS,
   events: DEFAULT_EVENTS,
   panchayats: DEFAULT_PANCHAYATS,
@@ -534,6 +541,23 @@ export function buildSafePortalConfigPayload(
       (config.submissionDeadlineLabel || DEFAULT_SUBMISSION_DEADLINE_LABEL).trim().slice(0, 140) ||
       DEFAULT_SUBMISSION_DEADLINE_LABEL,
     websiteDesigner: (config.websiteDesigner || '').trim().slice(0, 120),
+    appDownloadEnabled:
+      typeof config.appDownloadEnabled === 'boolean'
+        ? config.appDownloadEnabled
+        : (DEFAULT_PORTAL_CONFIG.appDownloadEnabled ?? true),
+    appDownloadUrl: (() => {
+      const raw = (config.appDownloadUrl ?? DEFAULT_PORTAL_CONFIG.appDownloadUrl ?? '').trim().slice(0, 500);
+      if (!raw) return '';
+      return /^https?:\/\/\S+$/i.test(raw) ? raw : OFFICIAL_ANDROID_APP_URL;
+    })(),
+    appDownloadTitle:
+      (config.appDownloadTitle || DEFAULT_PORTAL_CONFIG.appDownloadTitle || '').trim().slice(0, 140) ||
+      'Download Official North 24 Parganas DPSC Android App',
+    appDownloadVersion: (config.appDownloadVersion || DEFAULT_PORTAL_CONFIG.appDownloadVersion || 'v1.0')
+      .trim()
+      .slice(0, 40),
+    appDownloadNotes: (config.appDownloadNotes ?? DEFAULT_PORTAL_CONFIG.appDownloadNotes ?? '').trim().slice(0, 400),
+    appDownloadUpdatedAt: (config.appDownloadUpdatedAt || '').trim().slice(0, 40),
     groups: (Array.isArray(config.groups) && config.groups.length > 0 ? config.groups : DEFAULT_GROUPS).slice(0, 6),
     events: (Array.isArray(config.events) && config.events.length > 0 ? config.events : DEFAULT_EVENTS).slice(0, 60),
     panchayats: mergeOfficialPanchayats(config.panchayats),

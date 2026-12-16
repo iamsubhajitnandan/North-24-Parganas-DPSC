@@ -230,7 +230,7 @@ function AppShell() {
   }, [routeHistory]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-canvas text-ink">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-canvas text-ink">
       <Header activeRoute={activeRoute} onNavigate={handleNavigate} />
       {activeRoute !== 'home' && (
         <PageBackBar
@@ -240,7 +240,7 @@ function AppShell() {
           onGoHome={() => handleNavigate('home')}
         />
       )}
-      <main className="flex-1">
+      <main className="flex-1 w-full min-w-0">
         {activeRoute === 'home' && <HomePage onNavigate={handleNavigate} />}
         {activeRoute === 'register' && (
           <RegisterPage initialPanchayatId={preselectedPanchayatId} onNavigate={handleNavigate} />

@@ -307,6 +307,28 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
             panchayats: mergeOfficialPanchayats(mergedBase.panchayats),
             committeeMembers: Array.isArray(mergedBase.committeeMembers) ? mergedBase.committeeMembers : [],
             websiteDesigner: typeof mergedBase.websiteDesigner === 'string' ? mergedBase.websiteDesigner : '',
+            appDownloadEnabled:
+              typeof mergedBase.appDownloadEnabled === 'boolean'
+                ? mergedBase.appDownloadEnabled
+                : DEFAULT_PORTAL_CONFIG.appDownloadEnabled,
+            appDownloadUrl:
+              typeof mergedBase.appDownloadUrl === 'string' && /^https?:\/\/\S+$/i.test(mergedBase.appDownloadUrl.trim())
+                ? mergedBase.appDownloadUrl.trim()
+                : DEFAULT_PORTAL_CONFIG.appDownloadUrl,
+            appDownloadTitle:
+              typeof mergedBase.appDownloadTitle === 'string' && mergedBase.appDownloadTitle.trim()
+                ? mergedBase.appDownloadTitle.trim()
+                : DEFAULT_PORTAL_CONFIG.appDownloadTitle,
+            appDownloadVersion:
+              typeof mergedBase.appDownloadVersion === 'string' && mergedBase.appDownloadVersion.trim()
+                ? mergedBase.appDownloadVersion.trim()
+                : DEFAULT_PORTAL_CONFIG.appDownloadVersion,
+            appDownloadNotes:
+              typeof mergedBase.appDownloadNotes === 'string'
+                ? mergedBase.appDownloadNotes.trim()
+                : DEFAULT_PORTAL_CONFIG.appDownloadNotes,
+            appDownloadUpdatedAt:
+              typeof mergedBase.appDownloadUpdatedAt === 'string' ? mergedBase.appDownloadUpdatedAt.trim() : '',
           };
           setPortalConfig(normalizedConfig);
           setConfigLoadedFromDb(true);

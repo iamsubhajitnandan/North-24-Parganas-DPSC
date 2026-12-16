@@ -150,7 +150,10 @@ service cloud.firestore {
           'seasonLabel', 'circleName', 'districtLabel', 'venue', 'eventDates',
           'announcement', 'registrationOpen', 'strictValidation',
           'maxStateParticipations', 'submissionDeadlineIso', 'submissionDeadlineLabel',
-          'websiteDesigner', 'groups', 'events',
+          'websiteDesigner',
+          'appDownloadEnabled', 'appDownloadUrl', 'appDownloadTitle',
+          'appDownloadVersion', 'appDownloadNotes', 'appDownloadUpdatedAt',
+          'groups', 'events',
           'panchayats', 'committeeMembers', 'updatedAt', 'updatedBy'
         ])
         && data.seasonLabel is string && data.seasonLabel.size() <= 140
@@ -165,6 +168,12 @@ service cloud.firestore {
         && (!('submissionDeadlineIso' in data) || (data.submissionDeadlineIso is string && data.submissionDeadlineIso.size() <= 40))
         && (!('submissionDeadlineLabel' in data) || (data.submissionDeadlineLabel is string && data.submissionDeadlineLabel.size() <= 140))
         && (!('websiteDesigner' in data) || (data.websiteDesigner is string && data.websiteDesigner.size() <= 120))
+        && (!('appDownloadEnabled' in data) || data.appDownloadEnabled is bool)
+        && (!('appDownloadUrl' in data) || (data.appDownloadUrl is string && data.appDownloadUrl.size() <= 500 && (data.appDownloadUrl == '' || data.appDownloadUrl.matches('^https?://\\S+$'))))
+        && (!('appDownloadTitle' in data) || (data.appDownloadTitle is string && data.appDownloadTitle.size() <= 140))
+        && (!('appDownloadVersion' in data) || (data.appDownloadVersion is string && data.appDownloadVersion.size() <= 40))
+        && (!('appDownloadNotes' in data) || (data.appDownloadNotes is string && data.appDownloadNotes.size() <= 400))
+        && (!('appDownloadUpdatedAt' in data) || (data.appDownloadUpdatedAt is string && data.appDownloadUpdatedAt.size() <= 40))
         && data.groups is list && data.groups.size() >= 1 && data.groups.size() <= 6
         && data.events is list && data.events.size() >= 1 && data.events.size() <= 60
         && data.panchayats is list && data.panchayats.size() >= 1 && data.panchayats.size() <= 80

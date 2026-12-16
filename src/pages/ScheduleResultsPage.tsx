@@ -205,36 +205,36 @@ export function ScheduleResultsPage({ initialTab = 'schedule' }: { initialTab?: 
 
       {/* Main Segmented Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="inline-flex items-center p-1 bg-surface border border-line rounded-lg">
+        <div className="flex flex-wrap sm:inline-flex items-center p-1 bg-surface border border-line rounded-lg w-full sm:w-auto gap-1">
           <button
             type="button"
             onClick={() => setActiveTab('schedule')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'schedule' ? 'bg-ochre-deep text-white' : 'text-ink-muted hover:text-ink'
             }`}
           >
-            <Calendar className="size-4" />
-            Event Schedule ({filteredSchedule.length})
+            <Calendar className="size-4 shrink-0" />
+            Schedule ({filteredSchedule.length})
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('results')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'results' ? 'bg-ochre-deep text-white' : 'text-ink-muted hover:text-ink'
             }`}
           >
-            <Medal className="size-4" />
-            Published Results ({publishedResults.length})
+            <Medal className="size-4 shrink-0" />
+            Results ({publishedResults.length})
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('tally')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'tally' ? 'bg-ochre-deep text-white' : 'text-ink-muted hover:text-ink'
             }`}
           >
-            <Trophy className="size-4" />
-            Championship Tally
+            <Trophy className="size-4 shrink-0" />
+            Medal Tally
           </button>
         </div>
 

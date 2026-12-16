@@ -20,6 +20,7 @@ import {
   Plus,
   Save,
   ShieldCheck,
+  Smartphone,
   Trash2,
   Unlock,
   UserPlus,
@@ -42,6 +43,7 @@ import {
 } from 'firebase/firestore';
 import {
   appendStatusHistory,
+  ASSET_IMAGES,
   buildSafePortalConfigPayload,
   COMMITTEE_ROLES,
   createStatusMovement,
@@ -56,6 +58,7 @@ import {
   istDatetimeLocalToIso,
   normalizePenId,
   OFFICIAL_32_EVENT_SLOTS,
+  OFFICIAL_ANDROID_APP_URL,
   PORTAL_CONFIG_DOC_ID,
   sanitizeDocId,
   SI_AUTH_EMAIL,
@@ -146,6 +149,7 @@ type AdminTab =
   | 'dignitaries'
   | 'committee'
   | 'staff'
+  | 'app_download'
   | 'settings'
   | 'admins';
 
@@ -271,6 +275,17 @@ export function AdminConsolePage({
     ),
     submissionDeadlineLabel: portalConfig.submissionDeadlineLabel || DEFAULT_SUBMISSION_DEADLINE_LABEL,
   });
+  const [appDownloadDraft, setAppDownloadDraft] = useState({
+    enabled: portalConfig.appDownloadEnabled ?? true,
+    url: portalConfig.appDownloadUrl || OFFICIAL_ANDROID_APP_URL,
+    title: portalConfig.appDownloadTitle || 'Download Official North 24 Parganas DPSC Android App',
+    version: portalConfig.appDownloadVersion || 'v1.0',
+    notes:
+      portalConfig.appDownloadNotes ??
+      'Install the official Android app on your mobile phone for quick access to 42nd Annual Sports 2026 notices, live results, Sub-Division participant tracking, and reporting updates.',
+    updatedAt: portalConfig.appDownloadUpdatedAt || '',
+  });
+  const [appDownloadError, setAppDownloadError] = useState('');
 
   // Co-Admin form
   const [newAdminForm, setNewAdminForm] = useState({ uid: '', email: '', name: '' });
@@ -320,6 +335,16 @@ export function AdminConsolePage({
         portalConfig.submissionDeadlineIso || DEFAULT_SUBMISSION_DEADLINE_ISO
       ),
       submissionDeadlineLabel: portalConfig.submissionDeadlineLabel || DEFAULT_SUBMISSION_DEADLINE_LABEL,
+    });
+    setAppDownloadDraft({
+      enabled: portalConfig.appDownloadEnabled ?? true,
+      url: portalConfig.appDownloadUrl || OFFICIAL_ANDROID_APP_URL,
+      title: portalConfig.appDownloadTitle || 'Download Official North 24 Parganas DPSC Android App',
+      version: portalConfig.appDownloadVersion || 'v1.0',
+      notes:
+        portalConfig.appDownloadNotes ??
+        'Install the official Android app on your mobile phone for quick access to 42nd Annual Sports 2026 notices, live results, Sub-Division participant tracking, and reporting updates.',
+      updatedAt: portalConfig.appDownloadUpdatedAt || '',
     });
   }, [portalConfig]);
 
@@ -1767,6 +1792,69 @@ export function AdminConsolePage({
     }
   };
 
+  const handleSaveAppDownloadMenu = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!user) return;
+    setAppDownloadError('');
+    const cleanUrl = appDownloadDraft.url.trim();
+    if (appDownloadDraft.enabled && (!cleanUrl || !/^https?:\/\/\S+$/i.test(cleanUrl))) {
+      setAppDownloadError('Please enter a valid download link starting with https:// or http:// (e.g. Google Drive / APK link).');
+      return;
+    }
+    if (cleanUrl && !/^https?:\/\/\S+$/i.test(cleanUrl)) {
+      setAppDownloadError('Download URL must start with https:// or http:// and contain no spaces.');
+      return;
+    }
+
+    const todayLabel = new Date().toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    const finalUpdatedAt = appDownloadDraft.updatedAt.trim().slice(0, 40) || todayLabel;
+    const finalVersion = appDownloadDraft.version.trim().slice(0, 40) || 'v1.0';
+    const finalTitle =
+      appDownloadDraft.title.trim().slice(0, 140) || 'Download Official North 24 Parganas DPSC Android App';
+    const finalNotes = appDownloadDraft.notes.trim().slice(0, 400);
+
+    setActionBusy(true);
+    try {
+      const previousConfig = portalConfig;
+      await setDoc(
+        doc(db, 'portalConfig', PORTAL_CONFIG_DOC_ID),
+        buildSafePortalConfigPayload(
+          {
+            ...portalConfig,
+            appDownloadEnabled: appDownloadDraft.enabled,
+            appDownloadUrl: cleanUrl,
+            appDownloadTitle: finalTitle,
+            appDownloadVersion: finalVersion,
+            appDownloadNotes: finalNotes,
+            appDownloadUpdatedAt: finalUpdatedAt,
+          },
+          user.uid,
+          serverTimestamp()
+        )
+      );
+      logAdminAction(
+        'config_updated',
+        `Updated Android App Download Menu (${finalVersion})`,
+        `App Download Menu ${appDownloadDraft.enabled ? 'enabled' : 'hidden'} · Version: ${finalVersion} · Updated: ${finalUpdatedAt}`,
+        {
+          undoSnapshot: {
+            kind: 'portal_config',
+            previous: previousConfig,
+          },
+        }
+      );
+      showToast(`App Download Menu updated live (${finalVersion}) for all website visitors.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `portalConfig/${PORTAL_CONFIG_DOC_ID}`);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handleAddCoAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !isPrimaryAdmin) return;
@@ -3030,9 +3118,9 @@ export function AdminConsolePage({
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 py-8 space-y-6">
+    <div className="mx-auto max-w-7xl w-full min-w-0 px-3 sm:px-6 py-6 sm:py-8 space-y-6">
       {/* Top Admin Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-line">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-line min-w-0">
         <div>
           <p className="text-xs font-semibold text-saffron">
             {portalConfig.circleName} 42nd Annual Sports 2026 /{' '}
@@ -3174,16 +3262,16 @@ export function AdminConsolePage({
             </p>
           </button>
 
-          <div className="lg:col-span-9 p-4 sm:p-5 bg-surface/60">
-            <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="lg:col-span-9 p-4 sm:p-5 bg-surface/60 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <p className="text-xs font-bold uppercase tracking-wide text-ochre-deep">
-                Participants per Sub-Division (5 Official Sub-Divisions)
+                Participants per Sub-Division ({portalConfig.panchayats.length} Official Sub-Divisions)
               </p>
               <span className="text-[11px] text-ink-muted">
                 Click any Sub-Division to filter roster
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {participantsPerPanchayat.map((gp) => {
                 const isSelected = activeTab === 'students' && stuGpFilter === gp.id;
                 return (
@@ -3224,26 +3312,26 @@ export function AdminConsolePage({
         </div>
       </section>
 
-      {/* Admin Tab Bar */}
-      <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-surface border border-line rounded-xl overflow-x-auto">
+      {/* Admin Tab Bar — Horizontal swipeable row on mobile, clean wrapped grid on desktop */}
+      <div className="flex sm:flex-wrap items-center gap-1.5 p-1.5 bg-surface border border-line rounded-xl overflow-x-auto max-w-full">
         {(
           [
             { id: 'overview', label: 'Overview' },
             {
               id: 'universal_reg',
-              label: `Register Everyone (${students.length} Stu · ${attendantRegistrations.length} All Roles)`,
+              label: `Register Everyone (${students.length} Stu · ${attendantRegistrations.length} All)`,
             },
             {
               id: 'reporting_day',
-              label: `23 Dec Reporting & Verify (${studentCheckins.filter((c) => c.registered).length} Reg · ${studentCheckins.filter((c) => c.verificationStatus === 'verified').length} Ver)`,
+              label: `23 Dec Reporting (${studentCheckins.filter((c) => c.registered).length}R · ${studentCheckins.filter((c) => c.verificationStatus === 'verified').length}V)`,
             },
             {
               id: 'arrangements',
-              label: `Pre-Sports: Rooms & Food (${roomAllocations.length}R · ${foodCouponAllocations.length}F)`,
+              label: `Rooms & Food (${roomAllocations.length}R · ${foodCouponAllocations.length}F)`,
             },
             { id: 'coordinators', label: '4 Sub-Div Host Circles' },
             { id: 'officials', label: `Officials (${districtOfficials.length})` },
-            { id: 'id_cards', label: 'ID Cards (8.56×5.4cm)' },
+            { id: 'id_cards', label: 'ID Cards' },
             { id: 'submissions', label: `Batches (${registrations.length})` },
             { id: 'students', label: `Participants (${students.length})` },
             {
@@ -3261,13 +3349,17 @@ export function AdminConsolePage({
               id: 'judges',
               label:
                 judgeSubmissions.filter((s) => s.status === 'pending').length > 0
-                  ? `Judges & Approvals (${judgeSubmissions.filter((s) => s.status === 'pending').length} Pending)`
-                  : `Judges & Logins (${judgeAccounts.filter((j) => j.active).length})`,
+                  ? `Judges (${judgeSubmissions.filter((s) => s.status === 'pending').length} Pending)`
+                  : `Judges (${judgeAccounts.filter((j) => j.active).length})`,
             },
             { id: 'results', label: `Results (${allResults.length})` },
-            { id: 'dignitaries', label: `Home Dignitaries (${homeDignitaries.filter((d) => d.active).length})` },
+            { id: 'dignitaries', label: `Dignitaries (${homeDignitaries.filter((d) => d.active).length})` },
             { id: 'committee', label: `Committee (${portalConfig.committeeMembers.length})` },
-            { id: 'staff', label: isSiOfficial ? 'Ground Monitor & Sync' : 'Staff & Cert Desk' },
+            { id: 'staff', label: isSiOfficial ? 'Ground Monitor' : 'Staff & Cert Desk' },
+            {
+              id: 'app_download',
+              label: `App Download (${portalConfig.appDownloadVersion || 'v1.0'})`,
+            },
             { id: 'settings', label: 'Events & Settings' },
             ...(isAdmin ? [{ id: 'admins' as AdminTab, label: 'Co-Admins' }] : []),
           ] as Array<{ id: AdminTab; label: string }>
@@ -3285,9 +3377,11 @@ export function AdminConsolePage({
                     ? 'bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100'
                     : tab.id === 'universal_reg'
                       ? 'bg-saffron text-white hover:bg-saffron-hover'
-                      : tab.id === 'id_cards' || tab.id === 'arrangements' || tab.id === 'reporting_day'
-                        ? 'bg-saffron-soft text-ochre-deep border border-saffron/40 hover:bg-saffron/20'
-                        : 'text-ink-muted hover:text-ink hover:bg-white'
+                      : tab.id === 'app_download'
+                        ? 'bg-emerald-50 text-emerald-900 border border-emerald-300 hover:bg-emerald-100'
+                        : tab.id === 'id_cards' || tab.id === 'arrangements' || tab.id === 'reporting_day'
+                          ? 'bg-saffron-soft text-ochre-deep border border-saffron/40 hover:bg-saffron/20'
+                          : 'text-ink-muted hover:text-ink hover:bg-white'
             }`}
           >
             {tab.label}
@@ -4703,19 +4797,250 @@ export function AdminConsolePage({
             />
           )}
 
+          {/* TAB: OFFICIAL ANDROID APP DOWNLOAD MENU MANAGER */}
+          {activeTab === 'app_download' && (
+            <div className="bg-white border border-line rounded-xl p-4 sm:p-6 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-line">
+                <div className="flex items-start gap-3">
+                  <div className="size-11 rounded-xl bg-emerald-100 border border-emerald-300 flex items-center justify-center shrink-0">
+                    <Smartphone className="size-5 text-emerald-700" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                      Live App Distribution · Instant Update Push
+                    </p>
+                    <h2 className="font-display text-lg sm:text-xl font-extrabold text-ochre-deep">
+                      Update Official Android App Download Menu
+                    </h2>
+                    <p className="text-xs text-ink-muted mt-0.5 leading-relaxed">
+                      Whenever a new APK version is released, paste the updated Google Drive / APK link, version number, and update notes below. Changes update immediately on the Home Page, Mobile Menu, and Footer for all visitors.
+                    </p>
+                  </div>
+                </div>
+                <label className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border border-line bg-surface text-xs font-bold text-ochre-deep cursor-pointer shrink-0 self-start sm:self-auto">
+                  <input
+                    type="checkbox"
+                    checked={appDownloadDraft.enabled}
+                    onChange={(e) => setAppDownloadDraft((s) => ({ ...s, enabled: e.target.checked }))}
+                    className="accent-emerald-600 size-4"
+                  />
+                  Show App Download Menu Publicly
+                </label>
+              </div>
+
+              {appDownloadError && (
+                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-800 flex items-center gap-2">
+                  <AlertTriangle className="size-4 shrink-0" />
+                  <span>{appDownloadError}</span>
+                </div>
+              )}
+
+              <form onSubmit={(e) => void handleSaveAppDownloadMenu(e)} className="space-y-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-bold text-ochre-deep mb-1">
+                      Android App Download Link (APK / Google Drive / Direct URL) *
+                    </label>
+                    <input
+                      type="url"
+                      required={appDownloadDraft.enabled}
+                      maxLength={500}
+                      value={appDownloadDraft.url}
+                      onChange={(e) => setAppDownloadDraft((s) => ({ ...s, url: e.target.value }))}
+                      placeholder="https://drive.google.com/file/d/..."
+                      className="w-full px-3.5 py-2.5 rounded-lg border border-line bg-canvas focus:bg-white focus:border-emerald-600 focus:outline-none text-sm font-mono"
+                    />
+                    <p className="text-[11px] text-ink-muted mt-1">
+                      Tip: Make sure your Google Drive APK file sharing is set to <strong>Anyone with the link → Viewer</strong> so teachers and parents can download it smoothly.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-ochre-deep mb-1">
+                      App Version / Release Tag (e.g. v1.1, v2.0 Latest)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={appDownloadDraft.version}
+                      onChange={(e) => setAppDownloadDraft((s) => ({ ...s, version: e.target.value }))}
+                      placeholder="e.g. v1.1"
+                      className="w-full px-3.5 py-2.5 rounded-lg border border-line bg-white focus:border-emerald-600 focus:outline-none text-sm font-mono font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-ochre-deep mb-1">
+                      Last Updated Date Label
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={appDownloadDraft.updatedAt}
+                        onChange={(e) => setAppDownloadDraft((s) => ({ ...s, updatedAt: e.target.value }))}
+                        placeholder="e.g. 16 Dec 2026"
+                        className="w-full min-w-0 px-3.5 py-2.5 rounded-lg border border-line bg-white focus:border-emerald-600 focus:outline-none text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAppDownloadDraft((s) => ({
+                            ...s,
+                            updatedAt: new Date().toLocaleDateString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                            }),
+                          }))
+                        }
+                        className="px-3 py-2 rounded-lg border border-line bg-surface hover:bg-surface-strong text-xs font-semibold text-ochre-deep whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        Set Today
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-bold text-ochre-deep mb-1">
+                      Menu / Banner Headline Title
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={140}
+                      value={appDownloadDraft.title}
+                      onChange={(e) => setAppDownloadDraft((s) => ({ ...s, title: e.target.value }))}
+                      placeholder="Download Official North 24 Parganas DPSC Android App"
+                      className="w-full px-3.5 py-2.5 rounded-lg border border-line bg-white focus:border-emerald-600 focus:outline-none text-sm font-semibold"
+                    />
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-bold text-ochre-deep mb-1">
+                      Update Notes / What&apos;s New Description
+                    </label>
+                    <textarea
+                      rows={3}
+                      maxLength={400}
+                      value={appDownloadDraft.notes}
+                      onChange={(e) => setAppDownloadDraft((s) => ({ ...s, notes: e.target.value }))}
+                      placeholder="Describe what is new in this Android app update (e.g. bug fixes, faster live results, reporting updates)..."
+                      className="w-full px-3.5 py-2.5 rounded-lg border border-line bg-white focus:border-emerald-600 focus:outline-none text-sm"
+                    />
+                    <p className="text-[11px] text-ink-muted mt-1 text-right">
+                      {appDownloadDraft.notes.length}/400 characters
+                    </p>
+                  </div>
+                </div>
+
+                {/* Live Public Preview */}
+                <div className="rounded-xl border border-emerald-200 bg-gradient-to-r from-white via-emerald-50/50 to-saffron-soft/45 p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+                      Live Website Preview ({appDownloadDraft.enabled ? 'Visible to All Visitors' : 'Currently Hidden'})
+                    </span>
+                    {appDownloadDraft.url && /^https?:\/\/\S+$/i.test(appDownloadDraft.url.trim()) && (
+                      <a
+                        href={appDownloadDraft.url.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline"
+                      >
+                        Test Download Link
+                        <ExternalLink className="size-3.5" />
+                      </a>
+                    )}
+                  </div>
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                      <img
+                        src={ASSET_IMAGES.crest}
+                        alt="North 24 Parganas DPSC Logo"
+                        className="size-12 sm:size-14 rounded-xl object-contain p-0.5 bg-white ring-2 ring-emerald-500/35 shrink-0"
+                      />
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                          <span>Official Android APK</span>
+                          {appDownloadDraft.version.trim() && (
+                            <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 font-mono">
+                              {appDownloadDraft.version.trim()}
+                            </span>
+                          )}
+                          {appDownloadDraft.updatedAt.trim() && (
+                            <span className="text-ink-muted font-medium normal-case">
+                              Updated: {appDownloadDraft.updatedAt.trim()}
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-display text-base font-extrabold text-ochre-deep leading-snug">
+                          {appDownloadDraft.title.trim() || 'Download Official North 24 Parganas DPSC Android App'}
+                        </p>
+                        {appDownloadDraft.notes.trim() && (
+                          <p className="text-xs text-ink-muted leading-relaxed">{appDownloadDraft.notes.trim()}</p>
+                        )}
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold whitespace-nowrap shrink-0">
+                      <Download className="size-3.5" />
+                      Download App {appDownloadDraft.version.trim() ? `(${appDownloadDraft.version.trim()})` : ''}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="submit"
+                    disabled={actionBusy}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-sm font-bold shadow-xs cursor-pointer"
+                  >
+                    <Save className="size-4" />
+                    {actionBusy ? 'Publishing Update...' : 'Publish App Update Live'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAppDownloadDraft({
+                        enabled: true,
+                        url: OFFICIAL_ANDROID_APP_URL,
+                        title: 'Download Official North 24 Parganas DPSC Android App',
+                        version: 'v1.0',
+                        notes:
+                          'Install the official Android app on your mobile phone for quick access to 42nd Annual Sports 2026 notices, live results, Sub-Division participant tracking, and reporting updates.',
+                        updatedAt: '',
+                      })
+                    }
+                    className="px-4 py-2.5 rounded-xl border border-line bg-surface hover:bg-surface-strong text-xs font-semibold text-ochre-deep cursor-pointer"
+                  >
+                    Reset to Default Link
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
           {/* TAB 9: EVENTS & SETTINGS */}
           {activeTab === 'settings' && (
-            <div className="bg-white border border-line rounded-xl p-6 space-y-5">
+            <div className="bg-white border border-line rounded-xl p-4 sm:p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-display text-xl font-bold text-ochre-deep">District Sports Settings</h2>
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => void handleSavePortalConfig(undefined, undefined, true)}
-                  className="px-3.5 py-2 rounded-lg border border-line bg-surface text-xs font-semibold text-ochre-deep hover:bg-surface-strong cursor-pointer"
-                >
-                  Sync Official 4 Sub-Divisions
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('app_download')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-300 bg-emerald-50 text-xs font-bold text-emerald-900 hover:bg-emerald-100 cursor-pointer"
+                  >
+                    <Smartphone className="size-3.5" />
+                    Manage App Download Menu
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() => void handleSavePortalConfig(undefined, undefined, true)}
+                    className="px-3.5 py-2 rounded-lg border border-line bg-surface text-xs font-semibold text-ochre-deep hover:bg-surface-strong cursor-pointer"
+                  >
+                    Sync Official 4 Sub-Divisions
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>

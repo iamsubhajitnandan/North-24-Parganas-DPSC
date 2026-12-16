@@ -624,7 +624,7 @@ export function JudgePortalPage() {
       {/* Main 2-Column Result Entry Workbench */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Assigned Event Slot Selector */}
-        <section className="lg:col-span-4 bg-white border border-line rounded-xl overflow-hidden">
+        <section className="lg:col-span-4 min-w-0 bg-white border border-line rounded-xl overflow-hidden">
           <div className="p-4 border-b border-line bg-surface/70 space-y-3">
             <div>
               <h2 className="font-display text-base font-bold text-ochre-deep">Select Competition Event</h2>
@@ -720,7 +720,7 @@ export function JudgePortalPage() {
         </section>
 
         {/* Right: Podium Entry Form */}
-        <section className="lg:col-span-8 bg-white border border-line rounded-xl overflow-hidden">
+        <section className="lg:col-span-8 min-w-0 bg-white border border-line rounded-xl overflow-hidden">
           {!selectedSlot ? (
             <div className="p-10 text-center space-y-2">
               <Gavel className="size-8 text-ink-muted mx-auto" />

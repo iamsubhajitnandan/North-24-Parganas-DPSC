@@ -1,10 +1,18 @@
 import { DEFAULT_PORTAL_CONFIG, mergeOfficialPanchayats } from '../data/defaults';
-import type { EventResultRecord, LiveNotice, PortalConfig } from '../types/sports';
+import type {
+  CallingDeskAlertRecord,
+  EventResultRecord,
+  LiveNotice,
+  NowPlayingMatchRecord,
+  PortalConfig,
+} from '../types/sports';
 
 const STORAGE_KEYS = {
   portalConfig: 'n24p2026_offline_portal_config_v1',
   publishedResults: 'n24p2026_offline_published_results_v1',
   liveNotices: 'n24p2026_offline_live_notices_v1',
+  callingDeskAlerts: 'n24p2026_offline_calling_alerts_v1',
+  nowPlayingMatches: 'n24p2026_offline_now_playing_v1',
   lastSyncedAt: 'n24p2026_offline_last_synced_v1',
 } as const;
 
@@ -121,6 +129,34 @@ export function saveCachedLiveNotices(notices: LiveNotice[]): string | null {
     createdAt: serializeTimestampLike(n.createdAt),
   }));
   return safeWriteEnvelope(STORAGE_KEYS.liveNotices, clean);
+}
+
+export function loadCachedCallingDeskAlerts(): CallingDeskAlertRecord[] {
+  const envelope = safeReadEnvelope<CallingDeskAlertRecord[]>(STORAGE_KEYS.callingDeskAlerts);
+  return Array.isArray(envelope?.data) ? envelope.data : [];
+}
+
+export function saveCachedCallingDeskAlerts(alerts: CallingDeskAlertRecord[]): string | null {
+  const clean = alerts.map((a) => ({
+    ...a,
+    createdAt: serializeTimestampLike(a.createdAt),
+    updatedAt: serializeTimestampLike(a.updatedAt),
+  }));
+  return safeWriteEnvelope(STORAGE_KEYS.callingDeskAlerts, clean);
+}
+
+export function loadCachedNowPlayingMatches(): NowPlayingMatchRecord[] {
+  const envelope = safeReadEnvelope<NowPlayingMatchRecord[]>(STORAGE_KEYS.nowPlayingMatches);
+  return Array.isArray(envelope?.data) ? envelope.data : [];
+}
+
+export function saveCachedNowPlayingMatches(matches: NowPlayingMatchRecord[]): string | null {
+  const clean = matches.map((m) => ({
+    ...m,
+    startedAt: serializeTimestampLike(m.startedAt),
+    updatedAt: serializeTimestampLike(m.updatedAt),
+  }));
+  return safeWriteEnvelope(STORAGE_KEYS.nowPlayingMatches, clean);
 }
 
 export function getLastOfflineSyncTime(): string | null {

@@ -31,9 +31,21 @@ function isAdminHashLocation(): { isAdminTrigger: boolean; loginMode: 'admin' | 
   return { isAdminTrigger: false, loginMode: 'admin' };
 }
 
+function isTvModeFromLocation(): boolean {
+  if (typeof window === 'undefined') return false;
+  const searchParams = new URLSearchParams(window.location.search);
+  if (searchParams.get('tv') === 'true') return true;
+  const hashQuery = window.location.hash.split('?')[1] || '';
+  if (hashQuery) {
+    const hashParams = new URLSearchParams(hashQuery);
+    if (hashParams.get('tv') === 'true') return true;
+  }
+  return false;
+}
+
 function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si'; scheduleTab: ScheduleTabMode } {
   if (typeof window === 'undefined') return { route: 'home', loginMode: 'admin', scheduleTab: 'schedule' };
-  const hashClean = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
+  const hashClean = window.location.hash.split('?')[0].replace(/^#\/?/, '').trim().toLowerCase();
   if (hashClean === 'si-login' || hashClean === 'si') {
     return { route: 'admin', loginMode: 'si', scheduleTab: 'schedule' };
   }
@@ -43,7 +55,7 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
   if (hashClean === 'reporting' || hashClean === 'verification' || hashClean === 'reporting-day' || hashClean === '23dec') {
     return { route: 'reporting', loginMode: 'admin', scheduleTab: 'schedule' };
   }
-  if (hashClean === 'results' || hashClean === 'live-results') {
+  if (hashClean === 'result' || hashClean === 'results' || hashClean === 'live-results') {
     return { route: 'schedule', loginMode: 'admin', scheduleTab: 'results' };
   }
   if (hashClean === 'tally') {
@@ -62,7 +74,7 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
   if (pathClean === 'reporting' || pathClean === 'verification' || pathClean === 'reporting-day' || pathClean === '23dec') {
     return { route: 'reporting', loginMode: 'admin', scheduleTab: 'schedule' };
   }
-  if (pathClean === 'results' || pathClean === 'live-results') {
+  if (pathClean === 'result' || pathClean === 'results' || pathClean === 'live-results') {
     return { route: 'schedule', loginMode: 'admin', scheduleTab: 'results' };
   }
   if (VALID_ROUTES.includes(pathClean as AppRoute)) {
@@ -82,18 +94,32 @@ function AppShell() {
   const [adminLoginMode, setAdminLoginMode] = useState<'admin' | 'si'>(() => initialLoc.loginMode);
   const [adminModalOpen, setAdminModalOpen] = useState<boolean>(() => initialAdminTrigger.isAdminTrigger);
   const [scheduleTab, setScheduleTab] = useState<ScheduleTabMode>(() => initialLoc.scheduleTab);
+  const [tvMode, setTvMode] = useState<boolean>(() => isTvModeFromLocation() && initialLoc.route === 'schedule');
   const [routeHistory, setRouteHistory] = useState<AppRoute[]>(() => [
     initialAdminTrigger.isAdminTrigger ? 'home' : initialLoc.route,
   ]);
   const [trackRefCode, setTrackRefCode] = useState<string>('');
   const [preselectedPanchayatId, setPreselectedPanchayatId] = useState<PanchayatId | ''>('');
 
+  const handleToggleTvMode = useCallback((next?: boolean) => {
+    setTvMode((prev) => {
+      const target = typeof next === 'boolean' ? next : !prev;
+      if (typeof window !== 'undefined') {
+        const targetUrl = target ? '/result?tv=true' : '/result';
+        window.history.replaceState({ route: 'schedule', scheduleTab: 'results', tv: target }, '', targetUrl);
+      }
+      return target;
+    });
+    setScheduleTab('results');
+  }, []);
+
   const handleAdminLoginSuccess = useCallback(() => {
     setAdminModalOpen(false);
+    setTvMode(false);
     setActiveRoute('admin');
     setRouteHistory((prev) => (prev[prev.length - 1] === 'admin' ? prev : [...prev.slice(-19), 'admin']));
     if (typeof window !== 'undefined' && window.location.hash !== '#admin') {
-      window.history.replaceState({ route: 'admin', loginMode: 'admin' }, '', '#admin');
+      window.history.replaceState({ route: 'admin', loginMode: 'admin' }, '', '/#admin');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -110,6 +136,7 @@ function AppShell() {
     const syncRouteFromBrowser = () => {
       const adminTrigger = isAdminHashLocation();
       if (adminTrigger.isAdminTrigger) {
+        setTvMode(false);
         setAdminLoginMode(adminTrigger.loginMode);
         if (hasAdminConsoleAccess) {
           setAdminModalOpen(false);
@@ -127,6 +154,9 @@ function AppShell() {
       setActiveRoute(next.route);
       if (next.route === 'schedule') {
         setScheduleTab(next.scheduleTab);
+        setTvMode(isTvModeFromLocation());
+      } else {
+        setTvMode(false);
       }
       setRouteHistory((prev) => {
         if (prev[prev.length - 1] === next.route) return prev;
@@ -151,7 +181,7 @@ function AppShell() {
       const hashClean = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
       if (hashClean === 'admin' || hashClean === 'si' || hashClean === 'si-login') {
         const fallbackHash = activeRoute === 'home' || activeRoute === 'admin' ? '' : `#${activeRoute}`;
-        window.history.replaceState({ route: activeRoute === 'admin' ? 'home' : activeRoute }, '', fallbackHash || window.location.pathname);
+        window.history.replaceState({ route: activeRoute === 'admin' ? 'home' : activeRoute }, '', fallbackHash || '/');
       }
     }
   }, [activeRoute]);
@@ -178,7 +208,7 @@ function AppShell() {
           if (typeof window !== 'undefined') {
             const targetHash = nextMode === 'si' ? '#si-login' : '#admin';
             if (window.location.hash !== targetHash) {
-              window.history.pushState({ route: 'admin', loginMode: nextMode }, '', targetHash);
+              window.history.pushState({ route: 'admin', loginMode: nextMode }, '', `/${targetHash}`);
             }
           }
           return;
@@ -187,26 +217,31 @@ function AppShell() {
       if (route === 'schedule') {
         setScheduleTab(nextScheduleTab ?? 'schedule');
       }
-      const targetHash =
+      if (route !== 'schedule' || nextScheduleTab !== 'results') {
+        setTvMode(false);
+      }
+
+      const targetUrl =
         route === 'home'
-          ? ''
+          ? '/'
           : route === 'admin' && loginMode === 'si'
-            ? '#si-login'
+            ? '/#si-login'
             : route === 'schedule' && nextScheduleTab === 'results'
-              ? '#results'
+              ? '/result'
               : route === 'schedule' && nextScheduleTab === 'tally'
-                ? '#tally'
-                : `#${route}`;
-      if (route !== activeRoute || (typeof window !== 'undefined' && window.location.hash !== targetHash)) {
+                ? '/#tally'
+                : `/#${route}`;
+
+      if (
+        route !== activeRoute ||
+        (typeof window !== 'undefined' && `${window.location.pathname}${window.location.hash}` !== targetUrl)
+      ) {
         if (route !== activeRoute) {
           setActiveRoute(route);
           setRouteHistory((prev) => [...prev.slice(-19), route]);
         }
         if (typeof window !== 'undefined') {
-          const targetUrl = targetHash || window.location.pathname;
-          if (window.location.hash !== targetHash) {
-            window.history.pushState({ route, loginMode: loginMode ?? 'admin', scheduleTab: nextScheduleTab }, '', targetUrl);
-          }
+          window.history.pushState({ route, loginMode: loginMode ?? 'admin', scheduleTab: nextScheduleTab }, '', targetUrl);
         }
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -218,21 +253,24 @@ function AppShell() {
     routeHistory.length > 1 ? routeHistory[routeHistory.length - 2] : activeRoute !== 'home' ? 'home' : null;
 
   const handleBack = useCallback(() => {
+    setTvMode(false);
     const nextHistory = routeHistory.length > 1 ? routeHistory.slice(0, -1) : (['home'] as AppRoute[]);
     const target = nextHistory[nextHistory.length - 1];
     setRouteHistory(nextHistory);
     setActiveRoute(target);
     if (typeof window !== 'undefined') {
-      const targetHash = target === 'home' ? '' : `#${target}`;
-      window.history.replaceState({ route: target }, '', targetHash || window.location.pathname);
+      const targetUrl = target === 'home' ? '/' : `/#${target}`;
+      window.history.replaceState({ route: target }, '', targetUrl);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [routeHistory]);
 
+  const hideChromeForTv = tvMode && activeRoute === 'schedule';
+
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-canvas text-ink">
-      <Header activeRoute={activeRoute} onNavigate={handleNavigate} />
-      {activeRoute !== 'home' && (
+      {!hideChromeForTv && <Header activeRoute={activeRoute} onNavigate={handleNavigate} />}
+      {!hideChromeForTv && activeRoute !== 'home' && (
         <PageBackBar
           activeRoute={activeRoute}
           previousRoute={previousRoute}
@@ -246,15 +284,26 @@ function AppShell() {
           <RegisterPage initialPanchayatId={preselectedPanchayatId} onNavigate={handleNavigate} />
         )}
         {activeRoute === 'track' && <TrackPage initialRefCode={trackRefCode} onNavigate={handleNavigate} />}
-        {activeRoute === 'schedule' && <ScheduleResultsPage initialTab={scheduleTab} />}
+        {activeRoute === 'schedule' && (
+          <ScheduleResultsPage
+            initialTab={scheduleTab}
+            tvMode={tvMode}
+            onToggleTvMode={handleToggleTvMode}
+          />
+        )}
         {activeRoute === 'guide' && <GuidePage onNavigate={handleNavigate} />}
         {activeRoute === 'staff' && <StaffPortalPage />}
         {activeRoute === 'judges' && <JudgePortalPage />}
         {activeRoute === 'reporting' && <ReportingPortalPage />}
         {activeRoute === 'admin' && <AdminConsolePage initialLoginMode={adminLoginMode} />}
       </main>
-      <Footer onNavigate={handleNavigate} />
-      <OfflineIndicator activeRoute={activeRoute} onOpenSchedule={() => handleNavigate('schedule')} />
+      {!hideChromeForTv && <Footer onNavigate={handleNavigate} />}
+      {!hideChromeForTv && (
+        <OfflineIndicator
+          activeRoute={activeRoute}
+          onOpenSchedule={() => handleNavigate('schedule', undefined, undefined, undefined, 'results')}
+        />
+      )}
       <AdminLoginModal
         open={adminModalOpen && !hasAdminConsoleAccess}
         initialMode={adminLoginMode}

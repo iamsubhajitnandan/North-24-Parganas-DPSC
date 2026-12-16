@@ -728,3 +728,39 @@ export interface AttendantRegistrationRecord {
   updatedAt?: unknown;
 }
 
+export type CallStage = '1st Call' | 'Final Call';
+
+export interface CallingDeskAlertRecord {
+  id: string;
+  eventId: string;
+  eventName: string;
+  categoryLabel: string;
+  groupCode: GroupCode;
+  gender: EventGender;
+  callStage: CallStage;
+  reportingArea: string;
+  notes?: string;
+  active: boolean;
+  movedToNowPlayingMatchId?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  updatedBy: string;
+}
+
+export interface NowPlayingMatchRecord {
+  id: string;
+  eventId: string;
+  eventName: string;
+  categoryLabel: string;
+  groupCode: GroupCode;
+  gender: Gender;
+  roundOrHeat: string;
+  courtOrTrack: string;
+  callingAlertId?: string;
+  active: boolean;
+  startedAt?: unknown;
+  updatedAt?: unknown;
+  updatedBy: string;
+}
+
+

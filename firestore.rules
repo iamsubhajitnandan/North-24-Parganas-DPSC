@@ -406,6 +406,53 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidCallingDeskAlert(data) {
+      return data.keys().hasAll([
+          'eventId', 'eventName', 'categoryLabel', 'groupCode', 'gender',
+          'callStage', 'reportingArea', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'eventName', 'categoryLabel', 'groupCode', 'gender',
+          'callStage', 'reportingArea', 'notes', 'active', 'movedToNowPlayingMatchId',
+          'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.eventId is string && data.eventId.size() <= 60
+        && data.eventName is string && data.eventName.size() >= 2 && data.eventName.size() <= 100
+        && data.categoryLabel is string && data.categoryLabel.size() >= 2 && data.categoryLabel.size() <= 100
+        && data.groupCode in ['A', 'B', 'C']
+        && data.gender in ['Boys', 'Girls', 'Both']
+        && data.callStage in ['1st Call', 'Final Call']
+        && data.reportingArea is string && data.reportingArea.size() >= 1 && data.reportingArea.size() <= 120
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
+        && data.active is bool
+        && (!('movedToNowPlayingMatchId' in data) || (data.movedToNowPlayingMatchId is string && data.movedToNowPlayingMatchId.size() <= 128))
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && data.updatedAt == request.time;
+    }
+
+    function isValidNowPlayingMatch(data) {
+      return data.keys().hasAll([
+          'eventId', 'eventName', 'categoryLabel', 'groupCode', 'gender',
+          'roundOrHeat', 'courtOrTrack', 'active', 'startedAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'eventName', 'categoryLabel', 'groupCode', 'gender',
+          'roundOrHeat', 'courtOrTrack', 'callingAlertId', 'active',
+          'startedAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.eventId is string && data.eventId.size() <= 60
+        && data.eventName is string && data.eventName.size() >= 2 && data.eventName.size() <= 100
+        && data.categoryLabel is string && data.categoryLabel.size() >= 2 && data.categoryLabel.size() <= 100
+        && data.groupCode in ['A', 'B', 'C']
+        && data.gender in ['Boys', 'Girls']
+        && data.roundOrHeat is string && data.roundOrHeat.size() >= 1 && data.roundOrHeat.size() <= 60
+        && data.courtOrTrack is string && data.courtOrTrack.size() >= 1 && data.courtOrTrack.size() <= 100
+        && (!('callingAlertId' in data) || (data.callingAlertId is string && data.callingAlertId.size() <= 128))
+        && data.active is bool
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && data.updatedAt == request.time;
+    }
+
     function isValidAdminUser(data, adminUid) {
       return data.keys().hasAll(['uid', 'email', 'name', 'addedBy', 'createdAt'])
         && data.keys().hasOnly(['uid', 'email', 'name', 'addedBy', 'createdAt'])
@@ -1463,6 +1510,36 @@ service cloud.firestore {
           )
         );
       allow delete: if isAdminOrSi() && isValidId(attendantId);
+    }
+
+    // 28. Calling Desk Urgent Alerts (Active alerts publicly readable on /result & Big Screen TV; Admin & SI manage)
+    match /callingDeskAlerts/{alertId} {
+      allow get: if isValidId(alertId) && (existing().active == true || isAdminOrSi());
+      allow list: if resource.data.active == true || isAdminOrSi();
+      allow create: if isAdminOrSi()
+        && isValidId(alertId)
+        && isValidCallingDeskAlert(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdminOrSi()
+        && isValidId(alertId)
+        && isValidCallingDeskAlert(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdminOrSi() && isValidId(alertId);
+    }
+
+    // 29. Now Playing Live Matches (Active matches publicly readable on /result & Big Screen TV; Admin & SI manage)
+    match /nowPlayingMatches/{matchId} {
+      allow get: if isValidId(matchId) && (existing().active == true || isAdminOrSi());
+      allow list: if resource.data.active == true || isAdminOrSi();
+      allow create: if isAdminOrSi()
+        && isValidId(matchId)
+        && isValidNowPlayingMatch(incoming())
+        && incoming().startedAt == request.time;
+      allow update: if isAdminOrSi()
+        && isValidId(matchId)
+        && isValidNowPlayingMatch(incoming())
+        && incoming().startedAt == existing().startedAt;
+      allow delete: if isAdminOrSi() && isValidId(matchId);
     }
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -91,6 +91,7 @@ import { ReportingDayManagerPanel } from '../components/admin/ReportingDayManage
 import { SchoolModal, StudentModal } from '../components/admin/SchoolStudentModals';
 import { RuleViolationAuditPanel } from '../components/admin/RuleViolationAuditPanel';
 import { EventClashCheckerPanel } from '../components/admin/EventClashCheckerPanel';
+import { DeskControlsManager } from '../components/DeskControlsManager';
 import {
   parseUndoSnapshot,
   recordActivityLog,
@@ -117,6 +118,7 @@ import {
   type JudgeAccountRecord,
   type JudgeResultSubmission,
   type LiveNotice,
+  type NowPlayingMatchRecord,
   type PanchayatId,
   type ParticipantAttendanceRecord,
   type PodiumEntry,
@@ -245,6 +247,9 @@ export function AdminConsolePage({
   const [studentModal, setStudentModal] = useState<{ mode: 'create' | 'edit'; stu?: StudentEntry | null } | null>(null);
 
   // Results editor state
+  const resultFormRef = useRef<HTMLFormElement | null>(null);
+  const [linkedNowPlayingMatchId, setLinkedNowPlayingMatchId] = useState<string | null>(null);
+  const [linkedNowPlayingLabel, setLinkedNowPlayingLabel] = useState<string>('');
   const [selectedSlotKey, setSelectedSlotKey] = useState('a-shuttle-race__Boys');
   const [resultDraft, setResultDraft] = useState<{
     firstPlace: PodiumEntry;
@@ -1655,6 +1660,23 @@ export function AdminConsolePage({
     }
   };
 
+  const handleFinishMatchInAdmin = (match: NowPlayingMatchRecord) => {
+    const slot = OFFICIAL_32_EVENT_SLOTS.find(
+      (s) => s.eventId === match.eventId && s.gender === match.gender
+    );
+    if (slot) {
+      setSelectedSlotKey(`${slot.eventId}__${slot.gender}`);
+    }
+    setLinkedNowPlayingMatchId(match.id);
+    setLinkedNowPlayingLabel(
+      `Group ${match.groupCode} ${match.gender} · ${match.eventName} (${match.roundOrHeat})`
+    );
+    window.setTimeout(() => {
+      resultFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+    showToast(`Pre-filled result slot for ${match.eventName}. Enter winners and save to finish match.`);
+  };
+
   const handleSaveResult = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
@@ -1675,7 +1697,8 @@ export function AdminConsolePage({
       const p1 = sanitizePodium(resultDraft.firstPlace);
       const p2 = sanitizePodium(resultDraft.secondPlace);
       const p3 = sanitizePodium(resultDraft.thirdPlace);
-      await setDoc(doc(db, 'results', docId), {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'results', docId), {
         eventId: slot.eventId,
         eventName: slot.eventName,
         groupCode: slot.groupCode,
@@ -1687,6 +1710,16 @@ export function AdminConsolePage({
         updatedAt: serverTimestamp(),
         updatedBy: user.uid,
       });
+      if (linkedNowPlayingMatchId) {
+        batch.update(doc(db, 'nowPlayingMatches', linkedNowPlayingMatchId), {
+          active: false,
+          updatedAt: serverTimestamp(),
+          updatedBy: user.uid,
+        });
+      }
+      await batch.commit();
+      setLinkedNowPlayingMatchId(null);
+      setLinkedNowPlayingLabel('');
       logAdminAction(
         'result_saved',
         `Saved Result: Group ${slot.groupCode} ${slot.gender} ${slot.eventName}`,
@@ -4402,24 +4435,75 @@ export function AdminConsolePage({
 
           {/* TAB 6: RESULTS ENTRY & PUBLISHING */}
           {activeTab === 'results' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <form onSubmit={(e) => void handleSaveResult(e)} className="lg:col-span-7 bg-white border border-line rounded-xl p-6 space-y-5">
-                <div>
-                  <h2 className="font-display text-xl font-bold text-ochre-deep">
-                    Enter &amp; Publish Event Winners (32 Official Slots)
-                  </h2>
-                  <p className="text-xs text-ink-muted">
-                    Type a competitor&apos;s Chest Number to auto-fill Name, School, and Gram Panchayat. Published results immediately appear on the <strong>Certificate Writing Desk</strong> so desk staff can mark each certificate as written.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-ink-muted mb-1">Select Official Event Slot</label>
-                  <select
-                    value={selectedSlotKey}
-                    onChange={(e) => setSelectedSlotKey(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-lg border border-line bg-white text-sm font-semibold text-ochre-deep"
+            <div className="space-y-6">
+              <div className="bg-surface/70 border border-line rounded-xl p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-saffron">
+                      Live Venue Scoreboard Controls
+                    </p>
+                    <h2 className="font-display text-lg font-bold text-ochre-deep">
+                      Calling Desk Alerts &amp; Now Playing Manager
+                    </h2>
+                  </div>
+                  <a
+                    href="/result?tv=true"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
                   >
+                    <ExternalLink className="size-3.5 text-amber-400" />
+                    Open Big Screen TV Scoreboard
+                  </a>
+                </div>
+                <DeskControlsManager
+                  mode="admin"
+                  allResults={allResults}
+                  students={students}
+                  onFinishMatchInAdmin={handleFinishMatchInAdmin}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <form
+                  ref={resultFormRef}
+                  onSubmit={(e) => void handleSaveResult(e)}
+                  className="lg:col-span-7 bg-white border border-line rounded-xl p-6 space-y-5"
+                >
+                  <div>
+                    <h2 className="font-display text-xl font-bold text-ochre-deep">
+                      Enter &amp; Publish Event Winners (32 Official Slots)
+                    </h2>
+                    <p className="text-xs text-ink-muted">
+                      Type a competitor&apos;s Chest Number to auto-fill Name, School, and Gram Panchayat. Published results immediately appear on the <strong>Certificate Writing Desk</strong> so desk staff can mark each certificate as written.
+                    </p>
+                  </div>
+
+                  {linkedNowPlayingLabel && (
+                    <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-300 flex items-center justify-between gap-2 text-xs text-emerald-950">
+                      <span>
+                        <strong>Finishing Now Playing Match:</strong> {linkedNowPlayingLabel} (will clear from Now Playing on save)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLinkedNowPlayingMatchId(null);
+                          setLinkedNowPlayingLabel('');
+                        }}
+                        className="font-bold text-emerald-800 hover:underline shrink-0 cursor-pointer"
+                      >
+                        Unlink
+                      </button>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-semibold text-ink-muted mb-1">Select Official Event Slot</label>
+                    <select
+                      value={selectedSlotKey}
+                      onChange={(e) => setSelectedSlotKey(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-lg border border-line bg-white text-sm font-semibold text-ochre-deep"
+                    >
                     {OFFICIAL_32_EVENT_SLOTS.map((slot) => (
                       <option key={slot.sl} value={`${slot.eventId}__${slot.gender}`}>
                         S.L. {slot.sl} — Group {slot.groupCode} ({slot.gender}) · {slot.eventName}
@@ -4644,6 +4728,7 @@ export function AdminConsolePage({
                     ))}
                   </div>
                 )}
+              </div>
               </div>
             </div>
           )}

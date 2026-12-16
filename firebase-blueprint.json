@@ -623,6 +623,47 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["passCode", "attendantType", "fullName", "phone", "subDivisionId", "subDivisionName", "circleName", "schoolOrOrg", "linkedStudentName", "linkedStudentChest", "reportingDate", "arrivalTime", "roomAllocated", "foodCouponDistributed", "couponSerial", "kitOrBadgeIssued", "roomEntryAllowed", "remarks", "registeredByUid", "registeredByName", "createdAt", "updatedAt"]
+    },
+    "CallingDeskAlert": {
+      "title": "CallingDeskAlert",
+      "description": "Real-time Calling Desk urgent reporting alerts (1st Call / Final Call) displayed live on /result and Big Screen TV scoreboard.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 60 },
+        "eventName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "categoryLabel": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "groupCode": { "type": "string", "enum": ["A", "B", "C"] },
+        "gender": { "type": "string", "enum": ["Boys", "Girls", "Both"] },
+        "callStage": { "type": "string", "enum": ["1st Call", "Final Call"] },
+        "reportingArea": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "active": { "type": "boolean" },
+        "movedToNowPlayingMatchId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["eventId", "eventName", "categoryLabel", "groupCode", "gender", "callStage", "reportingArea", "active", "createdAt", "updatedAt", "updatedBy"]
+    },
+    "NowPlayingMatch": {
+      "title": "NowPlayingMatch",
+      "description": "Currently active live events / heats with court or track number displayed on /result and Big Screen TV scoreboard.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 60 },
+        "eventName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "categoryLabel": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "groupCode": { "type": "string", "enum": ["A", "B", "C"] },
+        "gender": { "type": "string", "enum": ["Boys", "Girls"] },
+        "roundOrHeat": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "courtOrTrack": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "callingAlertId": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["eventId", "eventName", "categoryLabel", "groupCode", "gender", "roundOrHeat", "courtOrTrack", "active", "startedAt", "updatedAt", "updatedBy"]
     }
   },
   "firestore": {
@@ -733,6 +774,14 @@
     "/attendantRegistrations/{attendantId}": {
       "schema": { "$ref": "#/entities/AttendantRegistration" },
       "description": "23/12/2026 Guest, Guardian, and Teacher Attendant check-in records with room and food coupon allocation."
+    },
+    "/callingDeskAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/CallingDeskAlert" },
+      "description": "Live Calling Desk reporting alerts (active rows publicly readable on /result; Admin & DPSC Official manage)."
+    },
+    "/nowPlayingMatches/{matchId}": {
+      "schema": { "$ref": "#/entities/NowPlayingMatch" },
+      "description": "Live active track/field events with round/heat and court/track numbers (active rows publicly readable on /result; Admin & DPSC Official manage)."
     }
   }
 }

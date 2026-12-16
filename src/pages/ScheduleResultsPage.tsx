@@ -1,27 +1,237 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Award, Calendar, Check, Download, HardDriveDownload, Medal, Trophy, WifiOff } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Award,
+  Calendar,
+  Check,
+  Download,
+  HardDriveDownload,
+  MapPin,
+  Medal,
+  Minimize2,
+  MonitorPlay,
+  Pause,
+  Play,
+  Radio,
+  SlidersHorizontal,
+  Trophy,
+  Volume2,
+  VolumeX,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { DeskControlsManager } from '../components/DeskControlsManager';
+import { CircleCrest } from '../components/Layout';
 import { useFirebase } from '../context/FirebaseContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { playCallingDeskChime, unlockVenueAudio } from '../lib/audioChime';
 import { formatSyncTimeLabel } from '../lib/offlineCache';
 import { generateFinalResultsTallyPdf } from '../lib/pdfExport';
-import type { EventCategory, GroupCode } from '../types/sports';
+import type { CallStage, EventCategory, GroupCode } from '../types/sports';
 
 export type ScheduleTabMode = 'schedule' | 'results' | 'tally';
 type TallyScope = 'circle' | 'subdivision' | 'school';
 
-export function ScheduleResultsPage({ initialTab = 'schedule' }: { initialTab?: ScheduleTabMode }) {
-  const { portalConfig, publishedResults, lastSyncedAt, saveOfflineSnapshotNow } = useFirebase();
+const SOUND_PREF_KEY = 'n24p2026_venue_sound_enabled_v1';
+
+export function ScheduleResultsPage({
+  initialTab = 'schedule',
+  tvMode = false,
+  onToggleTvMode,
+}: {
+  initialTab?: ScheduleTabMode;
+  tvMode?: boolean;
+  onToggleTvMode?: (next?: boolean) => void;
+}) {
+  const {
+    portalConfig,
+    publishedResults,
+    callingDeskAlerts,
+    nowPlayingMatches,
+    liveNotices,
+    lastSyncedAt,
+    saveOfflineSnapshotNow,
+  } = useFirebase();
   const isOnline = useOnlineStatus();
-  const [activeTab, setActiveTab] = useState<ScheduleTabMode>(initialTab);
+
+  const [activeTab, setActiveTab] = useState<ScheduleTabMode>(tvMode ? 'results' : initialTab);
   const [groupFilter, setGroupFilter] = useState<'ALL' | GroupCode>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | EventCategory>('ALL');
   const [genderFilter, setGenderFilter] = useState<'ALL' | 'Boys' | 'Girls'>('ALL');
   const [tallyScope, setTallyScope] = useState<TallyScope>('circle');
   const [offlineSavedFeedback, setOfflineSavedFeedback] = useState(false);
 
+  // Venue Desk Controls drawer
+  const [deskDrawerOpen, setDeskDrawerOpen] = useState(false);
+
+  // Venue Chime state
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const saved = window.localStorage.getItem(SOUND_PREF_KEY);
+      return saved !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const prevAlertsRef = useRef<Map<string, CallStage> | null>(null);
+
+  // TV Mode clock & smooth auto-scroll refs
+  const [clockLabel, setClockLabel] = useState<string>(() =>
+    new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  );
+  const [tvScrollPaused, setTvScrollPaused] = useState(false);
+  const [tvScrollOverflow, setTvScrollOverflow] = useState(false);
+  const tvResultsScrollRef = useRef<HTMLDivElement | null>(null);
+  const tvResultsPassRef = useRef<HTMLDivElement | null>(null);
+  const tvHoverPausedRef = useRef(false);
+
   useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab]);
+    if (tvMode) {
+      setActiveTab('results');
+    } else {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab, tvMode]);
+
+  // Live digital venue clock in TV Mode
+  useEffect(() => {
+    if (!tvMode) return;
+    const updateClock = () => {
+      setClockLabel(
+        new Date().toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        })
+      );
+    };
+    updateClock();
+    const id = window.setInterval(updateClock, 1000);
+    return () => window.clearInterval(id);
+  }, [tvMode]);
+
+  // Subtle Web Audio API chime whenever a new Calling Desk alert arrives or escalates to Final Call
+  useEffect(() => {
+    const nextMap = new Map<string, CallStage>(callingDeskAlerts.map((a) => [a.id, a.callStage]));
+
+    if (prevAlertsRef.current === null) {
+      prevAlertsRef.current = nextMap;
+      return;
+    }
+
+    const prevMap = prevAlertsRef.current;
+    let hasNewCall = false;
+    let hasFinalEscalation = false;
+
+    for (const alert of callingDeskAlerts) {
+      const prevStage = prevMap.get(alert.id);
+      if (!prevStage) {
+        hasNewCall = true;
+        if (alert.callStage === 'Final Call') {
+          hasFinalEscalation = true;
+        }
+      } else if (prevStage !== 'Final Call' && alert.callStage === 'Final Call') {
+        hasNewCall = true;
+        hasFinalEscalation = true;
+      }
+    }
+
+    prevAlertsRef.current = nextMap;
+
+    if (hasNewCall && soundEnabled) {
+      void playCallingDeskChime(hasFinalEscalation).then((status) => {
+        setAudioBlocked(status === 'blocked');
+      });
+    }
+  }, [callingDeskAlerts, soundEnabled]);
+
+  // Unlock browser AudioContext smoothly on first interaction if previously blocked
+  useEffect(() => {
+    if (!audioBlocked || !soundEnabled) return;
+    const handleUnlock = () => {
+      void unlockVenueAudio().then((ok) => {
+        if (ok) setAudioBlocked(false);
+      });
+    };
+    window.addEventListener('pointerdown', handleUnlock, { once: true });
+    window.addEventListener('keydown', handleUnlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleUnlock);
+      window.removeEventListener('keydown', handleUnlock);
+    };
+  }, [audioBlocked, soundEnabled]);
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    try {
+      window.localStorage.setItem(SOUND_PREF_KEY, String(next));
+    } catch {
+      // ignore storage error
+    }
+    if (next) {
+      void unlockVenueAudio().then((ok) => {
+        setAudioBlocked(!ok);
+        if (ok) void playCallingDeskChime(false);
+      });
+    } else {
+      setAudioBlocked(false);
+    }
+  };
+
+  // Detect whether TV results overflow container height to enable seamless looping scroll
+  useEffect(() => {
+    if (!tvMode) return;
+    const checkOverflow = () => {
+      const container = tvResultsScrollRef.current;
+      const firstPass = tvResultsPassRef.current;
+      if (!container || !firstPass) {
+        setTvScrollOverflow(false);
+        return;
+      }
+      setTvScrollOverflow(firstPass.scrollHeight > container.clientHeight + 24);
+    };
+    const timer = window.setTimeout(checkOverflow, 120);
+    window.addEventListener('resize', checkOverflow);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', checkOverflow);
+    };
+  }, [tvMode, publishedResults.length]);
+
+  // Smooth requestAnimationFrame auto-scroll loop in TV Mode (respects prefers-reduced-motion)
+  useEffect(() => {
+    if (!tvMode || !tvScrollOverflow || tvScrollPaused) return;
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const step = (now: number) => {
+      const dt = Math.min(64, now - lastTs);
+      lastTs = now;
+      const container = tvResultsScrollRef.current;
+      const firstPass = tvResultsPassRef.current;
+
+      if (container && firstPass && !tvHoverPausedRef.current) {
+        const passHeight = firstPass.offsetHeight;
+        if (passHeight > 0) {
+          // Smooth 34px/sec scroll readable from 30+ feet away
+          container.scrollTop += (dt / 1000) * 34;
+          if (container.scrollTop >= passHeight) {
+            container.scrollTop -= passHeight;
+          }
+        }
+      }
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [tvMode, tvScrollOverflow, tvScrollPaused]);
 
   const handleSaveOfflineCopy = () => {
     saveOfflineSnapshotNow();
@@ -53,6 +263,17 @@ export function ScheduleResultsPage({ initialTab = 'schedule' }: { initialTab?: 
           : a.eventName.localeCompare(b.eventName)
       );
   }, [publishedResults, groupFilter, genderFilter]);
+
+  const sortedTvResults = useMemo(() => {
+    return [...publishedResults].sort((a, b) => {
+      const aSec = (a.updatedAt as { seconds?: number } | undefined)?.seconds ?? 0;
+      const bSec = (b.updatedAt as { seconds?: number } | undefined)?.seconds ?? 0;
+      if (aSec !== bSec) return bSec - aSec;
+      return a.groupCode !== b.groupCode
+        ? a.groupCode.localeCompare(b.groupCode)
+        : a.eventName.localeCompare(b.eventName);
+    });
+  }, [publishedResults]);
 
   const { circleStandings, subDivisionStandings, schoolStandings } = useMemo(() => {
     const circleMap = new Map<
@@ -141,37 +362,416 @@ export function ScheduleResultsPage({ initialTab = 'schedule' }: { initialTab?: 
     };
   }, [publishedResults, portalConfig.panchayats]);
 
+  const topTvCircles = useMemo(() => circleStandings.filter((c) => c.points > 0).slice(0, 5), [circleStandings]);
+
+  // ==================== BIG SCREEN / TV MODE (16:9 FULL-SCREEN DARK VENUE SCOREBOARD) ====================
+  if (tvMode) {
+    const renderTvResultCards = () =>
+      sortedTvResults.map((res) => (
+        <div
+          key={res.id}
+          className="rounded-2xl bg-[#182235] border border-slate-700/80 p-5 xl:p-6 space-y-4"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-slate-700/70 pb-3">
+            <div>
+              <p className="text-sm xl:text-base font-extrabold uppercase tracking-wider text-amber-400">
+                Group {res.groupCode} · {res.gender}
+              </p>
+              <h3 className="font-display text-2xl xl:text-[28px] font-extrabold text-white leading-tight mt-0.5">
+                {res.eventName}
+              </h3>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {[
+              {
+                label: '1ST · GOLD',
+                data: res.firstPlace,
+                badgeClass: 'text-amber-300',
+                nameClass: 'text-white font-extrabold',
+              },
+              {
+                label: '2ND · SILVER',
+                data: res.secondPlace,
+                badgeClass: 'text-slate-300',
+                nameClass: 'text-slate-100 font-bold',
+              },
+              {
+                label: '3RD · BRONZE',
+                data: res.thirdPlace,
+                badgeClass: 'text-orange-300',
+                nameClass: 'text-slate-200 font-semibold',
+              },
+            ].map((slot) => (
+              <div
+                key={slot.label}
+                className="flex items-center justify-between gap-4 rounded-xl bg-[#0F172A]/80 border border-slate-800 px-4 py-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className={`font-mono text-sm xl:text-base font-extrabold tracking-wider ${slot.badgeClass}`}>
+                      {slot.label}
+                    </span>
+                    {slot.data.chestNumber && (
+                      <span className="font-mono text-sm xl:text-base font-bold text-cyan-300 tabular-nums">
+                        CHEST #{slot.data.chestNumber}
+                      </span>
+                    )}
+                  </div>
+                  <p className={`text-xl xl:text-2xl truncate mt-0.5 ${slot.nameClass}`}>
+                    {slot.data.studentName || '—'}
+                  </p>
+                  {(slot.data.schoolName || slot.data.panchayatName) && (
+                    <p className="text-sm xl:text-base text-slate-300 truncate">
+                      {[slot.data.schoolName, slot.data.panchayatName].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
+                </div>
+
+                {slot.data.performance && (
+                  <span className="font-mono text-xl xl:text-2xl font-extrabold text-emerald-300 tabular-nums shrink-0">
+                    {slot.data.performance}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      ));
+
+    return (
+      <div className="fixed inset-0 z-50 w-screen h-screen bg-[#070B14] text-slate-50 flex flex-col overflow-hidden">
+        {/* Top Broadcast Bar */}
+        <header className="bg-[#0F172A] border-b-2 border-[#EA580C]/70 px-5 xl:px-8 py-3 flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <CircleCrest className="size-11 xl:size-13 ring-amber-400/70 bg-white" />
+            <div className="min-w-0">
+              <p className="text-xs xl:text-sm font-extrabold uppercase tracking-[0.14em] text-amber-400 truncate">
+                {portalConfig.circleName} · {portalConfig.seasonLabel}
+              </p>
+              <h1 className="font-display text-xl xl:text-3xl font-extrabold text-white tracking-tight truncate">
+                LIVE VENUE SCOREBOARD &amp; CALLING DESK
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 xl:gap-4 shrink-0">
+            {!isOnline && (
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs xl:text-sm font-bold">
+                <WifiOff className="size-4" />
+                <span>OFFLINE CACHE · {formatSyncTimeLabel(lastSyncedAt)}</span>
+              </div>
+            )}
+
+            <div className="text-right hidden sm:block">
+              <p className="text-[11px] uppercase tracking-widest text-slate-400 font-bold">Venue Time</p>
+              <p className="font-mono text-2xl xl:text-3xl font-extrabold text-amber-400 tabular-nums leading-none">
+                {clockLabel}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs xl:text-sm font-bold transition-colors cursor-pointer ${
+                !soundEnabled
+                  ? 'bg-slate-800 border-slate-700 text-slate-300'
+                  : audioBlocked
+                  ? 'bg-amber-500 text-slate-950 border-amber-400 hover:bg-amber-400'
+                  : 'bg-slate-800 border-slate-600 text-emerald-300 hover:border-emerald-400'
+              }`}
+              title="Toggle Calling Desk audio chime"
+            >
+              {soundEnabled ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+              <span className="hidden md:inline">
+                {!soundEnabled ? 'Chime Muted' : audioBlocked ? 'Click to Enable Chime' : 'Chime Active'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onToggleTvMode?.(false)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white text-xs xl:text-sm font-bold transition-colors cursor-pointer"
+            >
+              <Minimize2 className="size-4" />
+              <span>Exit TV Mode</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Main 16:9 Split Board */}
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-5 p-4 xl:p-6 overflow-hidden">
+          {/* Left Column: Calling Desk (Top) & Now Playing (Bottom) */}
+          <div className="lg:col-span-5 flex flex-col gap-4 xl:gap-5 min-h-0">
+            {/* Calling Desk Urgent Alerts */}
+            <section className="flex-1 min-h-0 flex flex-col rounded-2xl bg-[#111827] border-2 border-red-500/50 overflow-hidden">
+              <div className="bg-red-950/75 border-b border-red-500/35 px-5 py-3 flex items-center justify-between gap-2 shrink-0">
+                <h2 className="font-display text-lg xl:text-xl font-extrabold uppercase tracking-wider text-red-200">
+                  Calling Desk · Urgent Reporting
+                </h2>
+                <span className="font-mono text-base xl:text-lg font-extrabold text-amber-300 tabular-nums">
+                  {callingDeskAlerts.length} ACTIVE
+                </span>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5">
+                {callingDeskAlerts.length === 0 ? (
+                  <div className="h-full flex flex-col items-center justify-center text-center p-4 text-slate-400">
+                    <p className="text-lg xl:text-xl font-semibold">No Active Calls</p>
+                    <p className="text-sm xl:text-base mt-1">
+                      Athletes will be alerted here with an audio chime as events are called.
+                    </p>
+                  </div>
+                ) : (
+                  callingDeskAlerts.map((alert) => {
+                    const isFinal = alert.callStage === 'Final Call';
+                    return (
+                      <div
+                        key={alert.id}
+                        className={`rounded-xl border-2 p-4 xl:p-5 space-y-1.5 ${
+                          isFinal
+                            ? 'bg-red-950/55 border-red-400/70'
+                            : 'bg-amber-950/45 border-amber-400/60'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`text-base xl:text-xl font-extrabold uppercase tracking-widest ${
+                              isFinal ? 'text-red-300' : 'text-amber-300'
+                            }`}
+                          >
+                            {alert.callStage}
+                          </span>
+                          <span className="text-sm xl:text-base font-bold text-slate-200">
+                            {alert.categoryLabel}
+                          </span>
+                        </div>
+                        <h3 className="font-display text-2xl xl:text-3xl font-extrabold text-white leading-tight">
+                          {alert.eventName}
+                        </h3>
+                        <p className="text-lg xl:text-2xl font-bold text-amber-200 flex items-center gap-2 pt-1">
+                          <MapPin className="size-5 xl:size-6 shrink-0 text-amber-400" />
+                          <span>{alert.reportingArea}</span>
+                        </p>
+                        {alert.notes && (
+                          <p className="text-sm xl:text-base text-slate-300 pt-0.5">{alert.notes}</p>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </section>
+
+            {/* Now Playing Live Matches */}
+            <section className="flex-1 min-h-0 flex flex-col rounded-2xl bg-[#111827] border-2 border-emerald-500/45 overflow-hidden">
+              <div className="bg-emerald-950/65 border-b border-emerald-500/35 px-5 py-3 flex items-center justify-between gap-2 shrink-0">
+                <h2 className="font-display text-lg xl:text-xl font-extrabold uppercase tracking-wider text-emerald-200">
+                  Now Playing · Active Track &amp; Field
+                </h2>
+                <span className="font-mono text-base xl:text-lg font-extrabold text-emerald-300 tabular-nums">
+                  {nowPlayingMatches.length} LIVE
+                </span>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5">
+                {nowPlayingMatches.length === 0 ? (
+                  <div className="h-full flex flex-col items-center justify-center text-center p-4 text-slate-400">
+                    <p className="text-lg xl:text-xl font-semibold">No Active Matches Marked Live</p>
+                    <p className="text-sm xl:text-base mt-1">
+                      Live heats, track lanes, and field rounds appear here immediately.
+                    </p>
+                  </div>
+                ) : (
+                  nowPlayingMatches.map((match) => (
+                    <div
+                      key={match.id}
+                      className="rounded-xl border border-emerald-500/45 bg-emerald-950/35 p-4 xl:p-5 space-y-1.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-base xl:text-lg font-extrabold uppercase tracking-wider text-emerald-300">
+                          {match.roundOrHeat}
+                        </span>
+                        <span className="text-sm xl:text-base font-bold text-slate-200">
+                          {match.categoryLabel}
+                        </span>
+                      </div>
+                      <h3 className="font-display text-2xl xl:text-3xl font-extrabold text-white leading-tight">
+                        {match.eventName}
+                      </h3>
+                      <p className="font-mono text-lg xl:text-2xl font-bold text-cyan-300 pt-1">
+                        {match.courtOrTrack}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
+
+          {/* Right Column: Auto-Scrolling Official Published Results */}
+          <section className="lg:col-span-7 flex flex-col min-h-0 rounded-2xl bg-[#111827] border border-slate-700/80 overflow-hidden">
+            <div className="bg-[#162033] border-b border-slate-700/80 px-5 py-3 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <Trophy className="size-6 text-amber-400 shrink-0" />
+                <h2 className="font-display text-lg xl:text-xl font-extrabold uppercase tracking-wider text-amber-300 truncate">
+                  Official Published Results
+                </h2>
+              </div>
+
+              <div className="flex items-center gap-3 shrink-0">
+                <span className="font-mono text-sm xl:text-base font-bold text-slate-300 tabular-nums">
+                  {sortedTvResults.length} DECLARED
+                </span>
+                {tvScrollOverflow && (
+                  <button
+                    type="button"
+                    onClick={() => setTvScrollPaused((p) => !p)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs xl:text-sm font-bold text-slate-200 hover:border-amber-400 cursor-pointer"
+                  >
+                    {tvScrollPaused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
+                    <span>{tvScrollPaused ? 'Resume Scroll' : 'Pause Scroll'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {sortedTvResults.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
+                <Award className="size-16 text-amber-400/40 mb-3" />
+                <p className="font-display text-2xl xl:text-3xl font-bold text-slate-200">
+                  Awaiting First Official Result
+                </p>
+                <p className="text-base xl:text-lg mt-2 max-w-lg">
+                  Published 1st, 2nd, and 3rd place podium results will appear here automatically as events conclude.
+                </p>
+              </div>
+            ) : (
+              <div
+                ref={tvResultsScrollRef}
+                onMouseEnter={() => {
+                  tvHoverPausedRef.current = true;
+                }}
+                onMouseLeave={() => {
+                  tvHoverPausedRef.current = false;
+                }}
+                className="flex-1 min-h-0 overflow-y-auto p-4 xl:p-5 space-y-4"
+              >
+                <div ref={tvResultsPassRef} className="space-y-4">
+                  {renderTvResultCards()}
+                </div>
+                {tvScrollOverflow && (
+                  <div className="space-y-4 pt-2" aria-hidden="true">
+                    {renderTvResultCards()}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Bottom Standings / Ticker Strip */}
+        {(topTvCircles.length > 0 || liveNotices.length > 0) && (
+          <footer className="bg-[#0F172A] border-t border-slate-800 px-5 xl:px-8 py-2.5 flex items-center justify-between gap-6 shrink-0 text-sm xl:text-base">
+            {topTvCircles.length > 0 ? (
+              <div className="flex items-center gap-5 overflow-x-auto whitespace-nowrap">
+                <span className="font-extrabold uppercase tracking-wider text-amber-400 shrink-0">
+                  Top Circles:
+                </span>
+                {topTvCircles.map((row, idx) => (
+                  <span key={row.name} className="font-mono font-bold text-slate-100 tabular-nums shrink-0">
+                    <span className="text-amber-300">#{idx + 1}</span> {row.name}{' '}
+                    <span className="text-emerald-300">({row.points} pts)</span>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <div className="truncate text-amber-200 font-semibold">
+                {liveNotices.map((n) => n.text).join('  •  ')}
+              </div>
+            )}
+
+            <span className="hidden lg:inline font-mono text-xs text-slate-400 shrink-0">
+              {portalConfig.venue}
+            </span>
+          </footer>
+        )}
+      </div>
+    );
+  }
+
+  // ==================== STANDARD MODE (/result, /results, /schedule, #tally) ====================
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 space-y-8">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-line">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-line">
         <div className="space-y-1.5">
           <p className="text-xs font-bold uppercase tracking-[0.12em] text-saffron">
             {portalConfig.circleName} · {portalConfig.seasonLabel}
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-ochre-deep tracking-tight">
-            District Schedule, Results &amp; Medal Tally
+            {activeTab === 'results'
+              ? 'Live Sports Center & Official Results'
+              : 'District Schedule, Results & Medal Tally'}
           </h1>
           <p className="text-sm text-ink-muted">
-            প্রতিযোগিতার সময়সূচি, মাঠের অবস্থান, ফলাফল এবং মহকুমা, চক্র ও বিদ্যালয়ভিত্তিক পয়েন্ট তালিকা
+            কলিং ডেস্ক, চলমান ইভেন্ট, প্রতিযোগিতার সময়সূচি এবং মহকুমা, চক্র ও বিদ্যালয়ভিত্তিক ফলাফল ও পয়েন্ট তালিকা
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
+            onClick={() => {
+              setActiveTab('results');
+              onToggleTvMode?.(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <MonitorPlay className="size-4 text-amber-400" />
+            Big Screen / TV Mode
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDeskDrawerOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-ochre-deep/30 bg-saffron-soft text-ochre-deep text-sm font-bold hover:border-saffron hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <SlidersHorizontal className="size-4 text-saffron" />
+            Desk Controls
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleSound}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              !soundEnabled
+                ? 'border-line bg-white text-ink-muted hover:text-ink'
+                : audioBlocked
+                ? 'border-amber-400 bg-amber-50 text-amber-950'
+                : 'border-emerald-300 bg-emerald-50 text-emerald-900'
+            }`}
+            title="Toggle Calling Desk alert chime"
+          >
+            {soundEnabled ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+            {!soundEnabled ? 'Muted' : audioBlocked ? 'Enable Chime' : 'Chime On'}
+          </button>
+
+          <button
+            type="button"
             onClick={handleSaveOfflineCopy}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-line bg-white text-ochre-deep text-sm font-semibold hover:border-saffron hover:text-saffron transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            title="Save the latest event schedule and published results on this device for offline viewing"
+            title="Save the latest event schedule, live calls, and published results on this device for offline viewing"
           >
             {offlineSavedFeedback ? (
               <>
                 <Check className="size-4 text-emerald-700" />
-                Saved for Offline
+                Saved Offline
               </>
             ) : (
               <>
                 <HardDriveDownload className="size-4 text-saffron" />
-                Save Offline Copy
+                Save Offline
               </>
             )}
           </button>
@@ -183,7 +783,7 @@ export function ScheduleResultsPage({ initialTab = 'schedule' }: { initialTab?: 
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-saffron text-white text-sm font-bold hover:bg-saffron-hover shadow-[0_4px_14px_rgba(234,88,12,0.25)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="size-4" />
-              Download Official Results PDF
+              Results PDF
             </button>
           )}
         </div>
@@ -194,7 +794,7 @@ export function ScheduleResultsPage({ initialTab = 'schedule' }: { initialTab?: 
           <div className="flex items-center gap-2.5">
             <WifiOff className="size-4 text-saffron shrink-0" />
             <span>
-              <strong>Offline Mode Active:</strong> Showing cached event schedule, published results, and medal tally stored on this device. Updates will resume automatically once network returns.
+              <strong>Offline Mode Active:</strong> Showing cached Calling Desk alerts, Now Playing matches, schedule, and published results stored on this device. Real-time sync will resume automatically once venue Wi-Fi reconnects.
             </span>
           </div>
           <span className="font-mono text-[11px] font-semibold text-ochre-deep whitespace-nowrap shrink-0">
@@ -224,7 +824,7 @@ export function ScheduleResultsPage({ initialTab = 'schedule' }: { initialTab?: 
             }`}
           >
             <Medal className="size-4 shrink-0" />
-            Results ({publishedResults.length})
+            Live Results ({publishedResults.length})
           </button>
           <button
             type="button"
@@ -314,61 +914,174 @@ export function ScheduleResultsPage({ initialTab = 'schedule' }: { initialTab?: 
         </div>
       )}
 
-      {/* Tab 2: Published Results */}
+      {/* Tab 2: Live Sports Center (Calling Desk + Now Playing + Existing Published Results) */}
       {activeTab === 'results' && (
-        <>
-          {filteredResults.length === 0 ? (
-            <div className="bg-white border border-line rounded-xl p-12 text-center space-y-2">
-              <Award className="size-10 text-ochre/50 mx-auto" />
-              <h2 className="font-display text-lg font-bold text-ochre-deep">No Published Results Yet</h2>
-              <p className="text-sm text-ink-muted max-w-md mx-auto">
-                Official 1st, 2nd, and 3rd place winners will appear here live as soon as the District Sports Committee publishes event outcomes.
+        <div className="space-y-8">
+          {/* Top Real-Time Venue Sections: Calling Desk & Now Playing */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Calling Desk (Urgent Alerts) */}
+            <section className="lg:col-span-6 bg-white border border-red-200 rounded-2xl overflow-hidden shadow-xs">
+              <div className="bg-red-50/90 border-b border-red-200 px-5 py-3.5 flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-red-700">
+                    Calling Desk · Urgent Alerts
+                  </p>
+                  <h2 className="font-display text-lg font-bold text-ochre-deep">
+                    Athlete Reporting Calls
+                  </h2>
+                </div>
+                <span className="font-mono text-xs font-extrabold text-red-800 tabular-nums">
+                  {callingDeskAlerts.length} ACTIVE
+                </span>
+              </div>
+
+              <div className="p-4 sm:p-5 space-y-3">
+                {callingDeskAlerts.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-ink-muted bg-surface rounded-xl border border-line">
+                    No active reporting calls right now. New calls chime automatically when posted.
+                  </p>
+                ) : (
+                  callingDeskAlerts.map((alert) => {
+                    const isFinal = alert.callStage === 'Final Call';
+                    return (
+                      <div
+                        key={alert.id}
+                        className={`rounded-xl border p-4 space-y-1.5 ${
+                          isFinal ? 'bg-red-50 border-red-300' : 'bg-amber-50/85 border-amber-300'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`text-xs font-extrabold uppercase tracking-wider ${
+                              isFinal ? 'text-red-700' : 'text-amber-800'
+                            }`}
+                          >
+                            {alert.callStage}
+                          </span>
+                          <span className="text-xs font-semibold text-ink-muted">{alert.categoryLabel}</span>
+                        </div>
+                        <h3 className="font-display text-lg font-extrabold text-ochre-deep">{alert.eventName}</h3>
+                        <p className="text-sm font-semibold text-ink flex items-center gap-1.5">
+                          <MapPin className="size-4 text-saffron shrink-0" />
+                          <span>Reporting Area: {alert.reportingArea}</span>
+                        </p>
+                        {alert.notes && <p className="text-xs text-ink-muted">{alert.notes}</p>}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </section>
+
+            {/* Now Playing (Live Matches) */}
+            <section className="lg:col-span-6 bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-xs">
+              <div className="bg-emerald-50/90 border-b border-emerald-200 px-5 py-3.5 flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">
+                    Now Playing · Live Events
+                  </p>
+                  <h2 className="font-display text-lg font-bold text-ochre-deep">
+                    Active Track &amp; Field
+                  </h2>
+                </div>
+                <span className="inline-flex items-center gap-1.5 font-mono text-xs font-extrabold text-emerald-900 tabular-nums">
+                  <Radio className="size-3.5 text-emerald-700" />
+                  {nowPlayingMatches.length} LIVE
+                </span>
+              </div>
+
+              <div className="p-4 sm:p-5 space-y-3">
+                {nowPlayingMatches.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-ink-muted bg-surface rounded-xl border border-line">
+                    No matches currently in progress. Active track heats and field rounds appear here live.
+                  </p>
+                ) : (
+                  nowPlayingMatches.map((match) => (
+                    <div
+                      key={match.id}
+                      className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-1.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+                          {match.roundOrHeat}
+                        </span>
+                        <span className="text-xs font-semibold text-ink-muted">{match.categoryLabel}</span>
+                      </div>
+                      <h3 className="font-display text-lg font-extrabold text-ochre-deep">{match.eventName}</h3>
+                      <p className="font-mono text-xs sm:text-sm font-bold text-emerald-950">
+                        Court / Track: {match.courtOrTrack}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
+
+          {/* Existing Published Results Grid */}
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-xl font-bold text-ochre-deep">
+                Published Event Results ({filteredResults.length})
+              </h2>
+              <p className="text-xs text-ink-muted font-mono">
+                Real-time synced · Last updated: {formatSyncTimeLabel(lastSyncedAt)}
               </p>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {filteredResults.map((res) => (
-                <div key={res.id} className="bg-white border border-line rounded-xl p-6 space-y-4">
-                  <div className="flex items-center justify-between border-b border-line pb-3">
-                    <div>
-                      <p className="text-xs font-semibold text-saffron">
-                        Group {res.groupCode} · {res.gender}
-                      </p>
-                      <h3 className="font-display text-lg font-bold text-ochre-deep">{res.eventName}</h3>
+
+            {filteredResults.length === 0 ? (
+              <div className="bg-white border border-line rounded-xl p-12 text-center space-y-2">
+                <Award className="size-10 text-ochre/50 mx-auto" />
+                <h3 className="font-display text-lg font-bold text-ochre-deep">No Published Results Yet</h3>
+                <p className="text-sm text-ink-muted max-w-md mx-auto">
+                  Official 1st, 2nd, and 3rd place winners will appear here live as soon as the District Sports Committee publishes event outcomes.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {filteredResults.map((res) => (
+                  <div key={res.id} className="bg-white border border-line rounded-xl p-6 space-y-4">
+                    <div className="flex items-center justify-between border-b border-line pb-3">
+                      <div>
+                        <p className="text-xs font-semibold text-saffron">
+                          Group {res.groupCode} · {res.gender}
+                        </p>
+                        <h3 className="font-display text-lg font-bold text-ochre-deep">{res.eventName}</h3>
+                      </div>
                     </div>
-                  </div>
-                  <div className="space-y-2.5 text-sm">
-                    {[
-                      { rank: '1st (Gold · 5 pts)', data: res.firstPlace, accent: 'text-ochre-deep font-bold' },
-                      { rank: '2nd (Silver · 3 pts)', data: res.secondPlace, accent: 'text-ink font-semibold' },
-                      { rank: '3rd (Bronze · 2 pts)', data: res.thirdPlace, accent: 'text-ink-muted font-medium' },
-                    ].map((slot) => (
-                      <div key={slot.rank} className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-xs text-ink-muted">{slot.rank}</p>
-                          <p className={slot.accent}>
-                            {slot.data.studentName || '—'}
-                            {slot.data.chestNumber ? ` · #${slot.data.chestNumber}` : ''}
-                          </p>
-                          {(slot.data.schoolName || slot.data.panchayatName) && (
-                            <p className="text-xs text-ink-muted">
-                              {[slot.data.schoolName, slot.data.panchayatName].filter(Boolean).join(' · ')}
+                    <div className="space-y-2.5 text-sm">
+                      {[
+                        { rank: '1st (Gold · 5 pts)', data: res.firstPlace, accent: 'text-ochre-deep font-bold' },
+                        { rank: '2nd (Silver · 3 pts)', data: res.secondPlace, accent: 'text-ink font-semibold' },
+                        { rank: '3rd (Bronze · 2 pts)', data: res.thirdPlace, accent: 'text-ink-muted font-medium' },
+                      ].map((slot) => (
+                        <div key={slot.rank} className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-xs text-ink-muted">{slot.rank}</p>
+                            <p className={slot.accent}>
+                              {slot.data.studentName || '—'}
+                              {slot.data.chestNumber ? ` · #${slot.data.chestNumber}` : ''}
                             </p>
+                            {(slot.data.schoolName || slot.data.panchayatName) && (
+                              <p className="text-xs text-ink-muted">
+                                {[slot.data.schoolName, slot.data.panchayatName].filter(Boolean).join(' · ')}
+                              </p>
+                            )}
+                          </div>
+                          {slot.data.performance && (
+                            <span className="font-mono text-xs text-saffron font-semibold tabular-nums whitespace-nowrap">
+                              {slot.data.performance}
+                            </span>
                           )}
                         </div>
-                        {slot.data.performance && (
-                          <span className="font-mono text-xs text-saffron font-semibold tabular-nums whitespace-nowrap">
-                            {slot.data.performance}
-                          </span>
-                        )}
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
       )}
 
       {/* Tab 3: Championship Medal Tally */}
@@ -513,6 +1226,44 @@ export function ScheduleResultsPage({ initialTab = 'schedule' }: { initialTab?: 
                   </tbody>
                 </table>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PIN-Protected Slide-Over Desk Controls Drawer */}
+      {deskDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-[#180B04]/60 backdrop-blur-xs no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="desk-controls-drawer-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDeskDrawerOpen(false);
+          }}
+        >
+          <div className="relative w-full max-w-xl h-full bg-canvas border-l border-line shadow-2xl flex flex-col overflow-hidden">
+            <div className="bg-white border-b border-line px-5 py-4 flex items-center justify-between gap-4 shrink-0">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-saffron">
+                  Venue Announcer &amp; Scorer
+                </p>
+                <h2 id="desk-controls-drawer-title" className="font-display text-lg font-extrabold text-ochre-deep">
+                  Desk Controls
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeskDrawerOpen(false)}
+                aria-label="Close Desk Controls"
+                className="p-2 rounded-xl text-ink-muted hover:text-ochre-deep hover:bg-surface transition-colors cursor-pointer"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto">
+              <DeskControlsManager mode="drawer" onCloseDrawer={() => setDeskDrawerOpen(false)} />
             </div>
           </div>
         </div>

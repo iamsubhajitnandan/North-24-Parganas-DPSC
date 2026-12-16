@@ -34,19 +34,25 @@ import {
 } from '../data/defaults';
 import {
   getLastOfflineSyncTime,
+  loadCachedCallingDeskAlerts,
   loadCachedLiveNotices,
+  loadCachedNowPlayingMatches,
   loadCachedPortalConfig,
   loadCachedPublishedResults,
+  saveCachedCallingDeskAlerts,
   saveCachedLiveNotices,
+  saveCachedNowPlayingMatches,
   saveCachedPortalConfig,
   saveCachedPublishedResults,
 } from '../lib/offlineCache';
 import {
   OperationType,
+  type CallingDeskAlertRecord,
   type EventResultRecord,
   type HomeDignitaryRecord,
   type JudgeAccountRecord,
   type LiveNotice,
+  type NowPlayingMatchRecord,
   type PanchayatId,
   type PanchayatLockRecord,
   type PortalConfig,
@@ -91,6 +97,8 @@ interface FirebaseContextValue {
   configLoadedFromDb: boolean;
   publishedResults: EventResultRecord[];
   liveNotices: LiveNotice[];
+  callingDeskAlerts: CallingDeskAlertRecord[];
+  nowPlayingMatches: NowPlayingMatchRecord[];
   homeDignitaries: HomeDignitaryRecord[];
   panchayatLocks: Partial<Record<PanchayatId, PanchayatLockRecord>>;
   lastSyncedAt: string | null;
@@ -123,6 +131,12 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const [configLoadedFromDb, setConfigLoadedFromDb] = useState(false);
   const [publishedResults, setPublishedResults] = useState<EventResultRecord[]>(() => loadCachedPublishedResults());
   const [liveNotices, setLiveNotices] = useState<LiveNotice[]>(() => loadCachedLiveNotices());
+  const [callingDeskAlerts, setCallingDeskAlerts] = useState<CallingDeskAlertRecord[]>(() =>
+    loadCachedCallingDeskAlerts()
+  );
+  const [nowPlayingMatches, setNowPlayingMatches] = useState<NowPlayingMatchRecord[]>(() =>
+    loadCachedNowPlayingMatches()
+  );
   const [homeDignitaries, setHomeDignitaries] = useState<HomeDignitaryRecord[]>([]);
   const [panchayatLocks, setPanchayatLocks] = useState<Partial<Record<PanchayatId, PanchayatLockRecord>>>({});
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => getLastOfflineSyncTime());
@@ -401,6 +415,53 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       },
       (err) => {
         console.warn('liveNotices listener offline/error (using cached notices):', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const q = query(collection(db, 'callingDeskAlerts'), where('active', '==', true), limit(30));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<CallingDeskAlertRecord, 'id'>) }))
+          .sort((a, b) => {
+            if (a.callStage !== b.callStage) return a.callStage === 'Final Call' ? -1 : 1;
+            const aSec = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+            const bSec = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+            return bSec - aSec;
+          });
+        setCallingDeskAlerts(list);
+        const synced = saveCachedCallingDeskAlerts(list);
+        if (synced) setLastSyncedAt(synced);
+      },
+      (err) => {
+        console.warn('callingDeskAlerts listener offline/error (serving cached alerts):', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const q = query(collection(db, 'nowPlayingMatches'), where('active', '==', true), limit(30));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<NowPlayingMatchRecord, 'id'>) }))
+          .sort((a, b) => {
+            const aSec = (a.startedAt as { seconds?: number } | undefined)?.seconds ?? 0;
+            const bSec = (b.startedAt as { seconds?: number } | undefined)?.seconds ?? 0;
+            return bSec - aSec;
+          });
+        setNowPlayingMatches(list);
+        const synced = saveCachedNowPlayingMatches(list);
+        if (synced) setLastSyncedAt(synced);
+      },
+      (err) => {
+        console.warn('nowPlayingMatches listener offline/error (serving cached matches):', err);
       }
     );
     return () => unsub();
@@ -778,6 +839,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     const synced = saveCachedPortalConfig(portalConfig);
     saveCachedPublishedResults(publishedResults);
     saveCachedLiveNotices(liveNotices);
+    saveCachedCallingDeskAlerts(callingDeskAlerts);
+    saveCachedNowPlayingMatches(nowPlayingMatches);
     if (synced) setLastSyncedAt(synced);
     return synced;
   };
@@ -806,6 +869,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         configLoadedFromDb,
         publishedResults,
         liveNotices,
+        callingDeskAlerts,
+        nowPlayingMatches,
         homeDignitaries,
         panchayatLocks,
         lastSyncedAt,

@@ -872,11 +872,21 @@ export function AdminConsolePage({
       const counters: Record<GroupCode, number> = { A: 101, B: 201, C: 301 };
       const usedChests = new Set<string>();
 
+      const chestByStudentKey = new Map<string, string>();
+      const getStudentChestKey = (stu: StudentEntry): string | null => {
+        const cleanPen = normalizePenId(stu.penId);
+        return /^\d{14}$/.test(cleanPen) ? `${stu.panchayatId}__${stu.groupCode}__${cleanPen}` : null;
+      };
+
       // Pre-scan all existing chest numbers to prevent collisions/duplicates
       students.forEach((stu) => {
         const cleanExisting = (stu.chestNumber || '').trim().toUpperCase();
         if (cleanExisting) {
           usedChests.add(cleanExisting);
+          const sKey = getStudentChestKey(stu);
+          if (sKey && !chestByStudentKey.has(sKey)) {
+            chestByStudentKey.set(sKey, cleanExisting);
+          }
           const num = parseInt(cleanExisting.replace(/^\D+/, ''), 10);
           if (cleanExisting.startsWith(stu.groupCode) && Number.isFinite(num) && num >= counters[stu.groupCode]) {
             counters[stu.groupCode] = num + 1;
@@ -917,7 +927,17 @@ export function AdminConsolePage({
 
       sorted.forEach((stu) => {
         const existingChest = (stu.chestNumber || '').trim();
-        const chest = existingChest || nextAvailableChest(stu.groupCode);
+        const sKey = getStudentChestKey(stu);
+        let chest = existingChest;
+        if (!chest && sKey && chestByStudentKey.has(sKey)) {
+          chest = chestByStudentKey.get(sKey)!;
+        }
+        if (!chest) {
+          chest = nextAvailableChest(stu.groupCode);
+        }
+        if (sKey && !chestByStudentKey.has(sKey)) {
+          chestByStudentKey.set(sKey, chest);
+        }
         if (!existingChest) {
           newlyAssignedCount += 1;
           ops.push((batch) =>

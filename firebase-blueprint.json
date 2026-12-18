@@ -83,7 +83,7 @@
     },
     "Student": {
       "title": "Student",
-      "description": "Competitor student entry (1st or 2nd Position qualifier from Sub-Division Sports) with School Name, official Circle, and compressed student photo under one of the 4 Sub-Divisions of North 24 Parganas DPSC.",
+      "description": "Competitor student-event record (1st or 2nd Position qualifier from Sub-Division Sports; stored with composite key ${bspId}_${eventId} so a single student can qualify for up to 2 distinct events with independent 1st/2nd positions) with School Name, official Circle, and compressed student photo under one of the 4 Sub-Divisions of North 24 Parganas DPSC.",
       "type": "object",
       "properties": {
         "registrationId": { "type": "string", "minLength": 1, "maxLength": 128 },

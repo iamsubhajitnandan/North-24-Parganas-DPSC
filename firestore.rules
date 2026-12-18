@@ -1069,6 +1069,7 @@ service cloud.firestore {
     match /students/{studentId} {
       allow get: if isValidId(studentId) && (
         isAdminOrSi()
+        || (resource == null && (isSubdivisionEmail() || isActiveReportingOfficer()))
         || (isActiveReportingOfficer() && officerMatchesSubDiv(existing().panchayatId))
         || isActiveSubdivisionUser(existing().panchayatId)
       );

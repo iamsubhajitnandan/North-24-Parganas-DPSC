@@ -43,6 +43,7 @@ import {
   ALL_OFFICIAL_DPSC_CIRCLES,
   autoDetectGroup,
   CLASS_OPTIONS,
+  classifySportsEvent,
   createStatusMovement,
   detectDuplicatePenIds,
   formatDob,
@@ -55,6 +56,7 @@ import {
   isGymnasticsOnlySelection,
   isGymnasticsYoungerAgeUpEligible,
   isOfficialDpscCircle,
+  makeStudentEventDocId,
   normalizePenId,
   OFFICIAL_32_EVENT_SLOTS,
   sanitizeDocId,
@@ -208,6 +210,11 @@ export function RegisterPage({
     lockedBy: string;
   } | null>(null);
   const [draft, setDraft] = useState<DraftStudent>(() => createEmptyStudent());
+  const [event1Id, setEvent1Id] = useState<string>('');
+  const [event1Pos, setEvent1Pos] = useState<'1st' | '2nd'>('1st');
+  const [showEvent2, setShowEvent2] = useState<boolean>(false);
+  const [event2Id, setEvent2Id] = useState<string>('');
+  const [event2Pos, setEvent2Pos] = useState<'1st' | '2nd'>('1st');
   const [editingLocalId, setEditingLocalId] = useState<string | null>(null);
   const [studentFormErrors, setStudentFormErrors] = useState<string[]>([]);
   const [photoProcessing, setPhotoProcessing] = useState(false);
@@ -228,6 +235,35 @@ export function RegisterPage({
   }>({ status: 'idle', message: '' });
   const [recentRefs, setRecentRefs] = useState<Array<{ refCode: string; schoolName: string; panchayatName: string }>>([]);
 
+  const resetFormFields = useCallback((defaultSchoolName = '') => {
+    setDraft(createEmptyStudent(defaultSchoolName, '1st'));
+    setEvent1Id('');
+    setEvent1Pos('1st');
+    setShowEvent2(false);
+    setEvent2Id('');
+    setEvent2Pos('1st');
+    setPhotoSizeKb(null);
+    setPhotoUploadError(null);
+    setStudentFormErrors([]);
+  }, []);
+
+  const syncQualifiedEvents = useCallback(
+    (nextEv1: string, nextPos1: '1st' | '2nd', nextHas2: boolean, nextEv2: string, nextPos2: '1st' | '2nd') => {
+      setEvent1Id(nextEv1);
+      setEvent1Pos(nextPos1);
+      setShowEvent2(nextHas2);
+      setEvent2Id(nextEv2);
+      setEvent2Pos(nextPos2);
+      const nextEventIds = [nextEv1, ...(nextHas2 && nextEv2 ? [nextEv2] : [])].filter(Boolean);
+      setDraft((prev) => ({
+        ...prev,
+        subDivisionPosition: nextPos1,
+        eventIds: nextEventIds,
+      }));
+    },
+    []
+  );
+
   const selectPanchayatAndAutoFill = useCallback(
     (panchayatId: PanchayatId, showPopup = true) => {
       const gp = portalConfig.panchayats.find((item) => item.id === panchayatId);
@@ -235,8 +271,7 @@ export function RegisterPage({
       setSelectedPanchayatId(gp.id);
       setAdminBypassLockedRoster(false);
       setEditingLocalId(null);
-      setDraft(createEmptyStudent());
-      setStudentFormErrors([]);
+      resetFormFields();
       setConvenorForm({
         convenorName: gp.convenorName || '',
         convenorPhone: gp.convenorPhone || '',
@@ -250,7 +285,7 @@ export function RegisterPage({
         setConvenorPopupPanchayat(null);
       }
     },
-    [portalConfig.panchayats]
+    [portalConfig.panchayats, resetFormFields]
   );
 
   useEffect(() => {
@@ -696,7 +731,64 @@ export function RegisterPage({
     () => isGymnasticsOlderInSmallerGroup(draft, portalConfig),
     [draft, portalConfig]
   );
-  const duplicatePens = useMemo(() => detectDuplicatePenIds(students), [students]);
+  const duplicatePens = useMemo(
+    () =>
+      detectDuplicatePenIds([
+        ...existingGpSubmittedStudents.map((s) => ({ penId: s.penId || '', eventIds: s.eventIds })),
+        ...students,
+      ]),
+    [existingGpSubmittedStudents, students]
+  );
+
+  const uniqueDraftStudentCount = useMemo(() => {
+    const keys = new Set<string>();
+    for (const s of students) {
+      const clean = normalizePenId(s.penId);
+      keys.add(/^\d{14}$/.test(clean) ? clean : s.localId);
+    }
+    return keys.size;
+  }, [students]);
+
+  const existingRecordsForDraftPen = useMemo(() => {
+    const cleanPen = normalizePenId(draft.penId);
+    if (!/^\d{14}$/.test(cleanPen)) {
+      return {
+        records: [] as Array<{
+          eventId: string;
+          position: SubDivisionPosition;
+          source: 'draft' | 'submitted';
+        }>,
+        eventIdSet: new Set<string>(),
+        sampleDraft: undefined as DraftStudent | undefined,
+      };
+    }
+
+    const records: Array<{ eventId: string; position: SubDivisionPosition; source: 'draft' | 'submitted' }> = [];
+    const eventIdSet = new Set<string>();
+    let sampleDraft: DraftStudent | undefined;
+
+    for (const s of students) {
+      if (editingLocalId && s.localId === editingLocalId) continue;
+      if (normalizePenId(s.penId) !== cleanPen) continue;
+      if (!sampleDraft) sampleDraft = s;
+      for (const eid of s.eventIds) {
+        if (!eventIdSet.has(eid)) {
+          eventIdSet.add(eid);
+          records.push({ eventId: eid, position: s.subDivisionPosition || '', source: 'draft' });
+        }
+      }
+    }
+    for (const prevStu of existingGpSubmittedStudents) {
+      if (!prevStu.penId || normalizePenId(prevStu.penId) !== cleanPen) continue;
+      for (const eid of prevStu.eventIds) {
+        if (!eventIdSet.has(eid)) {
+          eventIdSet.add(eid);
+          records.push({ eventId: eid, position: prevStu.subDivisionPosition || '', source: 'submitted' });
+        }
+      }
+    }
+    return { records, eventIdSet, sampleDraft };
+  }, [draft.penId, students, existingGpSubmittedStudents, editingLocalId]);
 
   const validateConvenorStep = (): string | null => {
     if (!selectedPanchayatId || !activePanchayat) {
@@ -725,99 +817,36 @@ export function RegisterPage({
 
   const handleDobChange = (newDob: string) => {
     const detected = autoDetectGroup(newDob, portalConfig.groups);
-    setDraft((prev) => {
-      const currentGrp = portalConfig.groups.find((g) => g.code === prev.groupCode);
-      const keepYoungerHigherGymGroup =
-        prev.groupCode !== 'A' &&
-        isGymnasticsOnlySelection(prev.eventIds, portalConfig.events) &&
-        Boolean(currentGrp?.dobMax && /^\d{4}-\d{2}-\d{2}$/.test(newDob) && newDob > currentGrp.dobMax);
+    const currentGrp = portalConfig.groups.find((g) => g.code === draft.groupCode);
+    const keepYoungerHigherGymGroup =
+      draft.groupCode !== 'A' &&
+      isGymnasticsOnlySelection(draft.eventIds, portalConfig.events) &&
+      Boolean(currentGrp?.dobMax && /^\d{4}-\d{2}-\d{2}$/.test(newDob) && newDob > currentGrp.dobMax);
 
-      if (keepYoungerHigherGymGroup) {
-        return {
-          ...prev,
-          dob: newDob,
-          extraordinaryOverride: 'none',
-          extraordinaryReason: '',
-        };
-      }
-
-      const nextGroup = detected ?? prev.groupCode;
-      const nextEventIds = nextGroup !== prev.groupCode ? [] : prev.eventIds;
-      return {
+    if (keepYoungerHigherGymGroup) {
+      setDraft((prev) => ({
         ...prev,
         dob: newDob,
-        groupCode: nextGroup,
-        eventIds: nextEventIds,
         extraordinaryOverride: 'none',
         extraordinaryReason: '',
-      };
-    });
-  };
+      }));
+      return;
+    }
 
-  const toggleDraftEvent = (eventId: string) => {
-    setDraft((prev) => {
-      const exists = prev.eventIds.includes(eventId);
-      if (exists) {
-        const nextIds = prev.eventIds.filter((id) => id !== eventId);
-        const keepOverride =
-          isAdmin || (prev.extraordinaryOverride === 'gymnastics_pending' && isGymnasticsOnlySelection(nextIds, portalConfig.events));
-        return {
-          ...prev,
-          eventIds: nextIds,
-          extraordinaryOverride: keepOverride ? prev.extraordinaryOverride : 'none',
-          extraordinaryReason: keepOverride ? prev.extraordinaryReason : '',
-        };
-      }
-      const targetEv = portalConfig.events.find((e) => e.id === eventId);
-      if (!targetEv) return prev;
-
-      const slotKey = `${prev.groupCode}__${prev.gender}__${eventId}`;
-      const slotHolders = takenEventSlotsForGp.get(slotKey) ?? [];
-      const subDivLabel = activePanchayat?.name ? `${activePanchayat.name} Sub-Division` : 'this Sub-Division';
-      if (slotHolders.length >= 2) {
-        const names = slotHolders.map((h) => `${h.position ? `${h.position}: ` : ''}${h.studentName}`).join(' & ');
-        setStudentFormErrors([
-          `${targetEv.name} (Group ${prev.groupCode} · ${prev.gender}) already has 2 qualifiers (${names}) for ${subDivLabel}. Strictly 2 participants (1st & 2nd Position) are allowed per Event per Sub-Division.`,
-        ]);
-        return prev;
-      }
-
-      let nextPosition: SubDivisionPosition = prev.subDivisionPosition || '1st';
-      const samePosHolder = slotHolders.find((h) => h.position && h.position === nextPosition);
-      if (samePosHolder) {
-        const otherPosition: SubDivisionPosition = nextPosition === '1st' ? '2nd' : '1st';
-        if (prev.eventIds.length === 0) {
-          nextPosition = otherPosition;
-        } else {
-          setStudentFormErrors([
-            `${nextPosition} Position for ${targetEv.name} (Group ${prev.groupCode} · ${prev.gender}) is already assigned to ${samePosHolder.studentName}. Switch Sub-Division Position to ${otherPosition} Position or select another event.`,
-          ]);
-          return prev;
-        }
-      }
-
-      const lockReason = getEventSelectionLockReason(
-        targetEv,
-        prev.eventIds,
-        prev.groupCode,
-        portalConfig.events
-      );
-      if (lockReason) {
-        setStudentFormErrors([lockReason]);
-        return prev;
-      }
-      setStudentFormErrors([]);
-      const nextIds = [...prev.eventIds, eventId];
-      const keepOverride =
-        isAdmin || (prev.extraordinaryOverride === 'gymnastics_pending' && isGymnasticsOnlySelection(nextIds, portalConfig.events));
-      return {
-        ...prev,
-        subDivisionPosition: nextPosition,
-        eventIds: nextIds,
-        extraordinaryOverride: keepOverride ? prev.extraordinaryOverride : 'none',
-        extraordinaryReason: keepOverride ? prev.extraordinaryReason : '',
-      };
-    });
+    const nextGroup = detected ?? draft.groupCode;
+    if (nextGroup !== draft.groupCode) {
+      setEvent1Id('');
+      setShowEvent2(false);
+      setEvent2Id('');
+    }
+    setDraft((prev) => ({
+      ...prev,
+      dob: newDob,
+      groupCode: nextGroup,
+      eventIds: nextGroup !== prev.groupCode ? [] : prev.eventIds,
+      extraordinaryOverride: 'none',
+      extraordinaryReason: '',
+    }));
   };
 
   const handleSaveDraftStudent = async () => {
@@ -833,9 +862,25 @@ export function RegisterPage({
     }
 
     const normalizedPen = normalizePenId(draft.penId);
-    const check = validateStudentEntry({ ...draft, penId: normalizedPen }, portalConfig);
+    const selectedPairs: Array<{ eventId: string; position: '1st' | '2nd' }> = [];
+    if (event1Id) {
+      selectedPairs.push({ eventId: event1Id, position: event1Pos });
+    }
+    if (showEvent2 && event2Id) {
+      selectedPairs.push({ eventId: event2Id, position: event2Pos });
+    }
+
+    const synchronizedEventIds = selectedPairs.map((p) => p.eventId);
+    const synchronizedDraft: DraftStudent = {
+      ...draft,
+      penId: normalizedPen,
+      subDivisionPosition: event1Pos,
+      eventIds: synchronizedEventIds,
+    };
+
+    const check = validateStudentEntry(synchronizedDraft, portalConfig);
     const hasDobViolation = check.dobViolations.length > 0;
-    const isGymOlderBlocked = isGymnasticsOlderInSmallerGroup(draft, portalConfig);
+    const isGymOlderBlocked = isGymnasticsOlderInSmallerGroup(synchronizedDraft, portalConfig);
     const cleanReason = (draft.extraordinaryReason || '').trim().slice(0, 400);
 
     let effectiveOverride: ExtraordinaryOverrideStatus = 'none';
@@ -865,6 +910,12 @@ export function RegisterPage({
       }
     }
 
+    if (!/^\d{14}$/.test(normalizedPen)) {
+      const bspMsg = '14-digit Banglar Shiksha Student Code (BSP ID) is compulsory (exact 14 numeric digits 0–9).';
+      if (!errors.some((e) => e.includes('14-digit Banglar Shiksha'))) {
+        errors.unshift(bspMsg);
+      }
+    }
     if (draft.schoolName.trim().length < 2) {
       errors.unshift('Enter the participant’s Primary School Name (minimum 2 characters).');
     }
@@ -874,50 +925,30 @@ export function RegisterPage({
     if (!draft.className) {
       errors.unshift('Select the participant’s Class (PP to Class V).');
     }
-    if (draft.subDivisionPosition !== '1st' && draft.subDivisionPosition !== '2nd') {
-      errors.unshift('Select the participant’s Sub-Division Sports Position (1st Position or 2nd Position).');
+    if (!event1Id) {
+      errors.unshift('Select Event 1 and Subdivision Position (1st or 2nd).');
+    }
+    if (showEvent2 && !event2Id) {
+      errors.push('Select Event 2 from the dropdown or click "Remove 2nd Event".');
+    }
+    if (showEvent2 && event1Id && event2Id && event1Id === event2Id) {
+      errors.push('Event 1 and Event 2 cannot be the same event. Please choose two different events.');
     }
 
     const subDivLabel = activePanchayat.name ? `${activePanchayat.name} Sub-Division` : 'this Sub-Division';
-    for (const eid of draft.eventIds) {
-      const slotKey = `${draft.groupCode}__${draft.gender}__${eid}`;
+    for (const pair of selectedPairs) {
+      const slotKey = `${draft.groupCode}__${draft.gender}__${pair.eventId}`;
       const slotHolders = takenEventSlotsForGp.get(slotKey) ?? [];
-      const evName = portalConfig.events.find((e) => e.id === eid)?.name || eid;
-      if (slotHolders.length >= 2) {
+      const evName = portalConfig.events.find((e) => e.id === pair.eventId)?.name || pair.eventId;
+      const dupPos = slotHolders.find((h) => h.position && h.position === pair.position);
+      if (dupPos) {
         errors.push(
-          `${evName} (Group ${draft.groupCode} · ${draft.gender}) already has 2 participants for ${subDivLabel}. Only 2 qualifiers (1st & 2nd Position) are allowed per Event.`
+          `${pair.position} position for this event (${evName} · Group ${draft.groupCode} ${draft.gender}) in your subdivision is already filled by ${dupPos.studentName}.`
         );
-      } else {
-        const dupPos = slotHolders.find(
-          (h) => h.position && draft.subDivisionPosition && h.position === draft.subDivisionPosition
+      } else if (slotHolders.length >= 2) {
+        errors.push(
+          `${evName} (Group ${draft.groupCode} · ${draft.gender}) in ${subDivLabel} already has both 1st and 2nd qualifiers filled.`
         );
-        if (dupPos) {
-          errors.push(
-            `${draft.subDivisionPosition} Position for ${evName} (Group ${draft.groupCode} · ${draft.gender}) is already assigned to ${dupPos.studentName}. Select ${
-              draft.subDivisionPosition === '1st' ? '2nd' : '1st'
-            } Position instead.`
-          );
-        }
-      }
-    }
-
-    if (/^\d{14}$/.test(normalizedPen)) {
-      const dupInDrafts = students.find(
-        (s) => s.localId !== editingLocalId && normalizePenId(s.penId) === normalizedPen
-      );
-      if (dupInDrafts) {
-        errors.unshift(
-          `Duplicate 14-digit Banglar Shiksha Student ID (${normalizedPen}): already added for ${dupInDrafts.fullName} (${dupInDrafts.schoolName}).`
-        );
-      } else {
-        const dupInSubmitted = existingGpSubmittedStudents.find(
-          (s) => s.penId && normalizePenId(s.penId) === normalizedPen
-        );
-        if (dupInSubmitted) {
-          errors.unshift(
-            `Duplicate 14-digit Banglar Shiksha Student ID (${normalizedPen}): already submitted for ${dupInSubmitted.fullName} (${dupInSubmitted.schoolName}).`
-          );
-        }
       }
     }
 
@@ -925,115 +956,257 @@ export function RegisterPage({
     if (errors.length > 0 || blockedByWarnings) {
       setStudentFormErrors(
         errors.length > 0
-          ? errors
+          ? Array.from(new Set(errors))
           : ['Strict validation is enabled: resolve eligibility warnings before adding this participant.']
       );
       return;
     }
-    if (!editingLocalId && students.length >= 200) {
-      setStudentFormErrors(['Maximum 200 participants allowed per Sub-Division submission batch.']);
+    if (!editingLocalId && students.length + selectedPairs.length > 200) {
+      setStudentFormErrors(['Maximum 200 event entries allowed per Sub-Division submission batch.']);
       return;
     }
 
-    const cleanSchool = draft.schoolName.trim().slice(0, 160);
-    const cleanCircle = (draft.circleName || '').trim().slice(0, 100);
-    const cleanPosition: SubDivisionPosition =
-      draft.subDivisionPosition === '1st' || draft.subDivisionPosition === '2nd' ? draft.subDivisionPosition : '1st';
-    const cleanPhoto = (draft.photoDataUrl || '').trim();
     const editingTarget = editingLocalId ? students.find((s) => s.localId === editingLocalId) : undefined;
-    const firestoreId =
-      editingTarget?.firestoreId ||
-      sanitizeDocId(`stu_draft_${activePanchayat.id}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`);
-    const draftRegId = `reg_draft_${activePanchayat.id}`;
-    const draftRefCode = `DRAFT-${activePanchayat.code}`.slice(0, 40);
-    const draftOwnerUid = user?.uid || 'convenor';
-
-    const firestoreDraftFields: Record<string, unknown> = {
-      registrationId: draftRegId,
-      refCode: draftRefCode,
-      panchayatId: activePanchayat.id,
-      panchayatName: activePanchayat.name,
-      schoolName: cleanSchool,
-      circleName: cleanCircle,
-      subDivisionPosition: cleanPosition,
-      coordinatorUid: draftOwnerUid,
-      fullName: draft.fullName.trim().slice(0, 120),
-      className: draft.className.trim().slice(0, 30),
-      fatherName: draft.fatherName.trim().slice(0, 120),
-      penId: normalizedPen,
-      dob: draft.dob,
-      gender: draft.gender,
-      groupCode: draft.groupCode,
-      eventIds: draft.eventIds.slice(0, 6),
-      previousStateParticipations: Number(draft.previousStateParticipations) || 0,
-      chestNumber: '',
-      warnings: check.warnings.slice(0, 10),
-      extraordinaryOverride: effectiveOverride,
-      extraordinaryReason: effectiveOverride === 'none' ? '' : cleanReason,
-      photoDataUrl: cleanPhoto && cleanPhoto.length <= 75000 ? cleanPhoto : '',
-      status: 'draft',
-      updatedAt: serverTimestamp(),
-    };
-    if (isAdmin && effectiveOverride === 'admin_approved') {
-      firestoreDraftFields.extraordinaryApprovedBy = (
-        user?.displayName ? `District Admin (${user.displayName})` : 'District Admin'
-      ).slice(0, 120);
-    }
+    const editingFirestoreId = editingTarget?.firestoreId || '';
 
     setSavingDraftStudent(true);
     setStudentFormErrors([]);
     try {
-      if (editingTarget?.firestoreId) {
-        await updateDoc(doc(db, 'students', editingTarget.firestoreId), firestoreDraftFields);
-      } else {
-        await setDoc(doc(db, 'students', firestoreId), {
-          ...firestoreDraftFields,
-          createdAt: serverTimestamp(),
-        });
+      // Live Firestore Validation:
+      // (c) Block ONLY if ${cleanBspId}_${eventId} already exists
+      // (d) Block if adding these events exceeds 2 total events for cleanBspId across Firestore
+      // (e) Block if subdivision event + gender + position slot is already occupied in Firestore
+      const firestoreErrors: string[] = [];
+
+      const [penSnap, groupSnap] = await Promise.all([
+        getDocs(
+          query(
+            collection(db, 'students'),
+            where('panchayatId', '==', activePanchayat.id),
+            where('penId', '==', normalizedPen)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, 'students'),
+            where('panchayatId', '==', activePanchayat.id),
+            where('groupCode', '==', draft.groupCode)
+          )
+        ),
+      ]);
+
+      const existingPenDocs = penSnap.docs.filter((d) => d.id !== editingFirestoreId);
+      const existingEventsInDb = new Set<string>();
+      for (const docSnap of existingPenDocs) {
+        const dData = docSnap.data() as Partial<StudentEntry>;
+        if (Array.isArray(dData.eventIds)) {
+          dData.eventIds.forEach((eid) => {
+            if (eid) existingEventsInDb.add(eid);
+          });
+        }
       }
 
-      const cleanedDraft: DraftStudent = {
-        ...draft,
-        localId: firestoreId,
-        firestoreId,
-        status: 'draft',
-        fullName: draft.fullName.trim(),
-        schoolName: cleanSchool,
-        circleName: cleanCircle,
-        subDivisionPosition: cleanPosition,
-        fatherName: draft.fatherName.trim(),
-        penId: normalizedPen,
-        extraordinaryOverride: effectiveOverride,
-        extraordinaryReason: effectiveOverride === 'none' ? '' : cleanReason,
-        photoDataUrl: cleanPhoto,
-      };
+      for (const pair of selectedPairs) {
+        const compositeId = makeStudentEventDocId(normalizedPen, pair.eventId);
+        const evName = portalConfig.events.find((e) => e.id === pair.eventId)?.name || pair.eventId;
 
-      setPhotoUploadError(null);
-      setPhotoSizeKb(null);
+        if (compositeId !== editingFirestoreId) {
+          if (existingEventsInDb.has(pair.eventId)) {
+            firestoreErrors.push(`This student is already registered for this specific event (${evName}).`);
+          } else {
+            try {
+              const directSnap = await getDoc(doc(db, 'students', compositeId));
+              if (directSnap.exists()) {
+                firestoreErrors.push(`This student is already registered for this specific event (${evName}).`);
+              }
+            } catch (getErr) {
+              const code = (getErr as { code?: string })?.code || '';
+              if (code === 'permission-denied') {
+                firestoreErrors.push(
+                  `This student is already registered for this specific event (${evName}) in another Sub-Division.`
+                );
+              }
+            }
+          }
+        }
+      }
+
+      const combinedDistinctEvents = new Set<string>([
+        ...existingEventsInDb,
+        ...selectedPairs.map((p) => p.eventId),
+      ]);
+      if (combinedDistinctEvents.size > 2) {
+        const existingNames = Array.from(existingEventsInDb)
+          .map((eid) => portalConfig.events.find((e) => e.id === eid)?.name || eid)
+          .join(', ');
+        firestoreErrors.push(
+          `A student can participate in a maximum of 2 events.${
+            existingNames ? ` Already registered: ${existingNames}.` : ''
+          }`
+        );
+      } else if (existingEventsInDb.size > 0) {
+        const combinedCheck = validateStudentEntry(
+          {
+            ...synchronizedDraft,
+            eventIds: Array.from(combinedDistinctEvents),
+          },
+          portalConfig
+        );
+        combinedCheck.eventViolations.forEach((msg) => firestoreErrors.push(msg));
+      }
+
+      for (const pair of selectedPairs) {
+        const evName = portalConfig.events.find((e) => e.id === pair.eventId)?.name || pair.eventId;
+        const conflictingDoc = groupSnap.docs.find((d) => {
+          if (d.id === editingFirestoreId) return false;
+          const data = d.data() as Partial<StudentEntry>;
+          return (
+            data.gender === draft.gender &&
+            Array.isArray(data.eventIds) &&
+            data.eventIds.includes(pair.eventId) &&
+            data.subDivisionPosition === pair.position
+          );
+        });
+        if (conflictingDoc) {
+          const holder = conflictingDoc.data() as Partial<StudentEntry>;
+          firestoreErrors.push(
+            `${pair.position} position for this event (${evName} · Group ${draft.groupCode} ${draft.gender}) in your subdivision is already filled by ${holder.fullName || 'another student'}.`
+          );
+        }
+      }
+
+      if (firestoreErrors.length > 0) {
+        setStudentFormErrors(Array.from(new Set(firestoreErrors)));
+        setSavingDraftStudent(false);
+        return;
+      }
+
+      const cleanSchool = draft.schoolName.trim().slice(0, 160);
+      const cleanCircle = (draft.circleName || '').trim().slice(0, 100);
+      const cleanPhoto = (draft.photoDataUrl || '').trim();
+      const draftRegId = `reg_draft_${activePanchayat.id}`;
+      const draftRefCode = `DRAFT-${activePanchayat.code}`.slice(0, 40);
+      const draftOwnerUid = user?.uid || 'convenor';
+
+      const batch = writeBatch(db);
+      const savedDraftItems: DraftStudent[] = [];
+      let shouldDeleteOldEditedDoc = false;
+
+      selectedPairs.forEach((pair, index) => {
+        const compositeId = makeStudentEventDocId(normalizedPen, pair.eventId);
+        const perEventCheck = validateStudentEntry(
+          {
+            ...synchronizedDraft,
+            eventIds: [pair.eventId],
+          },
+          portalConfig
+        );
+
+        const baseFields: Record<string, unknown> = {
+          registrationId: draftRegId,
+          refCode: draftRefCode,
+          panchayatId: activePanchayat.id,
+          panchayatName: activePanchayat.name,
+          schoolName: cleanSchool,
+          circleName: cleanCircle,
+          subDivisionPosition: pair.position,
+          coordinatorUid: draftOwnerUid,
+          fullName: draft.fullName.trim().slice(0, 120),
+          className: draft.className.trim().slice(0, 30),
+          fatherName: draft.fatherName.trim().slice(0, 120),
+          penId: normalizedPen,
+          dob: draft.dob,
+          gender: draft.gender,
+          groupCode: draft.groupCode,
+          eventIds: [pair.eventId],
+          previousStateParticipations: Number(draft.previousStateParticipations) || 0,
+          chestNumber: '',
+          warnings: perEventCheck.warnings.slice(0, 10),
+          extraordinaryOverride: effectiveOverride,
+          extraordinaryReason: effectiveOverride === 'none' ? '' : cleanReason,
+          photoDataUrl: cleanPhoto && cleanPhoto.length <= 75000 ? cleanPhoto : '',
+          status: 'draft',
+          updatedAt: serverTimestamp(),
+        };
+        if (isAdmin && effectiveOverride === 'admin_approved') {
+          baseFields.extraordinaryApprovedBy = (
+            user?.displayName ? `District Admin (${user.displayName})` : 'District Admin'
+          ).slice(0, 120);
+        }
+
+        if (index === 0 && editingFirestoreId) {
+          if (compositeId === editingFirestoreId) {
+            batch.update(doc(db, 'students', compositeId), baseFields);
+          } else {
+            shouldDeleteOldEditedDoc = true;
+            batch.set(doc(db, 'students', compositeId), {
+              ...baseFields,
+              createdAt: serverTimestamp(),
+            });
+          }
+        } else {
+          batch.set(doc(db, 'students', compositeId), {
+            ...baseFields,
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        savedDraftItems.push({
+          ...draft,
+          localId: compositeId,
+          firestoreId: compositeId,
+          status: 'draft',
+          fullName: draft.fullName.trim(),
+          schoolName: cleanSchool,
+          circleName: cleanCircle,
+          subDivisionPosition: pair.position,
+          fatherName: draft.fatherName.trim(),
+          penId: normalizedPen,
+          eventIds: [pair.eventId],
+          extraordinaryOverride: effectiveOverride,
+          extraordinaryReason: effectiveOverride === 'none' ? '' : cleanReason,
+          photoDataUrl: cleanPhoto,
+        });
+      });
+
+      if (shouldDeleteOldEditedDoc && editingFirestoreId) {
+        batch.delete(doc(db, 'students', editingFirestoreId));
+      }
+
+      await batch.commit();
+
       if (editingLocalId) {
-        setStudents((prev) => prev.map((s) => (s.localId === editingLocalId ? cleanedDraft : s)));
+        setStudents((prev) => {
+          const withoutEdited = prev.filter((s) => s.localId !== editingLocalId);
+          const replacedMap = new Map(savedDraftItems.map((item) => [item.localId, item]));
+          const merged = withoutEdited.filter((s) => !replacedMap.has(s.localId));
+          return [...merged, ...savedDraftItems];
+        });
         setEditingLocalId(null);
         showToast({
           variant: 'success',
-          title: 'Draft Participant Updated',
-          message: `${cleanedDraft.fullName} updated and saved as draft (${activePanchayat.name}).`,
-          durationMs: 3000,
+          title: savedDraftItems.length > 1 ? 'Participant Updated & 2nd Event Added' : 'Draft Participant Updated',
+          message: `${draft.fullName.trim()} saved (${savedDraftItems.length} event record${savedDraftItems.length > 1 ? 's' : ''}) in ${activePanchayat.name}.`,
+          durationMs: 3200,
         });
       } else {
-        setStudents((prev) => [...prev, cleanedDraft]);
+        setStudents((prev) => {
+          const newIds = new Set(savedDraftItems.map((i) => i.localId));
+          return [...prev.filter((s) => !newIds.has(s.localId)), ...savedDraftItems];
+        });
         showToast({
           variant: 'success',
-          title: 'Draft Saved to Cloud',
-          message: `${cleanedDraft.fullName} saved with status: draft (${activePanchayat.name}).`,
-          durationMs: 3000,
+          title: savedDraftItems.length > 1 ? '2 Event Records Saved to Cloud' : 'Draft Saved to Cloud',
+          message: `${draft.fullName.trim()} saved for ${savedDraftItems.length} event(s) with status: draft (${activePanchayat.name}).`,
+          durationMs: 3200,
         });
       }
-      setDraft(createEmptyStudent('', cleanedDraft.subDivisionPosition === '1st' ? '2nd' : '1st'));
+      resetFormFields();
     } catch (err) {
       setStudentFormErrors([
         err instanceof Error ? err.message : 'Unable to save draft participant to database.',
       ]);
-      handleFirestoreError(err, OperationType.WRITE, `students/${firestoreId}`);
+      handleFirestoreError(err, OperationType.WRITE, `students/${makeStudentEventDocId(normalizedPen, event1Id)}`);
     } finally {
       setSavingDraftStudent(false);
     }
@@ -1056,7 +1229,7 @@ export function RegisterPage({
       setStudents((prev) => prev.filter((item) => item.localId !== stu.localId));
       if (editingLocalId === stu.localId) {
         setEditingLocalId(null);
-        setDraft(createEmptyStudent());
+        resetFormFields();
       }
       showToast({
         variant: 'info',
@@ -1294,15 +1467,20 @@ export function RegisterPage({
           }
         }
 
-        const studentId =
-          stu.firestoreId || sanitizeDocId(`stu_${refCode}_${idx + 1}_${Math.random().toString(36).slice(2, 6)}`);
+        const primaryEventId = stu.eventIds[0] || '';
+        const canonicalId =
+          primaryEventId && /^\d{14}$/.test(cleanPen)
+            ? makeStudentEventDocId(cleanPen, primaryEventId)
+            : stu.firestoreId || sanitizeDocId(`stu_${refCode}_${idx + 1}_${Math.random().toString(36).slice(2, 6)}`);
+        const existingDocId = stu.firestoreId || '';
         return {
-          studentId,
-          hasExistingDraftDoc: Boolean(stu.firestoreId),
+          studentId: canonicalId,
+          existingDocId,
+          hasExistingDraftDoc: Boolean(existingDocId && existingDocId === canonicalId),
           draft: {
             ...stu,
-            localId: studentId,
-            firestoreId: studentId,
+            localId: canonicalId,
+            firestoreId: canonicalId,
             status: 'submitted' as const,
             penId: cleanPen,
             extraordinaryOverride: overrideStatus,
@@ -1394,7 +1572,7 @@ export function RegisterPage({
         updatedAt: serverTimestamp(),
       });
 
-      const trackingStudents = preparedStudents.map(({ studentId, hasExistingDraftDoc, draft: s, warnings }) => {
+      const trackingStudents = preparedStudents.map(({ studentId, existingDocId, hasExistingDraftDoc, draft: s, warnings }) => {
         const cleanSchool = s.schoolName.trim().slice(0, 160);
         const cleanCircle = (s.circleName || '').trim().slice(0, 100);
         const cleanPosition: SubDivisionPosition = s.subDivisionPosition === '1st' || s.subDivisionPosition === '2nd' ? s.subDivisionPosition : '';
@@ -1431,6 +1609,9 @@ export function RegisterPage({
         if (hasExistingDraftDoc) {
           batch.update(doc(db, 'students', studentId), studentUpdateFields);
         } else {
+          if (existingDocId && existingDocId !== studentId) {
+            batch.delete(doc(db, 'students', existingDocId));
+          }
           batch.set(doc(db, 'students', studentId), {
             ...studentUpdateFields,
             createdAt: serverTimestamp(),
@@ -1538,7 +1719,7 @@ export function RegisterPage({
         filledSlots: subdivisionSlotStats.filledSlots,
       });
       setStudents([]);
-      setDraft(createEmptyStudent());
+      resetFormFields();
       setEditingLocalId(null);
       setStep(1);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2537,9 +2718,11 @@ export function RegisterPage({
                       )}
                     </div>
                     <p className="text-xs text-ink-muted">
-                      32 Official Events × 2 Qualifiers (<span className="font-mono">1/2, 2/2</span>) = 64 Slots · Saved Entries:{' '}
-                      <strong className="text-ink">{students.length} Draft</strong> (
-                      Grp A: {subdivisionSlotStats.byGroup.A.filled}/{subdivisionSlotStats.byGroup.A.total} ·{' '}
+                      32 Official Events × 2 Qualifiers (<span className="font-mono">1/2, 2/2</span>) = 64 Slots · Saved:{' '}
+                      <strong className="text-ink">
+                        {students.length} Draft Event{students.length === 1 ? '' : 's'} ({uniqueDraftStudentCount} Unique Student{uniqueDraftStudentCount === 1 ? '' : 's'})
+                      </strong>{' '}
+                      (Grp A: {subdivisionSlotStats.byGroup.A.filled}/{subdivisionSlotStats.byGroup.A.total} ·{' '}
                       Grp B: {subdivisionSlotStats.byGroup.B.filled}/{subdivisionSlotStats.byGroup.B.total} ·{' '}
                       Grp C: {subdivisionSlotStats.byGroup.C.filled}/{subdivisionSlotStats.byGroup.C.total})
                     </p>
@@ -2606,17 +2789,21 @@ export function RegisterPage({
                             key={slot.sl}
                             type="button"
                             onClick={() => {
+                              const nextPos1: '1st' | '2nd' =
+                                filled === 1 && holders[0]?.position === '1st' ? '2nd' : '1st';
+                              const nextEv1 = filled < 2 ? slot.eventId : '';
                               setDraft((d) => ({
                                 ...d,
                                 gender: slot.gender,
                                 groupCode: slot.groupCode,
-                                eventIds:
-                                  filled < 2
-                                    ? [slot.eventId]
-                                    : [],
-                                subDivisionPosition:
-                                  filled === 1 && holders[0]?.position === '1st' ? '2nd' : '1st',
+                                eventIds: nextEv1 ? [nextEv1] : [],
+                                subDivisionPosition: nextPos1,
                               }));
+                              setEvent1Id(nextEv1);
+                              setEvent1Pos(nextPos1);
+                              setShowEvent2(false);
+                              setEvent2Id('');
+                              setEvent2Pos('1st');
                             }}
                             title={`Click to select Group ${slot.groupCode} ${slot.gender} · ${slot.eventName}`}
                             className={`text-left px-2.5 py-2 rounded-lg border text-[11px] transition-colors cursor-pointer flex items-center justify-between gap-2 ${
@@ -2668,8 +2855,7 @@ export function RegisterPage({
                       type="button"
                       onClick={() => {
                         setEditingLocalId(null);
-                        setDraft(createEmptyStudent());
-                        setStudentFormErrors([]);
+                        resetFormFields();
                       }}
                       className="text-xs font-semibold text-saffron hover:underline cursor-pointer"
                     >
@@ -2783,6 +2969,55 @@ export function RegisterPage({
                     <p className="text-[11px] text-ink-muted mt-1">
                       Compulsory — enter exact <strong className="font-mono text-ink">14 numeric digits</strong> only (0–9).
                     </p>
+                    {/^\d{14}$/.test(normalizePenId(draft.penId)) && existingRecordsForDraftPen.records.length > 0 && (
+                      <div
+                        className={`mt-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] space-y-1 ${
+                          existingRecordsForDraftPen.records.length >= 2
+                            ? 'bg-red-50 border-red-200 text-red-900'
+                            : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                        }`}
+                      >
+                        <p className="font-semibold">
+                          {existingRecordsForDraftPen.records.length >= 2
+                            ? '2/2 events already registered for this BSP ID (max limit reached):'
+                            : '1/2 event registered for this BSP ID (1 more event allowed):'}
+                        </p>
+                        <p className="font-mono text-[10px]">
+                          {existingRecordsForDraftPen.records
+                            .map((r) => {
+                              const evName = portalConfig.events.find((e) => e.id === r.eventId)?.name || r.eventId;
+                              return `${evName}${r.position ? ` (${r.position})` : ''}`;
+                            })
+                            .join(' · ')}
+                        </p>
+                        {existingRecordsForDraftPen.records.length === 1 &&
+                          existingRecordsForDraftPen.sampleDraft &&
+                          !draft.fullName.trim() && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const src = existingRecordsForDraftPen.sampleDraft!;
+                                setDraft((d) => ({
+                                  ...d,
+                                  fullName: src.fullName,
+                                  schoolName: src.schoolName,
+                                  circleName: src.circleName || '',
+                                  fatherName: src.fatherName || '',
+                                  className: src.className,
+                                  dob: src.dob,
+                                  gender: src.gender,
+                                  groupCode: src.groupCode,
+                                  previousStateParticipations: src.previousStateParticipations,
+                                  photoDataUrl: src.photoDataUrl || '',
+                                }));
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-700 text-white font-semibold hover:bg-emerald-800 cursor-pointer"
+                            >
+                              Auto-fill Student Details
+                            </button>
+                          )}
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -2793,28 +3028,6 @@ export function RegisterPage({
                       onChange={(e) => handleDobChange(e.target.value)}
                       className="w-full px-3 py-2 rounded-lg border border-line text-sm font-mono focus:outline-none focus:border-saffron"
                     />
-                  </div>
-
-                  <div>
-                    <FieldLabel en="Sub-Division Sports Position" bn="মহকুমা ক্রীড়ায় স্থান (১ম / ২য়)" required />
-                    <div className="grid grid-cols-2 gap-2">
-                      {(['1st', '2nd'] as const).map((pos) => (
-                        <button
-                          key={pos}
-                          type="button"
-                          onClick={() => setDraft((d) => ({ ...d, subDivisionPosition: pos }))}
-                          className={`py-2 px-3 rounded-lg border text-sm font-bold transition-colors cursor-pointer ${
-                            draft.subDivisionPosition === pos
-                              ? pos === '1st'
-                                ? 'bg-amber-600 text-white border-amber-600'
-                                : 'bg-ochre-deep text-white border-ochre-deep'
-                              : 'bg-white text-ink border-line hover:bg-surface'
-                          }`}
-                        >
-                          {pos === '1st' ? '1st Position (১ম)' : '2nd Position (২য়)'}
-                        </button>
-                      ))}
-                    </div>
                   </div>
 
                   <div>
@@ -2858,22 +3071,26 @@ export function RegisterPage({
                         <button
                           key={g}
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            const isValidForGender = (eid: string) => {
+                              if (!eid) return false;
+                              const ev = portalConfig.events.find((item) => item.id === eid);
+                              const slotKey = `${draft.groupCode}__${g}__${eid}`;
+                              const holders = takenEventSlotsForGp.get(slotKey) ?? [];
+                              return Boolean(ev && (ev.gender === 'Both' || ev.gender === g) && holders.length < 2);
+                            };
+                            const nextEv1 = isValidForGender(event1Id) ? event1Id : '';
+                            const nextEv2 = isValidForGender(event2Id) && event2Id !== nextEv1 ? event2Id : '';
+                            const nextHas2 = Boolean(showEvent2 && nextEv2);
+                            setEvent1Id(nextEv1);
+                            setEvent2Id(nextEv2);
+                            setShowEvent2(nextHas2);
                             setDraft((d) => ({
                               ...d,
                               gender: g,
-                              eventIds: d.eventIds.filter((eid) => {
-                                const ev = portalConfig.events.find((item) => item.id === eid);
-                                const slotKey = `${d.groupCode}__${g}__${eid}`;
-                                const holders = takenEventSlotsForGp.get(slotKey) ?? [];
-                                return (
-                                  ev &&
-                                  (ev.gender === 'Both' || ev.gender === g) &&
-                                  holders.length < 2
-                                );
-                              }),
-                            }))
-                          }
+                              eventIds: [nextEv1, ...(nextHas2 && nextEv2 ? [nextEv2] : [])].filter(Boolean),
+                            }));
+                          }}
                           className={`py-2 px-3 rounded-lg border text-sm font-semibold transition-colors cursor-pointer ${
                             draft.gender === g
                               ? 'bg-ochre-deep text-white border-ochre-deep'
@@ -2893,13 +3110,18 @@ export function RegisterPage({
                         <button
                           key={code}
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            if (draft.groupCode !== code) {
+                              setEvent1Id('');
+                              setShowEvent2(false);
+                              setEvent2Id('');
+                            }
                             setDraft((d) => ({
                               ...d,
                               groupCode: code,
                               eventIds: d.groupCode === code ? d.eventIds : [],
-                            }))
-                          }
+                            }));
+                          }}
                           className={`py-2 px-2 rounded-lg border text-sm font-semibold transition-colors cursor-pointer ${
                             draft.groupCode === code
                               ? 'bg-saffron text-white border-saffron'
@@ -3008,122 +3230,286 @@ export function RegisterPage({
                   </div>
                 </div>
 
-                {/* Event Selection Checkboxes (Strict Group A/B/C Rules + Max 2 per Event: 1st & 2nd Position) */}
-                <div className="pt-2 border-t border-line space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-ochre-deep">
-                      Select Events — Group {draft.groupCode} ({draft.gender}) · {draft.subDivisionPosition || '1st'} Position *
-                    </span>
-                    <span className="text-xs font-semibold text-saffron">
-                      {draft.groupCode === 'A'
-                        ? 'Max 2 Track/Field OR Yoga only'
-                        : 'Max 2 Track/Field OR Yoga OR Gymnastics'}
-                    </span>
-                  </div>
-                  <div className="rounded-lg bg-surface border border-line px-3 py-2 text-xs text-ink-muted space-y-1">
-                    <div>
-                      <strong className="text-ochre-deep">Official Rule ({draft.gender}):</strong>{' '}
-                      {getGroupEventRuleSummary(draft.groupCode)}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-line/70">
-                      <span className="text-ink-muted">
-                        <strong className="text-ochre-deep">2 Qualifiers Per Event ({activePanchayat.name} Sub-Division):</strong>{' '}
-                        Strictly 1st Position and 2nd Position winners from Sub-Division Sports (2 slots per event) may be entered.
-                      </span>
-                      <span className="font-mono font-bold text-[11px] text-ochre-deep bg-white border border-line px-2 py-0.5 rounded shrink-0">
-                        {activeGroupGenderSlotStats.assigned}/{activeGroupGenderSlotStats.total} Slots Filled · {activeGroupGenderSlotStats.remaining} Open
-                      </span>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                    {eventsForDraftGroup.map((ev) => {
-                      const checked = draft.eventIds.includes(ev.id);
-                      const slotKey = `${draft.groupCode}__${draft.gender}__${ev.id}`;
-                      const slotHolders = takenEventSlotsForGp.get(slotKey) ?? [];
-                      const isFull = slotHolders.length >= 2;
-                      const ruleLockReason = getEventSelectionLockReason(
-                        ev,
-                        draft.eventIds,
-                        draft.groupCode,
-                        portalConfig.events
-                      );
-                      const gpLockReason = isFull
-                        ? `Full (2/2) for ${activePanchayat.name} Sub-Division — ${slotHolders
-                            .map((h) => `${h.position ? `${h.position}: ` : ''}${h.studentName}`)
-                            .join(' & ')}`
-                        : null;
-                      const lockReason = gpLockReason || ruleLockReason;
-                      const disabled = Boolean(lockReason) && !checked;
-                      return (
-                        <label
-                          key={ev.id}
-                          title={lockReason || undefined}
-                          className={`flex items-start gap-2.5 p-3 rounded-lg border text-sm transition-colors ${
-                            checked
-                              ? 'bg-saffron-soft border-saffron text-ochre-deep cursor-pointer'
-                              : isFull
-                                ? 'bg-amber-50/70 border-amber-300/80 text-ink-muted opacity-80 cursor-not-allowed'
-                                : disabled
-                                  ? 'bg-surface/60 border-line/70 text-ink-muted opacity-60 cursor-not-allowed'
-                                  : 'bg-white border-line hover:bg-surface cursor-pointer'
-                          }`}
-                        >
-                          {isFull && !checked ? (
-                            <Lock className="size-4 text-amber-800 shrink-0 mt-0.5" />
-                          ) : (
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              disabled={disabled}
-                              onChange={() => toggleDraftEvent(ev.id)}
-                              className="mt-0.5 accent-saffron disabled:cursor-not-allowed"
-                            />
-                          )}
-                          <span className="min-w-0 flex-1">
-                            <span className="flex items-center justify-between gap-2">
+                {/* Dynamic Qualified Events Section (Minimum 1, Maximum 2 per Student, Independent 1st/2nd Positions) */}
+                {(() => {
+                  const selectedEv1Obj = portalConfig.events.find((e) => e.id === event1Id);
+                  const isEv1NonAthletics = Boolean(selectedEv1Obj && classifySportsEvent(selectedEv1Obj) !== 'athletics');
+                  const alreadyUsedSlotsForStudent = existingRecordsForDraftPen.eventIdSet.size;
+                  const canAddSecondEvent = !isEv1NonAthletics && alreadyUsedSlotsForStudent === 0;
+
+                  const ev1SlotHolders = event1Id
+                    ? takenEventSlotsForGp.get(`${draft.groupCode}__${draft.gender}__${event1Id}`) ?? []
+                    : [];
+                  const ev2SlotHolders = event2Id
+                    ? takenEventSlotsForGp.get(`${draft.groupCode}__${draft.gender}__${event2Id}`) ?? []
+                    : [];
+
+                  const renderPositionPicker = (
+                    posValue: '1st' | '2nd',
+                    onSelectPos: (pos: '1st' | '2nd') => void,
+                    holders: Array<{ studentName: string; position: SubDivisionPosition }>
+                  ) => (
+                    <div className="grid grid-cols-2 gap-2">
+                      {(['1st', '2nd'] as const).map((pos) => {
+                        const takenBy = holders.find((h) => h.position && h.position === pos);
+                        const isSelected = posValue === pos;
+                        return (
+                          <button
+                            key={pos}
+                            type="button"
+                            onClick={() => onSelectPos(pos)}
+                            className={`py-2 px-3 rounded-lg border text-left transition-colors cursor-pointer ${
+                              isSelected
+                                ? pos === '1st'
+                                  ? 'bg-amber-600 text-white border-amber-600'
+                                  : 'bg-ochre-deep text-white border-ochre-deep'
+                                : takenBy
+                                  ? 'bg-red-50 border-red-200 text-red-900 hover:bg-red-100/70'
+                                  : 'bg-white text-ink border-line hover:bg-surface'
+                            }`}
+                          >
+                            <span className="block text-xs sm:text-sm font-bold">
+                              {pos === '1st' ? '1st Position (১ম)' : '2nd Position (২য়)'}
+                            </span>
+                            {takenBy ? (
                               <span
-                                className={`block font-semibold text-xs sm:text-sm leading-tight ${
-                                  isFull && !checked ? 'line-through text-ink-muted' : ''
+                                className={`block text-[10px] truncate mt-0.5 ${
+                                  isSelected ? 'text-white/90' : 'text-red-700 font-semibold'
                                 }`}
                               >
-                                {ev.id === 'a-shuttle-race' ? `${ev.name} (Crouch / Normal Start)` : ev.name}
+                                Filled: {takenBy.studentName}
                               </span>
+                            ) : (
                               <span
-                                className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                                  isFull
-                                    ? 'bg-amber-200/80 text-amber-950'
-                                    : slotHolders.length === 1
-                                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                                      : 'bg-surface text-ink-muted'
+                                className={`block text-[10px] mt-0.5 ${
+                                  isSelected ? 'text-white/85' : 'text-emerald-700 font-medium'
                                 }`}
                               >
-                                {slotHolders.length}/2
+                                Open
                               </span>
-                            </span>
-                            <span className="block text-[11px] text-ink-muted">
-                              {ev.nameBn} · {ev.scheduleTime}
-                            </span>
-                            {slotHolders.length > 0 && !checked ? (
-                              <span className="block text-[10px] font-semibold text-amber-900 mt-1">
-                                {isFull ? 'Full: ' : 'Filled: '}
-                                {slotHolders
-                                  .map((h) => `${h.position ? `${h.position} ` : ''}${h.studentName}`)
-                                  .join(' · ')}
-                                {!isFull && slotHolders[0].position
-                                  ? ` (${slotHolders[0].position === '1st' ? '2nd' : '1st'} open)`
-                                  : ''}
-                              </span>
-                            ) : disabled && ruleLockReason ? (
-                              <span className="block text-[10px] font-semibold text-red-700 mt-0.5">
-                                {ruleLockReason}
-                              </span>
-                            ) : null}
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+
+                  return (
+                    <div className="pt-3 border-t border-line space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="text-sm font-bold text-ochre-deep block">
+                            Qualified Events — Group {draft.groupCode} ({draft.gender}) *
                           </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
+                          <span className="text-xs text-ink-muted">
+                            Minimum 1 event, maximum 2 events per student · Select independent Subdivision Rank (1st or 2nd) for each event
+                          </span>
+                        </div>
+                        <span className="font-mono font-bold text-[11px] text-ochre-deep bg-surface border border-line px-2.5 py-1 rounded shrink-0">
+                          {activeGroupGenderSlotStats.assigned}/{activeGroupGenderSlotStats.total} Group Slots Filled · {activeGroupGenderSlotStats.remaining} Open
+                        </span>
+                      </div>
+
+                      <div className="rounded-lg bg-surface border border-line px-3 py-2 text-xs text-ink-muted">
+                        <strong className="text-ochre-deep">Official Rule ({draft.gender}):</strong>{' '}
+                        {getGroupEventRuleSummary(draft.groupCode)}
+                      </div>
+
+                      {/* Event 1 (Required) */}
+                      <div className="rounded-xl border border-saffron/35 bg-saffron-soft/20 p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold uppercase tracking-wider text-ochre-deep">
+                            Event 1 (Required)
+                          </span>
+                          <span className="text-[11px] text-ink-muted font-medium">
+                            Saved as separate record: <code className="font-mono">BSP_Event1</code>
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                          <div>
+                            <FieldLabel en="Select Event 1" bn="প্রথম ইভেন্ট নির্বাচন করুন" required />
+                            <select
+                              value={event1Id}
+                              onChange={(e) => {
+                                const nextEv1 = e.target.value;
+                                const holders = nextEv1
+                                  ? takenEventSlotsForGp.get(`${draft.groupCode}__${draft.gender}__${nextEv1}`) ?? []
+                                  : [];
+                                let nextPos1 = event1Pos;
+                                if (holders.some((h) => h.position === nextPos1)) {
+                                  const alt = nextPos1 === '1st' ? '2nd' : '1st';
+                                  if (!holders.some((h) => h.position === alt)) {
+                                    nextPos1 = alt;
+                                  }
+                                }
+                                const nextEvObj = portalConfig.events.find((ev) => ev.id === nextEv1);
+                                const clearEv2 =
+                                  nextEv1 === event2Id ||
+                                  Boolean(nextEvObj && classifySportsEvent(nextEvObj) !== 'athletics');
+                                syncQualifiedEvents(
+                                  nextEv1,
+                                  nextPos1,
+                                  clearEv2 ? false : showEvent2,
+                                  clearEv2 ? '' : event2Id,
+                                  event2Pos
+                                );
+                                setStudentFormErrors([]);
+                              }}
+                              className="w-full px-3 py-2.5 rounded-lg border border-line bg-white text-sm font-medium focus:outline-none focus:border-saffron"
+                            >
+                              <option value="">-- Select Event 1 (Required) --</option>
+                              {eventsForDraftGroup.map((ev) => {
+                                const holders = takenEventSlotsForGp.get(`${draft.groupCode}__${draft.gender}__${ev.id}`) ?? [];
+                                const isFull = holders.length >= 2;
+                                const alreadyHasThisForStudent = existingRecordsForDraftPen.eventIdSet.has(ev.id);
+                                const sameAsEv2 = showEvent2 && event2Id === ev.id;
+                                const disabled = (isFull && ev.id !== event1Id) || alreadyHasThisForStudent || sameAsEv2;
+                                const statusTag = alreadyHasThisForStudent
+                                  ? 'Already registered for this student'
+                                  : sameAsEv2
+                                    ? 'Selected in Event 2'
+                                    : isFull
+                                      ? 'Full (2/2)'
+                                      : holders.length === 1
+                                        ? `${holders[0].position || '1'} filled · ${holders[0].position === '1st' ? '2nd' : '1st'} open`
+                                        : '1st & 2nd open';
+                                const labelName = ev.id === 'a-shuttle-race' ? `${ev.name} (Crouch / Normal Start)` : ev.name;
+                                return (
+                                  <option key={ev.id} value={ev.id} disabled={disabled}>
+                                    {labelName} ({ev.nameBn}) — {statusTag}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </div>
+
+                          <div>
+                            <FieldLabel en="Event 1 Subdivision Position" bn="ইভেন্ট ১-এ মহকুমার স্থান" required />
+                            {renderPositionPicker(
+                              event1Pos,
+                              (pos) => syncQualifiedEvents(event1Id, pos, showEvent2, event2Id, event2Pos),
+                              ev1SlotHolders
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* + Add 2nd Event Button OR Event 2 Card */}
+                      {!showEvent2 ? (
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <button
+                            type="button"
+                            disabled={!canAddSecondEvent}
+                            onClick={() => {
+                              syncQualifiedEvents(event1Id, event1Pos, true, '', '1st');
+                              setStudentFormErrors([]);
+                            }}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-saffron bg-white text-saffron text-xs sm:text-sm font-bold hover:bg-saffron-soft disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                          >
+                            <Plus className="size-4" />
+                            + Add 2nd Event for this Student
+                          </button>
+                          <span className="text-[11px] text-ink-muted">
+                            {alreadyUsedSlotsForStudent >= 2
+                              ? 'This student already reached the 2-event maximum.'
+                              : alreadyUsedSlotsForStudent === 1
+                                ? 'This student already has 1 registered event — adding Event 1 reaches the 2-event maximum.'
+                                : isEv1NonAthletics
+                                  ? 'Yoga and Gymnastics are single-event categories and cannot be combined with a 2nd event.'
+                                  : 'Optional: Register a 2nd event (1st+1st, 1st+2nd, or 2nd+2nd) in one submission.'}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-ochre/35 bg-surface/80 p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-ochre-deep">
+                              Event 2 (Optional — Must be different from Event 1)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                syncQualifiedEvents(event1Id, event1Pos, false, '', '1st');
+                                setStudentFormErrors([]);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-red-200 bg-red-50 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer"
+                            >
+                              <X className="size-3.5" />
+                              Remove 2nd Event
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                            <div>
+                              <FieldLabel en="Select Event 2" bn="দ্বিতীয় ইভেন্ট নির্বাচন করুন" required />
+                              <select
+                                value={event2Id}
+                                onChange={(e) => {
+                                  const nextEv2 = e.target.value;
+                                  const holders = nextEv2
+                                    ? takenEventSlotsForGp.get(`${draft.groupCode}__${draft.gender}__${nextEv2}`) ?? []
+                                    : [];
+                                  let nextPos2 = event2Pos;
+                                  if (holders.some((h) => h.position === nextPos2)) {
+                                    const alt = nextPos2 === '1st' ? '2nd' : '1st';
+                                    if (!holders.some((h) => h.position === alt)) {
+                                      nextPos2 = alt;
+                                    }
+                                  }
+                                  syncQualifiedEvents(event1Id, event1Pos, true, nextEv2, nextPos2);
+                                  setStudentFormErrors([]);
+                                }}
+                                className="w-full px-3 py-2.5 rounded-lg border border-line bg-white text-sm font-medium focus:outline-none focus:border-saffron"
+                              >
+                                <option value="">-- Select Event 2 (Different from Event 1) --</option>
+                                {eventsForDraftGroup
+                                  .filter((ev) => ev.id !== event1Id)
+                                  .map((ev) => {
+                                    const holders = takenEventSlotsForGp.get(`${draft.groupCode}__${draft.gender}__${ev.id}`) ?? [];
+                                    const isFull = holders.length >= 2;
+                                    const alreadyHasThisForStudent = existingRecordsForDraftPen.eventIdSet.has(ev.id);
+                                    const ruleLockReason = getEventSelectionLockReason(
+                                      ev,
+                                      event1Id ? [event1Id] : [],
+                                      draft.groupCode,
+                                      portalConfig.events
+                                    );
+                                    const disabled =
+                                      (isFull && ev.id !== event2Id) ||
+                                      alreadyHasThisForStudent ||
+                                      Boolean(ruleLockReason);
+                                    const statusTag = alreadyHasThisForStudent
+                                      ? 'Already registered'
+                                      : ruleLockReason
+                                        ? ruleLockReason
+                                        : isFull
+                                          ? 'Full (2/2)'
+                                          : holders.length === 1
+                                            ? `${holders[0].position || '1'} filled · ${holders[0].position === '1st' ? '2nd' : '1st'} open`
+                                            : '1st & 2nd open';
+                                    const labelName = ev.id === 'a-shuttle-race' ? `${ev.name} (Crouch / Normal Start)` : ev.name;
+                                    return (
+                                      <option key={ev.id} value={ev.id} disabled={disabled}>
+                                        {labelName} ({ev.nameBn}) — {statusTag}
+                                      </option>
+                                    );
+                                  })}
+                              </select>
+                            </div>
+
+                            <div>
+                              <FieldLabel en="Event 2 Subdivision Position" bn="ইভেন্ট ২-এ মহকুমার স্থান" required />
+                              {renderPositionPicker(
+                                event2Pos,
+                                (pos) => syncQualifiedEvents(event1Id, event1Pos, true, event2Id, pos),
+                                ev2SlotHolders
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Confirmed Gymnastics Younger-Playing-Up Notice */}
                 {draftIsGymnasticsYoungerEligible && (
@@ -3248,10 +3634,10 @@ export function RegisterPage({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="font-display text-lg font-bold text-ochre-deep">
-                      Participants Added for {activePanchayat.name} ({students.length})
+                      Event Entries Added for {activePanchayat.name} ({students.length} Event{students.length === 1 ? '' : 's'} · {uniqueDraftStudentCount} Student{uniqueDraftStudentCount === 1 ? '' : 's'})
                     </h3>
                     <p className="text-xs text-ink-muted">
-                      {enteredSchools.length} unique {enteredSchools.length === 1 ? 'school' : 'schools'} represented so far
+                      {enteredSchools.length} unique {enteredSchools.length === 1 ? 'school' : 'schools'} represented so far · Each qualified event is stored as its own composite BSP+Event record
                     </p>
                   </div>
                   {duplicatePens.length > 0 && (
@@ -3335,13 +3721,21 @@ export function RegisterPage({
                               <button
                                 type="button"
                                 onClick={() => {
+                                  const pos1: '1st' | '2nd' = s.subDivisionPosition === '2nd' ? '2nd' : '1st';
+                                  const ev1 = s.eventIds[0] || '';
+                                  const ev2 = s.eventIds[1] || '';
                                   setDraft({
                                     ...s,
-                                    subDivisionPosition: s.subDivisionPosition || '1st',
+                                    subDivisionPosition: pos1,
                                     circleName: s.circleName || '',
                                     extraordinaryOverride: s.extraordinaryOverride || 'none',
                                     extraordinaryReason: s.extraordinaryReason || '',
                                   });
+                                  setEvent1Id(ev1);
+                                  setEvent1Pos(pos1);
+                                  setShowEvent2(Boolean(ev2));
+                                  setEvent2Id(ev2);
+                                  setEvent2Pos('1st');
                                   setEditingLocalId(s.localId);
                                   setStudentFormErrors([]);
                                   window.scrollTo({ top: 0, behavior: 'smooth' });

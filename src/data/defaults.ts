@@ -970,13 +970,36 @@ export function validateStudentEntry(
   };
 }
 
-export function detectDuplicatePenIds(students: Array<{ penId: string }>): string[] {
-  const counts = new Map<string, number>();
+export function detectDuplicatePenIds(
+  students: Array<{ penId: string; eventIds?: string[] }>
+): string[] {
+  const byPen = new Map<string, { recordCount: number; seenEvents: Set<string>; hasDupEvent: boolean }>();
   for (const s of students) {
     const key = normalizePenId(s.penId);
-    if (/^\d{14}$/.test(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
+    if (!/^\d{14}$/.test(key)) continue;
+    const entry = byPen.get(key) ?? { recordCount: 0, seenEvents: new Set<string>(), hasDupEvent: false };
+    entry.recordCount += 1;
+    const evs = Array.isArray(s.eventIds) ? s.eventIds : [];
+    for (const eid of evs) {
+      if (entry.seenEvents.has(eid)) {
+        entry.hasDupEvent = true;
+      }
+      entry.seenEvents.add(eid);
+    }
+    byPen.set(key, entry);
   }
-  return [...counts.entries()].filter(([, count]) => count > 1).map(([pen]) => pen);
+  return [...byPen.entries()]
+    .filter(
+      ([, info]) =>
+        info.hasDupEvent ||
+        info.seenEvents.size > 2 ||
+        (info.seenEvents.size === 0 && info.recordCount > 2)
+    )
+    .map(([pen]) => pen);
+}
+
+export function makeStudentEventDocId(bspId: string, eventId: string): string {
+  return sanitizeDocId(`${normalizePenId(bspId)}_${eventId}`);
 }
 
 export function generateRefCode(circleCode?: string): string {

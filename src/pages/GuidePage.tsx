@@ -110,8 +110,8 @@ export function GuidePage({ onNavigate }: { onNavigate: (route: AppRoute) => voi
               text: `A student who has already participated ${portalConfig.maxStateParticipations} or more times in the State Primary Sports Meet is flagged for eligibility scrutiny.`,
             },
             {
-              title: 'Unique Banglarshiksha ID / PEN',
-              text: 'Every student must carry a valid, unique Banglarshiksha Student ID (BSP ID / PEN). Duplicate IDs across entries are automatically highlighted.',
+              title: 'Compulsory 14-Digit Banglar Shiksha Student Code (BSP ID)',
+              text: 'Every participant must have a valid, unique 14-digit numeric Banglar Shiksha Student Code (BSP ID). Entries without a valid 14-digit number or marked NA are not accepted. Duplicate IDs across entries are automatically highlighted.',
             },
             {
               title: 'Championship Points System',

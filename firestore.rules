@@ -330,11 +330,7 @@ service cloud.firestore {
         && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
         && data.className is string && data.className.size() >= 1 && data.className.size() <= 30
         && (!('fatherName' in data) || (data.fatherName is string && data.fatherName.size() <= 120))
-        && data.penId is string && (
-          data.penId == 'NA' || (
-            data.penId.size() >= 4 && data.penId.size() <= 32 && data.penId.matches('^[a-zA-Z0-9\\-]+$')
-          )
-        )
+        && data.penId is string
         && data.dob is string && data.dob.size() == 10 && data.dob.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && data.gender in ['Boys', 'Girls']
         && data.groupCode in ['A', 'B', 'C']
@@ -347,6 +343,10 @@ service cloud.firestore {
         && (!('extraordinaryApprovedBy' in data) || (data.extraordinaryApprovedBy is string && data.extraordinaryApprovedBy.size() <= 120))
         && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 75000))
         && data.updatedAt == request.time;
+    }
+
+    function isValidBspId(val) {
+      return val is string && val.size() == 14 && val.matches('^[0-9]{14}$');
     }
 
     function isValidTracking(data, refCode) {
@@ -981,6 +981,7 @@ service cloud.firestore {
       );
       allow create: if isValidId(studentId)
         && isValidStudent(incoming())
+        && isValidBspId(incoming().penId)
         && incoming().createdAt == request.time
         && existsAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId))
         && (
@@ -1004,6 +1005,7 @@ service cloud.firestore {
       allow update: if isAdminOrSi()
         && isValidId(studentId)
         && isValidStudent(incoming())
+        && (isValidBspId(incoming().penId) || incoming().penId == existing().penId)
         && incoming().createdAt == existing().createdAt
         && incoming().registrationId == existing().registrationId
         && incoming().refCode == existing().refCode

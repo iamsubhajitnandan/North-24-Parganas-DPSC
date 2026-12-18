@@ -264,7 +264,7 @@ export function ChandparaExcelPanel({
         const uniqueSchools = new Set<string>();
 
         const prepared = validRows.map((row, idx) => {
-          const cleanPen = normalizePenId(row.penId || 'NA').slice(0, 32);
+          const cleanPen = normalizePenId(row.penId).slice(0, 14);
           const cleanSchool = row.schoolName.trim().slice(0, 160);
           const cleanWarnings = row.warnings.slice(0, 10).map((w) => w.slice(0, 240));
           uniqueSchools.add(cleanSchool.toLowerCase());
@@ -444,7 +444,7 @@ export function ChandparaExcelPanel({
         }
 
         const newPrepared = validRows.map((row, idx) => {
-          const cleanPen = normalizePenId(row.penId || 'NA').slice(0, 32);
+          const cleanPen = normalizePenId(row.penId).slice(0, 14);
           const cleanSchool = row.schoolName.trim().slice(0, 160);
           const cleanWarnings = row.warnings.slice(0, 10).map((w) => w.slice(0, 240));
           const studentId = sanitizeDocId(
@@ -502,7 +502,7 @@ export function ChandparaExcelPanel({
                   schoolName: s.schoolName,
                   className: s.className,
                   fatherName: s.fatherName || '',
-                  penId: s.penId || 'NA',
+                  penId: s.penId || '',
                   dob: s.dob,
                   gender: s.gender,
                   groupCode: s.groupCode,
@@ -646,7 +646,7 @@ export function ChandparaExcelPanel({
               Chandpara GP Participants Excel Sheet — Download &amp; Upload
             </h2>
             <p className="text-xs text-ink-muted max-w-3xl leading-relaxed">
-              Download the official <strong>Chandpara GP (.xlsx)</strong> Excel template or current Chandpara GP participants workbook directly from Admin Login, fill or edit participant details in Excel (Name, Father&apos;s Name, School, Class, DOB, Gender, Group, Events, Banglarshiksha ID/PEN), and upload it back to automatically validate and save to Firestore.
+              Download the official <strong>Chandpara GP (.xlsx)</strong> Excel template or current Chandpara GP participants workbook directly from Admin Login, fill or edit participant details in Excel (Name, Father&apos;s Name, School, Class, DOB, Gender, Group, Events, 14-Digit Banglar Shiksha Code (BSP ID)), and upload it back to automatically validate and save to Firestore.
             </p>
           </div>
 

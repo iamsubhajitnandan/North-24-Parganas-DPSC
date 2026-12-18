@@ -374,7 +374,7 @@ export function AdminUniversalRegistrationPanel({
       return;
     }
 
-    const cleanedPen = normalizePenId(stuPenId || 'NA');
+    const cleanedPen = normalizePenId(stuPenId);
     const validation = validateStudentEntry(
       {
         fullName: stuFullName,
@@ -1166,13 +1166,19 @@ export function AdminUniversalRegistrationPanel({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-ochre-deep mb-1">Banglarshiksha ID / PEN *</label>
+                <label className="block text-xs font-bold text-ochre-deep mb-1">
+                  14-Digit Banglar Shiksha Code (BSP ID) *
+                </label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   required
+                  minLength={14}
+                  maxLength={14}
+                  pattern="[0-9]{14}"
                   value={stuPenId}
-                  onChange={(e) => setStuPenId(e.target.value)}
-                  placeholder="PEN ID or NA"
+                  onChange={(e) => setStuPenId(e.target.value.replace(/\D/g, '').slice(0, 14))}
+                  placeholder="14-digit numeric BSP ID"
                   className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm font-mono focus:outline-none focus:border-saffron"
                 />
               </div>

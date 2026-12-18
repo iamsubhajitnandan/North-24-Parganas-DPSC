@@ -1427,7 +1427,7 @@ export function AdminConsolePage({
         data.subDivisionPosition === '1st' || data.subDivisionPosition === '2nd' ? data.subDivisionPosition : '';
       const safeClassName = data.className.trim().slice(0, 30);
       const safeFatherName = data.fatherName.trim().slice(0, 120);
-      const safePenId = normalizePenId(data.penId).slice(0, 32);
+      const safePenId = normalizePenId(data.penId).slice(0, 14);
       const safeChest = data.chestNumber.trim().slice(0, 24);
       const safeEvents = data.eventIds.slice(0, 6);
       const safeWarnings = data.warnings.slice(0, 10);
@@ -2026,7 +2026,7 @@ export function AdminConsolePage({
             doc(db, 'students', effectiveSnap.studentId),
             {
               ...prev,
-              penId: normalizePenId(prev.penId || 'NA'),
+              penId: normalizePenId(prev.penId || ''),
               extraordinaryOverride: prev.extraordinaryOverride || 'none',
               extraordinaryReason: prev.extraordinaryReason || '',
               createdAt: serverTimestamp(),
@@ -2052,7 +2052,7 @@ export function AdminConsolePage({
           const del = effectiveSnap.deleted;
           await setDoc(doc(db, 'students', effectiveSnap.studentId), {
             ...del,
-            penId: normalizePenId(del.penId || 'NA'),
+            penId: /^\d{14}$/.test(normalizePenId(del.penId || '')) ? normalizePenId(del.penId || '') : '00000000000000',
             extraordinaryOverride: del.extraordinaryOverride || 'none',
             extraordinaryReason: del.extraordinaryReason || '',
             createdAt: serverTimestamp(),
@@ -2142,7 +2142,7 @@ export function AdminConsolePage({
           const { id: regId, ...regBody } = effectiveSnap.registration;
           const restoredStudents: StudentEntry[] = effectiveSnap.students.map((s) => ({
             ...s,
-            penId: normalizePenId(s.penId || 'NA'),
+            penId: /^\d{14}$/.test(normalizePenId(s.penId || '')) ? normalizePenId(s.penId || '') : '00000000000000',
             extraordinaryOverride: s.extraordinaryOverride || 'none',
             extraordinaryReason: s.extraordinaryReason || '',
           }));
@@ -2482,7 +2482,7 @@ export function AdminConsolePage({
           fullName: s.fullName,
           className: s.className || 'Class IV',
           fatherName: s.fatherName || '',
-          penId: normalizePenId(s.penId || 'NA'),
+          penId: /^\d{14}$/.test(normalizePenId(s.penId || '')) ? normalizePenId(s.penId || '') : '00000000000000',
           dob: s.dob,
           gender: s.gender,
           groupCode: s.groupCode,
@@ -2556,7 +2556,7 @@ export function AdminConsolePage({
           fullName: s.fullName,
           className: s.className || 'Class IV',
           fatherName: '',
-          penId: 'NA',
+          penId: '00000000000000',
           dob: s.dob || '2016-01-01',
           gender: s.gender,
           groupCode: s.groupCode,
@@ -2641,7 +2641,7 @@ export function AdminConsolePage({
           { panchayatName: gp.name, refCode: cleanRef, registrationId: targetRegId }
         );
         showToast(
-          `Recovered ${cleanRef} (${roster.schoolName}) with ${recoveredStudents.length} participant(s) from surviving Field Roster! Note: PEN IDs were set to NA — please verify.`
+          `Recovered ${cleanRef} (${roster.schoolName}) with ${recoveredStudents.length} participant(s) from surviving Field Roster! Please update each student's 14-digit BSP ID.`
         );
         return;
       }
@@ -2745,7 +2745,7 @@ export function AdminConsolePage({
           fullName: a.studentName || a.fullName,
           className: 'Class IV',
           fatherName: '',
-          penId: 'NA',
+          penId: '00000000000000',
           dob: '2016-01-01',
           gender: a.gender,
           groupCode: a.groupCode,

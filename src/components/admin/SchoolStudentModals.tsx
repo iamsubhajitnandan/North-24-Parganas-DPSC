@@ -550,27 +550,22 @@ export function StudentModal({
               </select>
             </div>
             <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="block text-xs font-semibold text-ink-muted">Banglarshiksha ID / PEN *</label>
-                <button
-                  type="button"
-                  onClick={() => setPenId('NA')}
-                  className="text-[10px] font-bold text-saffron hover:underline cursor-pointer"
-                >
-                  Write NA
-                </button>
-              </div>
+              <label className="block text-xs font-semibold text-ink-muted mb-1">
+                14-Digit Banglar Shiksha Code (BSP ID) *
+              </label>
               <input
                 type="text"
+                inputMode="numeric"
                 required
-                minLength={2}
-                maxLength={32}
-                placeholder="ID or write NA if unavailable"
+                minLength={14}
+                maxLength={14}
+                pattern="[0-9]{14}"
+                placeholder="Enter 14-digit numeric BSP ID"
                 value={penId}
-                onChange={(e) => setPenId(e.target.value)}
+                onChange={(e) => setPenId(e.target.value.replace(/\D/g, '').slice(0, 14))}
                 className="w-full px-3 py-2 rounded-lg border border-line text-sm font-mono"
               />
-              <p className="text-[10px] text-ink-muted mt-0.5">Mandatory — write NA if unavailable now</p>
+              <p className="text-[10px] text-ink-muted mt-0.5">Compulsory — exact 14 numeric digits only (0–9)</p>
             </div>
             <div>
               <label className="block text-xs font-semibold text-ink-muted mb-1">Date of Birth *</label>

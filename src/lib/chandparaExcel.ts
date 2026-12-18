@@ -3,6 +3,7 @@ import {
   autoDetectGroup,
   DEFAULT_PANCHAYATS,
   formatDobSlash,
+  isValidPenIdValue,
   normalizePenId,
   validateStudentEntry,
 } from '../data/defaults';
@@ -93,14 +94,14 @@ function buildInstructionRows(config: PortalConfig): (string | number)[][] {
     ['4.', 'Class accepted values: PP, Class I, Class II, Class III, Class IV, Class V (you may also type 1, 2, 3, 4, 5 or I, II, III, IV, V).'],
     ['5.', 'Event Rules — Group A (DOB 01/01/2019 to Onwards): Max 2 Track/Field events (Shuttle Race, 75 Meter Run, Long Jump) OR Yoga only.'],
     ['6.', 'Event Rules — Group B (DOB 01/01/2017 to 31/12/2018) & Group C (DOB 01/01/2015 to 31/12/2016): Max 2 Track/Field events (100 Meter Run, 200 Meter Run, Long Jump, High Jump) OR Yoga only OR Gymnastic only.'],
-    ['7.', 'Banglarshiksha ID / PEN: Enter 4–32 alphanumeric characters, or leave blank (automatically set to NA).'],
+    ['7.', '14-Digit Banglar Shiksha Student Code (BSP ID): Compulsory — enter exact 14 numeric digits (0–9). NA or letters are not accepted.'],
     ['8.', 'Save the file (.xlsx) and upload it from Admin Login -> Chandpara GP Excel tab.'],
     [],
     ['EXAMPLE ENTRIES (FOR REFERENCE ONLY — DO NOT UPLOAD THIS SHEET)'],
     [...CHANDPARA_EXCEL_HEADERS],
-    [1, 'ARITRA MONDAL', 'SUBIR MONDAL', 'CHANDPARA JR BASIC SCHOOL', 'Class I', '14/03/2019', 'Boys', 'A', '75 Meter Run', 'Long Jump', 'WB2019001234', 0, ''],
-    [2, 'ANANYA SARKAR', 'BIMAL SARKAR', 'CHANDPARA F P SCHOOL', 'Class III', '22/07/2017', 'Girls', 'B', '100 Meter Run', 'High Jump', 'WB2017005678', 0, ''],
-    [3, 'SOUMYA ROY', 'PRADIP ROY', 'CHANDPARA PASCHIMPARA FP', 'Class IV', '05/11/2015', 'Boys', 'C', 'Yoga', '', 'NA', 1, ''],
+    [1, 'ARITRA MONDAL', 'SUBIR MONDAL', 'CHANDPARA JR BASIC SCHOOL', 'Class I', '14/03/2019', 'Boys', 'A', '75 Meter Run', 'Long Jump', '20190332140001', 0, ''],
+    [2, 'ANANYA SARKAR', 'BIMAL SARKAR', 'CHANDPARA F P SCHOOL', 'Class III', '22/07/2017', 'Girls', 'B', '100 Meter Run', 'High Jump', '20170332140002', 0, ''],
+    [3, 'SOUMYA ROY', 'PRADIP ROY', 'CHANDPARA PASCHIMPARA FP', 'Class IV', '05/11/2015', 'Boys', 'C', 'Yoga', '', '20150332140003', 1, ''],
   ];
 }
 
@@ -255,7 +256,7 @@ export function downloadChandparaParticipantsExcel(
       s.groupCode,
       s.eventIds[0] ? eventNameById.get(s.eventIds[0]) || s.eventIds[0] : '',
       s.eventIds[1] ? eventNameById.get(s.eventIds[1]) || s.eventIds[1] : '',
-      s.penId || 'NA',
+      s.penId || '',
       s.previousStateParticipations ?? 0,
       s.chestNumber || '',
     ]),
@@ -664,7 +665,7 @@ export async function parseChandparaExcelFile(
       const groupCode: GroupCode | '' = explicitGroup || autoGroup || '';
 
       const className = normalizeClassValue(rawClass);
-      const penId = normalizePenId(rawPen || 'NA').slice(0, 32);
+      const penId = normalizePenId(rawPen).slice(0, 14);
       const prevNum = Number(rawPrevState);
       const previousStateParticipations = Number.isFinite(prevNum)
         ? Math.max(0, Math.min(5, Math.round(prevNum)))
@@ -735,6 +736,9 @@ export async function parseChandparaExcelFile(
         if (schoolName.length < 2 || schoolName.length > 160) {
           rowErrors.push('School Name must be 2–160 characters.');
         }
+        if (!isValidPenIdValue(penId)) {
+          rowErrors.push('14-digit Banglar Shiksha Student Code (BSP ID) is compulsory (numbers 0–9 only, exact 14 digits).');
+        }
         if (eventIds.length === 0 && unrecognizedEvents.length === 0) {
           rowErrors.push('Select at least one sports event.');
         }
@@ -762,11 +766,11 @@ export async function parseChandparaExcelFile(
       });
     }
 
-    // Detect duplicate non-NA PEN IDs inside the uploaded file
+    // Detect duplicate 14-digit BSP IDs inside the uploaded file
     const penCounts = new Map<string, number>();
     parsedRows.forEach((r) => {
-      const key = r.penId.toUpperCase();
-      if (key && key !== 'NA') {
+      const key = normalizePenId(r.penId);
+      if (/^\d{14}$/.test(key)) {
         penCounts.set(key, (penCounts.get(key) ?? 0) + 1);
       }
     });
@@ -777,8 +781,8 @@ export async function parseChandparaExcelFile(
     if (duplicatePenIds.length > 0) {
       const dupSet = new Set(duplicatePenIds);
       parsedRows.forEach((r) => {
-        if (dupSet.has(r.penId.toUpperCase())) {
-          r.warnings.push(`Duplicate Banglarshiksha ID / PEN (${r.penId}) appears more than once in this sheet.`);
+        if (dupSet.has(normalizePenId(r.penId))) {
+          r.warnings.push(`Duplicate 14-digit BSP ID (${r.penId}) appears more than once in this sheet.`);
         }
       });
     }

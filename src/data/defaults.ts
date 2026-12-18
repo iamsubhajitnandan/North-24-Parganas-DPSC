@@ -612,15 +612,11 @@ export function formatDeadlineLabelFromIstLocal(localVal: string): string {
 }
 
 export function normalizePenId(raw: string): string {
-  const trimmed = (raw || '').trim();
-  if (/^n\/?a$/i.test(trimmed)) return 'NA';
-  return trimmed;
+  return (raw || '').trim().replace(/\s+/g, '');
 }
 
 export function isValidPenIdValue(raw: string): boolean {
-  const normalized = normalizePenId(raw);
-  if (normalized === 'NA') return true;
-  return /^[a-zA-Z0-9\-]{4,32}$/.test(normalized);
+  return /^\d{14}$/.test(normalizePenId(raw));
 }
 
 export function formatDob(isoDate: string): string {
@@ -773,7 +769,7 @@ export function validateStudentEntry(
     errors.push('Enter the participant’s School Name (2–160 characters).');
   }
   if (!isValidPenIdValue(penId)) {
-    errors.push('Banglarshiksha ID / PEN is mandatory (4–32 alphanumeric characters, or write NA if unavailable).');
+    errors.push('14-digit Banglar Shiksha Student Code (BSP ID) is compulsory (numbers 0–9 only, exact 14 digits).');
   }
 
   const hasValidDob = /^\d{4}-\d{2}-\d{2}$/.test(student.dob);
@@ -955,8 +951,8 @@ export function validateStudentEntry(
 export function detectDuplicatePenIds(students: Array<{ penId: string }>): string[] {
   const counts = new Map<string, number>();
   for (const s of students) {
-    const key = normalizePenId(s.penId).toUpperCase();
-    if (key && key !== 'NA') counts.set(key, (counts.get(key) ?? 0) + 1);
+    const key = normalizePenId(s.penId);
+    if (/^\d{14}$/.test(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return [...counts.entries()].filter(([, count]) => count > 1).map(([pen]) => pen);
 }

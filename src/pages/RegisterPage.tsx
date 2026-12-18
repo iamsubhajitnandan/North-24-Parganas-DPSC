@@ -830,7 +830,7 @@ export function RegisterPage({
 
       const uniqueSchools = new Set<string>();
       const preparedStudents = students.map((stu, idx) => {
-        const cleanPen = normalizePenId(stu.penId).slice(0, 32);
+        const cleanPen = normalizePenId(stu.penId).slice(0, 14);
         const check = validateStudentEntry({ ...stu, penId: cleanPen }, portalConfig);
         uniqueSchools.add(stu.schoolName.trim().toLowerCase());
         if (stu.gender === 'Boys') boysCount += 1;
@@ -1817,31 +1817,29 @@ export function RegisterPage({
                   </div>
 
                   <div>
-                    <div className="flex items-start justify-between gap-2 mb-1.5">
-                      <span className="block">
-                        <span className="block text-sm font-semibold text-ink">
-                          Banglarshiksha ID / PEN<span className="text-red-600 ml-0.5">*</span>
-                        </span>
-                        <span className="block text-xs text-ink-muted">বাংলার শিক্ষা আইডি</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setDraft((d) => ({ ...d, penId: 'NA' }))}
-                        className="mt-0.5 px-2 py-0.5 rounded border border-saffron/40 bg-saffron-soft text-[11px] font-bold text-ochre-deep hover:bg-saffron hover:text-white transition-colors cursor-pointer shrink-0"
-                      >
-                        Write NA
-                      </button>
-                    </div>
+                    <FieldLabel
+                      en="14-Digit Banglar Shiksha Code (BSP ID)"
+                      bn="বাংলার শিক্ষা ১৪-অঙ্কের কোড (BSP ID)"
+                      required
+                    />
                     <input
                       type="text"
+                      inputMode="numeric"
                       value={draft.penId}
-                      onChange={(e) => setDraft((d) => ({ ...d, penId: e.target.value }))}
-                      placeholder="e.g. 20191108001234 or write NA"
-                      maxLength={32}
+                      onChange={(e) =>
+                        setDraft((d) => ({
+                          ...d,
+                          penId: e.target.value.replace(/\D/g, '').slice(0, 14),
+                        }))
+                      }
+                      placeholder="Enter 14-digit numeric BSP ID (e.g. 20191108001234)"
+                      minLength={14}
+                      maxLength={14}
+                      pattern="[0-9]{14}"
                       className="w-full px-3 py-2 rounded-lg border border-line text-sm font-mono focus:outline-none focus:border-saffron"
                     />
                     <p className="text-[11px] text-ink-muted mt-1">
-                      Mandatory — if unable to provide right now, type <strong className="font-mono text-ink">NA</strong>.
+                      Compulsory — enter exact <strong className="font-mono text-ink">14 numeric digits</strong> only (0–9).
                     </p>
                   </div>
 

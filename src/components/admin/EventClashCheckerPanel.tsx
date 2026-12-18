@@ -73,16 +73,16 @@ function findClashingStudents(
   const penToEventA = new Set<string>();
   for (const stu of cohort) {
     if (stu.eventIds.includes(eventAId)) {
-      const pen = normalizePenId(stu.penId).toUpperCase();
-      if (pen && pen !== 'NA') penToEventA.add(pen);
+      const pen = normalizePenId(stu.penId);
+      if (/^\d{14}$/.test(pen)) penToEventA.add(pen);
     }
   }
 
   for (const stu of cohort) {
     const inA = stu.eventIds.includes(eventAId);
     const inB = stu.eventIds.includes(eventBId);
-    const pen = normalizePenId(stu.penId).toUpperCase();
-    const penClash = inB && pen !== '' && pen !== 'NA' && penToEventA.has(pen);
+    const pen = normalizePenId(stu.penId);
+    const penClash = inB && /^\d{14}$/.test(pen) && penToEventA.has(pen);
     if ((inA && inB) || penClash) {
       if (!seenIds.has(stu.id)) {
         seenIds.add(stu.id);

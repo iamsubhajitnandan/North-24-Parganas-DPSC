@@ -191,6 +191,114 @@ export async function dispatchSchoolPdfEmail(payload: SchoolEmailPayload): Promi
   }
 }
 
+export interface SubdivisionCredentialsEmailPayload {
+  toEmail: string;
+  subdivisionName: string;
+  coordinatorName?: string;
+  userId: string;
+  password: string;
+  portalUrl: string;
+  isReset?: boolean;
+}
+
+export function buildSubdivisionCredentialsEmailDraft(payload: SubdivisionCredentialsEmailPayload) {
+  const coordLabel =
+    payload.coordinatorName?.trim() || `Host Circle Co-Ordinator (${payload.subdivisionName} Sub-Division)`;
+  const subject = `[North 24 Parganas 42nd Annual Sports 2026] ${
+    payload.isReset ? 'Updated ' : ''
+  }Host Circle Login Credentials — ${payload.subdivisionName} Sub-Division`;
+  const lines = [
+    `Dear ${coordLabel},`,
+    '',
+    `The North 24 Parganas DPSC District Sports Committee has issued your official Host Circle login credentials for ${payload.subdivisionName} Sub-Division participant entry:`,
+    '',
+    `Sub-Division: ${payload.subdivisionName} Sub-Division`,
+    `User ID (No @ needed): ${payload.userId}`,
+    `Password: ${payload.password}`,
+    `Portal Link: ${payload.portalUrl}`,
+    '',
+    'Instructions:',
+    '1. Open the Participant Entry portal link and sign in with User ID and Password only.',
+    '2. Add, edit, or delete participants individually as Draft entries across the 32 events (max 2 per event = 64 slots, compulsory 14-digit Banglar Shiksha Student Code / BSP ID).',
+    '3. Review and click "Final Submit All to DPSC" to lock the roster and generate official printable PDFs.',
+    '',
+    'Regards,',
+    'North 24 Parganas DPSC Sports Committee (42nd Annual Sports 2026)',
+  ];
+  return { subject, textBody: lines.join('\n') };
+}
+
+export async function dispatchSubdivisionCredentialsEmail(
+  payload: SubdivisionCredentialsEmailPayload,
+  idToken: string
+): Promise<{
+  sent: boolean;
+  configured: boolean;
+  message: string;
+  mailtoHref: string;
+}> {
+  const { subject, textBody } = buildSubdivisionCredentialsEmailDraft(payload);
+  const mailtoHref = buildMailtoHref(payload.toEmail, subject, textBody);
+
+  try {
+    const res = await fetch('/api/email/send-subdivision-credentials', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const text = await res.text();
+    let parsed: { sent?: boolean; configured?: boolean; error?: string; toEmail?: string } | null = null;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return {
+        sent: false,
+        configured: false,
+        message: `Email server returned an unexpected response (HTTP ${res.status}). Use Copy Login Details or Open Email Draft.`,
+        mailtoHref,
+      };
+    }
+
+    if (res.ok && parsed?.sent) {
+      return {
+        sent: true,
+        configured: true,
+        message: `User ID & Password sent instantly to ${parsed.toEmail || payload.toEmail}.`,
+        mailtoHref,
+      };
+    }
+
+    if (parsed?.configured === false) {
+      return {
+        sent: false,
+        configured: false,
+        message: `Account created, but automatic SMTP email is not configured on the server yet (set SMTP_HOST, SMTP_USER, SMTP_PASS in Secrets). Click "Open Email Draft" or "Copy Login Details" to send to ${payload.toEmail}.`,
+        mailtoHref,
+      };
+    }
+
+    return {
+      sent: false,
+      configured: Boolean(parsed?.configured),
+      message: parsed?.error || `Unable to send credential email automatically (HTTP ${res.status}).`,
+      mailtoHref,
+    };
+  } catch (err) {
+    return {
+      sent: false,
+      configured: false,
+      message: `Email service unavailable${err instanceof Error ? ` (${err.message})` : ''}. Use Open Email Draft or Copy Login Details.`,
+      mailtoHref,
+    };
+  }
+}
+
 export function escapeCsvCell(val: unknown): string {
   const str = String(val ?? '');
   return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;

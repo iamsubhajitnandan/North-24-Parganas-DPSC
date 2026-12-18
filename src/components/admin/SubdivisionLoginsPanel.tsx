@@ -2,27 +2,32 @@ import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Check,
-  CheckCircle2,
   Copy,
   Eye,
   EyeOff,
   KeyRound,
+  Loader2,
   Lock,
+  Mail,
   Power,
   RefreshCw,
+  Send,
   ShieldCheck,
   Sparkles,
   Unlock,
 } from 'lucide-react';
 import { doc, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import {
+  buildSafePortalConfigPayload,
   isValidSubdivisionLoginId,
   normalizeSubdivisionLoginId,
   OFFICIAL_32_EVENT_SLOTS,
+  PORTAL_CONFIG_DOC_ID,
   SUBDIVISION_AUTH_DOMAIN,
   subdivisionLoginIdToAuthEmail,
 } from '../../data/defaults';
-import { createSubdivisionAuthAccount, db, handleFirestoreError } from '../../lib/firebase';
+import { dispatchSubdivisionCredentialsEmail } from '../../lib/emailHelper';
+import { auth, createSubdivisionAuthAccount, db, handleFirestoreError } from '../../lib/firebase';
 import {
   OperationType,
   type ActivityLogActionType,
@@ -108,6 +113,7 @@ export function SubdivisionLoginsPanel({
   const [editingSubId, setEditingSubId] = useState<PanchayatId | null>(null);
   const [userIdInput, setUserIdInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
+  const [hostEmailInput, setHostEmailInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [savingCredentials, setSavingCredentials] = useState(false);
   const [formError, setFormError] = useState<{ message: string; needsFirebaseSetup?: boolean } | null>(null);
@@ -115,8 +121,14 @@ export function SubdivisionLoginsPanel({
   const [busySubId, setBusySubId] = useState<PanchayatId | null>(null);
   const [issuedCredentials, setIssuedCredentials] = useState<{
     subdivisionName: string;
+    coordinatorName: string;
+    hostEmail: string;
     userId: string;
     password: string;
+    isReset: boolean;
+    emailStatus: 'sending' | 'sent' | 'error';
+    emailMessage: string;
+    mailtoHref?: string;
   } | null>(null);
   const [copiedCreds, setCopiedCreds] = useState(false);
 
@@ -177,15 +189,96 @@ export function SubdivisionLoginsPanel({
     );
   }, [subdivisionRows]);
 
-  const openProvisionForm = (subId: PanchayatId, subName: string, currentUserId?: string) => {
+  const openProvisionForm = (
+    subId: PanchayatId,
+    subName: string,
+    currentUserId?: string,
+    currentHostEmail?: string
+  ) => {
     setEditingSubId(subId);
     const suggested = currentUserId
       ? `${currentUserId}2`
       : DEFAULT_USER_ID_SUGGESTION[subName] || normalizeSubdivisionLoginId(subName);
     setUserIdInput(suggested);
     setPasswordInput(generateSubdivisionPassword());
+    setHostEmailInput((currentHostEmail || '').trim().toLowerCase());
     setShowPassword(true);
     setFormError(null);
+  };
+
+  const triggerCredentialEmail = async (params: {
+    toEmail: string;
+    subdivisionName: string;
+    coordinatorName: string;
+    userId: string;
+    password: string;
+    isReset: boolean;
+  }) => {
+    const portalUrl = typeof window !== 'undefined' ? `${window.location.origin}/#register` : '/#register';
+    setIssuedCredentials((prev) =>
+      prev && prev.userId === params.userId
+        ? {
+            ...prev,
+            emailStatus: 'sending',
+            emailMessage: `Sending User ID & Password instantly to ${params.toEmail}...`,
+          }
+        : prev
+    );
+
+    try {
+      const idToken = (await auth.currentUser?.getIdToken()) || '';
+      if (!idToken) {
+        setIssuedCredentials((prev) =>
+          prev && prev.userId === params.userId
+            ? {
+                ...prev,
+                emailStatus: 'error',
+                emailMessage: 'Admin sign-in token unavailable. Please copy or open Email Draft below.',
+              }
+            : prev
+        );
+        return;
+      }
+
+      const emailRes = await dispatchSubdivisionCredentialsEmail(
+        {
+          toEmail: params.toEmail,
+          subdivisionName: params.subdivisionName,
+          coordinatorName: params.coordinatorName,
+          userId: params.userId,
+          password: params.password,
+          portalUrl,
+          isReset: params.isReset,
+        },
+        idToken
+      );
+
+      setIssuedCredentials((prev) =>
+        prev && prev.userId === params.userId
+          ? {
+              ...prev,
+              emailStatus: emailRes.sent ? 'sent' : 'error',
+              emailMessage: emailRes.message,
+              mailtoHref: emailRes.mailtoHref,
+            }
+          : prev
+      );
+
+      if (emailRes.sent) {
+        onShowToast(`Credentials emailed instantly to ${params.toEmail}.`);
+      }
+    } catch (err) {
+      setIssuedCredentials((prev) =>
+        prev && prev.userId === params.userId
+          ? {
+              ...prev,
+              emailStatus: 'error',
+              emailMessage:
+                err instanceof Error ? err.message : 'Failed to dispatch credential email automatically.',
+            }
+          : prev
+      );
+    }
   };
 
   const handleCreateOrResetAccess = async (e: React.FormEvent, subId: PanchayatId, subName: string) => {
@@ -193,6 +286,7 @@ export function SubdivisionLoginsPanel({
     setFormError(null);
 
     const cleanUserId = normalizeSubdivisionLoginId(userIdInput);
+    const cleanHostEmail = hostEmailInput.trim().toLowerCase().slice(0, 160);
     if (!isValidSubdivisionLoginId(cleanUserId)) {
       setFormError({
         message:
@@ -202,6 +296,12 @@ export function SubdivisionLoginsPanel({
     }
     if (passwordInput.length < 6) {
       setFormError({ message: 'Password must be at least 6 characters long.' });
+      return;
+    }
+    if (!/^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/.test(cleanHostEmail)) {
+      setFormError({
+        message: `Enter a valid Host Circle Email ID for ${subName} Sub-Division so the User ID & Password can be emailed instantly.`,
+      });
       return;
     }
 
@@ -223,10 +323,14 @@ export function SubdivisionLoginsPanel({
       // Secondary Firebase Auth instance ('Secondary') provisions user without logging out DPSC Admin
       const { uid } = await createSubdivisionAuthAccount(cleanUserId, passwordInput);
       const existingAcc = subdivisionAccounts[subId];
+      const isResetAction = Boolean(existingAcc?.uid && existingAcc?.userId);
+      const currentSubDiv = portalConfig.panchayats.find((p) => p.id === subId);
+      const coordName = (currentSubDiv?.convenorName || '').trim();
       const draftsCount = draftStudents.filter((s) => s.panchayatId === subId).length;
       const submittedForSub = submittedStudents.filter((s) => s.panchayatId === subId);
 
-      await setDoc(doc(db, 'subdivision_accounts', subId), {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'subdivision_accounts', subId), {
         subdivisionId: subId,
         subdivisionName: subName,
         userId: cleanUserId,
@@ -247,10 +351,38 @@ export function SubdivisionLoginsPanel({
         updatedAt: serverTimestamp(),
       });
 
+      // Keep Host Circle email synced in portalConfig and panchayatCoordinators if newly added/changed
+      if (currentSubDiv && cleanHostEmail !== (currentSubDiv.convenorEmail || '').trim().toLowerCase()) {
+        const updatedPanchayats = portalConfig.panchayats.map((p) =>
+          p.id === subId ? { ...p, convenorEmail: cleanHostEmail } : p
+        );
+        batch.set(
+          doc(db, 'portalConfig', PORTAL_CONFIG_DOC_ID),
+          buildSafePortalConfigPayload({ ...portalConfig, panchayats: updatedPanchayats }, adminUid, serverTimestamp())
+        );
+        batch.set(doc(db, 'panchayatCoordinators', subId), {
+          panchayatId: subId,
+          panchayatName: currentSubDiv.name,
+          coordinatorName: coordName,
+          coordinatorEmail: cleanHostEmail,
+          coordinatorPhone: (currentSubDiv.convenorPhone || '').trim().slice(0, 24),
+          active: true,
+          updatedAt: serverTimestamp(),
+          updatedBy: adminUid,
+        });
+      }
+
+      await batch.commit();
+
       setIssuedCredentials({
         subdivisionName: subName,
+        coordinatorName: coordName,
+        hostEmail: cleanHostEmail,
         userId: cleanUserId,
         password: passwordInput,
+        isReset: isResetAction,
+        emailStatus: 'sending',
+        emailMessage: `Sending User ID & Password instantly to ${cleanHostEmail}...`,
       });
       setCopiedCreds(false);
       setEditingSubId(null);
@@ -258,12 +390,22 @@ export function SubdivisionLoginsPanel({
       onLogAction(
         'config_updated',
         `Issued Sub-Division Login: ${subName} (${cleanUserId})`,
-        `Created Firebase Auth account via Secondary instance (${subdivisionLoginIdToAuthEmail(cleanUserId)}) and saved metadata in subdivision_accounts/${subId}.`,
+        `Created Firebase Auth account via Secondary instance (${subdivisionLoginIdToAuthEmail(cleanUserId)}) and dispatched instant email to ${cleanHostEmail}.`,
         { panchayatName: subName }
       );
       onShowToast(
-        `${subName} Sub-Division login "${cleanUserId}" created successfully (Admin session stayed signed in).`
+        `${subName} Sub-Division login "${cleanUserId}" created — sending credentials to ${cleanHostEmail}...`
       );
+
+      // Instant automated credential email to the concerned Host Circle
+      void triggerCredentialEmail({
+        toEmail: cleanHostEmail,
+        subdivisionName: subName,
+        coordinatorName: coordName,
+        userId: cleanUserId,
+        password: passwordInput,
+        isReset: isResetAction,
+      });
     } catch (err) {
       const firebaseErr = err as { code?: string; message?: string };
       const code = firebaseErr?.code || '';
@@ -536,7 +678,7 @@ Note: Sign in using User ID & Password only (no @ needed). Enter up to 64 slots 
         </div>
       </div>
 
-      {/* Newly Issued Credentials Receipt Banner (One-time display) */}
+      {/* Newly Issued Credentials Receipt Banner (One-time display + Instant Email Status) */}
       {issuedCredentials && (
         <div className="rounded-xl border-2 border-emerald-400 bg-emerald-50 p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -544,7 +686,35 @@ Note: Sign in using User ID & Password only (no @ needed). Enter up to 64 slots 
               <ShieldCheck className="size-5 text-emerald-700" />
               Credentials Ready for {issuedCredentials.subdivisionName} Sub-Division
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {issuedCredentials.emailStatus !== 'sending' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void triggerCredentialEmail({
+                      toEmail: issuedCredentials.hostEmail,
+                      subdivisionName: issuedCredentials.subdivisionName,
+                      coordinatorName: issuedCredentials.coordinatorName,
+                      userId: issuedCredentials.userId,
+                      password: issuedCredentials.password,
+                      isReset: issuedCredentials.isReset,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ochre-deep text-white text-xs font-semibold hover:bg-ochre-dark cursor-pointer"
+                >
+                  <Send className="size-3.5" />
+                  {issuedCredentials.emailStatus === 'sent' ? 'Resend Email' : 'Retry Instant Email'}
+                </button>
+              )}
+              {issuedCredentials.mailtoHref && (
+                <a
+                  href={issuedCredentials.mailtoHref}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-400 bg-white text-emerald-900 text-xs font-semibold hover:bg-emerald-100"
+                >
+                  <Mail className="size-3.5" />
+                  Open Email Draft
+                </a>
+              )}
               <button
                 type="button"
                 onClick={() => void copyCredentials()}
@@ -562,10 +732,43 @@ Note: Sign in using User ID & Password only (no @ needed). Enter up to 64 slots 
               </button>
             </div>
           </div>
+
+          <div
+            className={`rounded-lg border px-3.5 py-2.5 flex items-start gap-2 text-xs ${
+              issuedCredentials.emailStatus === 'sent'
+                ? 'bg-emerald-100/80 border-emerald-300 text-emerald-950'
+                : issuedCredentials.emailStatus === 'sending'
+                  ? 'bg-saffron-soft border-saffron/40 text-ochre-deep'
+                  : 'bg-amber-50 border-amber-300 text-amber-950'
+            }`}
+          >
+            {issuedCredentials.emailStatus === 'sending' ? (
+              <Loader2 className="size-4 shrink-0 animate-spin mt-0.5" />
+            ) : issuedCredentials.emailStatus === 'sent' ? (
+              <Mail className="size-4 shrink-0 text-emerald-700 mt-0.5" />
+            ) : (
+              <AlertTriangle className="size-4 shrink-0 text-amber-700 mt-0.5" />
+            )}
+            <div>
+              <p className="font-semibold">
+                {issuedCredentials.emailStatus === 'sent'
+                  ? `Instant Email Delivered to ${issuedCredentials.hostEmail}`
+                  : issuedCredentials.emailStatus === 'sending'
+                    ? `Sending Instant Email to ${issuedCredentials.hostEmail}...`
+                    : `Automatic Email Pending Server SMTP Setup (${issuedCredentials.hostEmail})`}
+              </p>
+              <p className="opacity-90 mt-0.5">{issuedCredentials.emailMessage}</p>
+            </div>
+          </div>
+
           <p className="text-xs text-emerald-950">
-            Share these credentials securely with the authorized {issuedCredentials.subdivisionName} Sub-Division operator. Passwords are encrypted in Firebase Authentication and are not stored in Firestore.
+            Passwords are encrypted in Firebase Authentication and are not stored in Firestore.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white border border-emerald-200 rounded-lg p-3.5 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-white border border-emerald-200 rounded-lg p-3.5 text-xs">
+            <div>
+              <p className="text-[11px] font-semibold text-ink-muted">Host Circle Email</p>
+              <p className="font-mono text-xs font-bold text-ink mt-1 break-all">{issuedCredentials.hostEmail}</p>
+            </div>
             <div>
               <p className="text-[11px] font-semibold text-ink-muted">User ID (No @ needed)</p>
               <p className="font-mono text-sm font-bold text-ochre-deep mt-0.5">{issuedCredentials.userId}</p>
@@ -616,6 +819,15 @@ Note: Sign in using User ID & Password only (no @ needed). Enter up to 64 slots 
                       ) : (
                         'Co-Ordinator name not assigned yet in 4 Sub-Div Host Circles'
                       )}
+                    </p>
+                    <p className="text-[11px] text-ink-muted mt-0.5 flex items-center gap-1">
+                      <Mail className="size-3 text-saffron shrink-0" />
+                      <span>
+                        Host Circle Email:{' '}
+                        <strong className={`font-mono ${subDiv.convenorEmail ? 'text-ink' : 'text-amber-700'}`}>
+                          {subDiv.convenorEmail || 'Not set (enter below when issuing login)'}
+                        </strong>
+                      </span>
                     </p>
                   </div>
 
@@ -780,14 +992,32 @@ Note: Sign in using User ID & Password only (no @ needed). Enter up to 64 slots 
                       </div>
                     </div>
 
+                    <div>
+                      <label className="block text-[11px] font-semibold text-ochre-deep mb-1">
+                        Host Circle Email ID (User ID &amp; Password Sent Instantly) *
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        maxLength={160}
+                        value={hostEmailInput}
+                        onChange={(e) => setHostEmailInput(e.target.value)}
+                        placeholder={`hostcircle.${DEFAULT_USER_ID_SUGGESTION[subDiv.name] || 'subdivision'}@example.com`}
+                        className="w-full px-3 py-2 rounded-lg border border-line bg-white text-xs font-mono focus:outline-none focus:border-saffron"
+                      />
+                      <p className="text-[10px] text-ink-muted mt-1">
+                        Automatically synced with the {subDiv.name} Host Circle directory. Credentials will be dispatched to this email immediately upon saving.
+                      </p>
+                    </div>
+
                     <div className="flex justify-end">
                       <button
                         type="submit"
                         disabled={savingCredentials}
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-ochre-deep text-white text-xs font-semibold hover:bg-ochre-dark disabled:opacity-50 cursor-pointer"
                       >
-                        <CheckCircle2 className="size-3.5" />
-                        {savingCredentials ? 'Creating in Secondary Auth...' : 'Save Sub-Division Login'}
+                        <Send className="size-3.5" />
+                        {savingCredentials ? 'Creating & Sending Email...' : 'Save Login & Email Host Circle'}
                       </button>
                     </div>
                   </form>
@@ -800,7 +1030,7 @@ Note: Sign in using User ID & Password only (no @ needed). Enter up to 64 slots 
                   <button
                     type="button"
                     disabled={isBusy}
-                    onClick={() => openProvisionForm(subDiv.id, subDiv.name, acc?.userId)}
+                    onClick={() => openProvisionForm(subDiv.id, subDiv.name, acc?.userId, subDiv.convenorEmail)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ochre-deep text-white text-xs font-semibold hover:bg-ochre-dark disabled:opacity-50 cursor-pointer"
                   >
                     <RefreshCw className="size-3.5" />

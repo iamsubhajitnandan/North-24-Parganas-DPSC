@@ -29,6 +29,11 @@ service cloud.firestore {
         && userEmailLower().matches('^[a-z0-9][a-z0-9_.\\-]{1,31}@reporting\\.n24pdpsc\\.internal$');
     }
 
+    function isSubdivisionEmail() {
+      return isSignedIn()
+        && userEmailLower().matches('^[a-z0-9][a-z0-9_.\\-]{1,31}@n24pgsdpsc\\.local$');
+    }
+
     // DPSC Official Account (Login ID: admindpsc -> admindpsc@n24pdpsc.org, or legacy adminsi -> adminsi@gaighataeastcircle.org)
     // Has full operational access to all District sports features, strictly excluding admins / staffAccess / staffRoles user management.
     function isSiOfficial() {
@@ -42,6 +47,7 @@ service cloud.firestore {
         && request.auth.token.email.size() > 0
         && !isJudgeEmail()
         && !isReportingEmail()
+        && !isSubdivisionEmail()
         && !isSiOfficial();
     }
 
@@ -94,6 +100,25 @@ service cloud.firestore {
     function isPanchayatSubmissionOpen(pid) {
       return !exists(/databases/$(database)/documents/panchayatLocks/$(pid))
         || get(/databases/$(database)/documents/panchayatLocks/$(pid)).data.closed == false;
+    }
+
+    function isSubdivisionOpen(pid) {
+      return isPanchayatSubmissionOpen(pid)
+        && (
+          !exists(/databases/$(database)/documents/subdivision_accounts/$(pid))
+          || get(/databases/$(database)/documents/subdivision_accounts/$(pid)).data.isLocked == false
+        );
+    }
+
+    function isActiveSubdivisionUser(pid) {
+      return isSubdivisionEmail()
+        && isValidPanchayatId(pid)
+        && exists(/databases/$(database)/documents/subdivision_accounts/$(pid))
+        && get(/databases/$(database)/documents/subdivision_accounts/$(pid)).data.uid == request.auth.uid
+        && (
+          !('active' in get(/databases/$(database)/documents/subdivision_accounts/$(pid)).data)
+          || get(/databases/$(database)/documents/subdivision_accounts/$(pid)).data.active == true
+        );
     }
 
     function isActiveStaff() {
@@ -317,7 +342,7 @@ service cloud.firestore {
           'penId', 'dob', 'gender', 'groupCode', 'eventIds',
           'previousStateParticipations', 'chestNumber', 'warnings',
           'extraordinaryOverride', 'extraordinaryReason', 'extraordinaryApprovedBy',
-          'photoDataUrl', 'createdAt', 'updatedAt'
+          'photoDataUrl', 'status', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.registrationId)
         && data.refCode is string && data.refCode.size() >= 6 && data.refCode.size() <= 40
@@ -342,6 +367,7 @@ service cloud.firestore {
         && (!('extraordinaryReason' in data) || (data.extraordinaryReason is string && data.extraordinaryReason.size() <= 400))
         && (!('extraordinaryApprovedBy' in data) || (data.extraordinaryApprovedBy is string && data.extraordinaryApprovedBy.size() <= 120))
         && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 75000))
+        && (!('status' in data) || data.status in ['draft', 'submitted'])
         && data.updatedAt == request.time;
     }
 
@@ -610,6 +636,36 @@ service cloud.firestore {
         && (!('lastRefCode' in data) || (data.lastRefCode is string && data.lastRefCode.size() <= 40))
         && (!('lastRegistrationId' in data) || (data.lastRegistrationId is string && data.lastRegistrationId.size() <= 128 && (data.lastRegistrationId == '' || isValidId(data.lastRegistrationId))))
         && data.closedBy is string && data.closedBy.size() >= 2 && data.closedBy.size() <= 120
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSubdivisionAccount(data, subId) {
+      return data.keys().hasAll([
+          'subdivisionId', 'subdivisionName', 'isLocked', 'filledSlots',
+          'totalSlots', 'submittedCount', 'lockedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'subdivisionId', 'subdivisionName', 'userId', 'uid', 'active',
+          'isLocked', 'filledSlots', 'totalSlots', 'submittedCount',
+          'lastRefCode', 'lastRegistrationId', 'lockedBy',
+          'createdBy', 'createdAt', 'submittedAt', 'updatedAt'
+        ])
+        && data.subdivisionId == subId
+        && isValidPanchayatId(data.subdivisionId)
+        && data.subdivisionName is string && data.subdivisionName.size() >= 2 && data.subdivisionName.size() <= 100
+        && (!('userId' in data) || (data.userId is string && data.userId.size() <= 40))
+        && (!('uid' in data) || (data.uid is string && data.uid.size() <= 128))
+        && (!('active' in data) || data.active is bool)
+        && data.isLocked is bool
+        && data.filledSlots is number && data.filledSlots >= 0 && data.filledSlots <= 200
+        && data.totalSlots is number && data.totalSlots >= 1 && data.totalSlots <= 200
+        && data.submittedCount is number && data.submittedCount >= 0 && data.submittedCount <= 200
+        && (!('lastRefCode' in data) || (data.lastRefCode is string && data.lastRefCode.size() <= 40))
+        && (!('lastRegistrationId' in data) || (data.lastRegistrationId is string && data.lastRegistrationId.size() <= 128 && (data.lastRegistrationId == '' || isValidId(data.lastRegistrationId))))
+        && data.lockedBy is string && data.lockedBy.size() >= 2 && data.lockedBy.size() <= 120
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128))
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && (!('submittedAt' in data) || data.submittedAt is timestamp)
         && data.updatedAt == request.time;
     }
 
@@ -945,11 +1001,12 @@ service cloud.firestore {
         && (
           isAdminOrSi() || (
             isRegistrationOpen()
-            && isPanchayatSubmissionOpen(incoming().panchayatId)
+            && isActiveSubdivisionUser(incoming().panchayatId)
+            && isSubdivisionOpen(incoming().panchayatId)
             && existsAfter(/databases/$(database)/documents/panchayatLocks/$(incoming().panchayatId))
             && getAfter(/databases/$(database)/documents/panchayatLocks/$(incoming().panchayatId)).data.closed == true
             && getAfter(/databases/$(database)/documents/panchayatLocks/$(incoming().panchayatId)).data.lastRegistrationId == registrationId
-            && incoming().coordinatorUid == 'convenor'
+            && incoming().coordinatorUid in ['convenor', request.auth.uid]
             && incoming().status == 'submitted'
             && incoming().chestNumbersAssigned == false
             && (!('adminRemarks' in incoming()) || incoming().adminRemarks == '')
@@ -967,59 +1024,124 @@ service cloud.firestore {
       allow delete: if isAdminOrSi() && isValidId(registrationId);
     }
 
-    // 4. Competitor Students (Admin & SI full CRUD; Active Reporting Officers/Verifiers have scoped READ-ONLY access — ONLY Admin/SI can update student details)
+    // 4. Competitor Students (Sub-Division drafts editable while unlocked; Final Submit locks & transitions to submitted; ONLY Admin/SI can modify or reopen submitted details)
     match /students/{studentId} {
       allow get: if isValidId(studentId) && (
-        isAdminOrSi() || (isActiveReportingOfficer() && officerMatchesSubDiv(existing().panchayatId))
+        isAdminOrSi()
+        || (isActiveReportingOfficer() && officerMatchesSubDiv(existing().panchayatId))
+        || isActiveSubdivisionUser(existing().panchayatId)
       );
-      allow list: if isAdminOrSi() || (
-        isActiveReportingOfficer()
-        && (
-          getReportingOfficer().assignedSubDivision == 'ALL'
-          || resource.data.panchayatId == getReportingOfficer().assignedSubDivision
+      allow list: if isAdminOrSi()
+        || (
+          isActiveReportingOfficer()
+          && (
+            getReportingOfficer().assignedSubDivision == 'ALL'
+            || resource.data.panchayatId == getReportingOfficer().assignedSubDivision
+          )
         )
-      );
+        || isActiveSubdivisionUser(resource.data.panchayatId);
       allow create: if isValidId(studentId)
         && isValidStudent(incoming())
         && isValidBspId(incoming().penId)
         && incoming().createdAt == request.time
-        && existsAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId))
+        && 'status' in incoming()
+        && incoming().status in ['draft', 'submitted']
         && (
-          isAdmin() || (
-            isSiOfficial()
-            && (!('extraordinaryOverride' in incoming()) || incoming().extraordinaryOverride != 'admin_approved')
-            && (!('extraordinaryApprovedBy' in incoming()) || incoming().extraordinaryApprovedBy == '')
+          (
+            (isAdmin() || (
+              isSiOfficial()
+              && (!('extraordinaryOverride' in incoming()) || incoming().extraordinaryOverride != 'admin_approved')
+              && (!('extraordinaryApprovedBy' in incoming()) || incoming().extraordinaryApprovedBy == '')
+            ))
+            && (
+              incoming().status == 'draft'
+              || existsAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId))
+            )
           ) || (
             isRegistrationOpen()
-            && isPanchayatSubmissionOpen(incoming().panchayatId)
-            && incoming().coordinatorUid == 'convenor'
+            && isActiveSubdivisionUser(incoming().panchayatId)
+            && isSubdivisionOpen(incoming().panchayatId)
+            && incoming().coordinatorUid in ['convenor', request.auth.uid]
             && incoming().chestNumber == ''
-            && getAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId)).data.panchayatId == incoming().panchayatId
             && (!('extraordinaryApprovedBy' in incoming()) || incoming().extraordinaryApprovedBy == '')
+            && (!('extraordinaryOverride' in incoming()) || incoming().extraordinaryOverride == 'none')
             && (
-              !('extraordinaryOverride' in incoming())
-              || incoming().extraordinaryOverride == 'none'
+              (
+                incoming().status == 'draft'
+                && incoming().registrationId == ('reg_draft_' + incoming().panchayatId)
+              ) || (
+                incoming().status == 'submitted'
+                && existsAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId))
+                && getAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId)).data.panchayatId == incoming().panchayatId
+                && existsAfter(/databases/$(database)/documents/subdivision_accounts/$(incoming().panchayatId))
+                && getAfter(/databases/$(database)/documents/subdivision_accounts/$(incoming().panchayatId)).data.isLocked == true
+              )
             )
           )
         );
-      allow update: if isAdminOrSi()
-        && isValidId(studentId)
+      allow update: if isValidId(studentId)
         && isValidStudent(incoming())
         && (isValidBspId(incoming().penId) || incoming().penId == existing().penId)
         && incoming().createdAt == existing().createdAt
-        && incoming().registrationId == existing().registrationId
-        && incoming().refCode == existing().refCode
+        && 'status' in incoming()
+        && incoming().status in ['draft', 'submitted']
         && (
-          isAdmin() || (
-            (!('extraordinaryOverride' in incoming()) || incoming().extraordinaryOverride != 'admin_approved')
-            || (
-              'extraordinaryOverride' in existing()
-              && existing().extraordinaryOverride == 'admin_approved'
-              && incoming().extraordinaryOverride == 'admin_approved'
+          (
+            isAdminOrSi()
+            && (
+              (incoming().registrationId == existing().registrationId && incoming().refCode == existing().refCode)
+              || ('status' in existing() && existing().status == 'draft' && incoming().status == 'submitted')
+              || ('status' in existing() && existing().status == 'submitted' && incoming().status == 'draft')
+            )
+            && (
+              isAdmin() || (
+                (!('extraordinaryOverride' in incoming()) || incoming().extraordinaryOverride != 'admin_approved')
+                || (
+                  'extraordinaryOverride' in existing()
+                  && existing().extraordinaryOverride == 'admin_approved'
+                  && incoming().extraordinaryOverride == 'admin_approved'
+                )
+              )
+            )
+          ) || (
+            isRegistrationOpen()
+            && isActiveSubdivisionUser(existing().panchayatId)
+            && isSubdivisionOpen(existing().panchayatId)
+            && 'status' in existing()
+            && existing().status == 'draft'
+            && existing().coordinatorUid in ['convenor', request.auth.uid]
+            && incoming().coordinatorUid in ['convenor', request.auth.uid]
+            && incoming().panchayatId == existing().panchayatId
+            && incoming().chestNumber == ''
+            && isValidBspId(incoming().penId)
+            && (!('extraordinaryApprovedBy' in incoming()) || incoming().extraordinaryApprovedBy == '')
+            && (!('extraordinaryOverride' in incoming()) || incoming().extraordinaryOverride == 'none')
+            && (
+              (
+                incoming().status == 'draft'
+                && incoming().registrationId == existing().registrationId
+                && incoming().refCode == existing().refCode
+              ) || (
+                incoming().status == 'submitted'
+                && existsAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId))
+                && getAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId)).data.panchayatId == existing().panchayatId
+                && existsAfter(/databases/$(database)/documents/subdivision_accounts/$(existing().panchayatId))
+                && getAfter(/databases/$(database)/documents/subdivision_accounts/$(existing().panchayatId)).data.isLocked == true
+              )
             )
           )
         );
-      allow delete: if isAdminOrSi() && isValidId(studentId);
+      allow delete: if isValidId(studentId) && (
+        isAdminOrSi()
+        || (
+          isRegistrationOpen()
+          && isActiveSubdivisionUser(existing().panchayatId)
+          && isSubdivisionOpen(existing().panchayatId)
+          && 'status' in existing()
+          && existing().status == 'draft'
+          && existing().coordinatorUid in ['convenor', request.auth.uid]
+        )
+      );
     }
 
     // 5. Public Non-PII Status Tracking Lookup (Single-doc get by refCode; atomic create on submission; Admin & SI update/delete/list)
@@ -1032,6 +1154,7 @@ service cloud.firestore {
         && (
           isAdminOrSi() || (
             isRegistrationOpen()
+            && isActiveSubdivisionUser(incoming().panchayatId)
             && isPanchayatSubmissionOpen(incoming().panchayatId)
             && incoming().status == 'submitted'
             && incoming().chestNumbersAssigned == false
@@ -1212,8 +1335,9 @@ service cloud.firestore {
           )
           || (
             isRegistrationOpen()
+            && isSubdivisionEmail()
             && incoming().actorRole == 'coordinator'
-            && incoming().actorId == 'convenor'
+            && incoming().actorId in ['convenor', request.auth.uid]
             && incoming().actionType == 'submission'
             && 'registrationId' in incoming()
             && existsAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId))
@@ -1231,7 +1355,7 @@ service cloud.firestore {
       allow delete: if isPrimaryAdmin() && isValidId(logId);
     }
 
-    // 18. Per-Circle Submission Locks (Auto-closed atomically on Circle Convenor submission; District Admin & DPSC Official can reopen or close)
+    // 18. Per-Circle Submission Locks (Auto-closed atomically on Sub-Division submission; District Admin & DPSC Official can reopen or close)
     match /panchayatLocks/{panchayatId} {
       allow get: if isValidPanchayatId(panchayatId);
       allow list: if resource.data.closed == true || isAdminOrSi();
@@ -1240,6 +1364,7 @@ service cloud.firestore {
         && (
           isAdminOrSi() || (
             isRegistrationOpen()
+            && isActiveSubdivisionUser(panchayatId)
             && incoming().closed == true
             && 'lastRegistrationId' in incoming()
             && isValidId(incoming().lastRegistrationId)
@@ -1252,6 +1377,7 @@ service cloud.firestore {
         && (
           isAdminOrSi() || (
             isRegistrationOpen()
+            && isActiveSubdivisionUser(panchayatId)
             && existing().closed == false
             && incoming().closed == true
             && 'lastRegistrationId' in incoming()
@@ -1542,6 +1668,36 @@ service cloud.firestore {
         && isValidNowPlayingMatch(incoming())
         && incoming().startedAt == existing().startedAt;
       allow delete: if isAdminOrSi() && isValidId(matchId);
+    }
+
+    // 30. Sub-Division Accounts (Auth login metadata + 64-Slot Final Submit lock state; Admin & SI create/lock/unlock; active Subdivision User locks on Final Submit)
+    match /subdivision_accounts/{subdivisionId} {
+      allow get: if isValidPanchayatId(subdivisionId);
+      allow list: if resource.data.isLocked == true
+        || isAdminOrSi()
+        || (isSubdivisionEmail() && resource.data.uid == request.auth.uid);
+      allow create: if isValidPanchayatId(subdivisionId)
+        && isValidSubdivisionAccount(incoming(), subdivisionId)
+        && isAdminOrSi();
+      allow update: if isValidPanchayatId(subdivisionId)
+        && isValidSubdivisionAccount(incoming(), subdivisionId)
+        && (
+          isAdminOrSi() || (
+            isRegistrationOpen()
+            && isActiveSubdivisionUser(subdivisionId)
+            && existing().isLocked == false
+            && isSubdivisionOpen(subdivisionId)
+            && incoming().isLocked == true
+            && (!('uid' in existing()) || incoming().uid == existing().uid)
+            && (!('userId' in existing()) || incoming().userId == existing().userId)
+            && (!('active' in existing()) || incoming().active == existing().active)
+            && 'lastRegistrationId' in incoming()
+            && isValidId(incoming().lastRegistrationId)
+            && existsAfter(/databases/$(database)/documents/registrations/$(incoming().lastRegistrationId))
+            && getAfter(/databases/$(database)/documents/registrations/$(incoming().lastRegistrationId)).data.panchayatId == subdivisionId
+          )
+        );
+      allow delete: if isAdmin() && isValidPanchayatId(subdivisionId);
     }
   }
 }

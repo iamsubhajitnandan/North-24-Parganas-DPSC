@@ -73,6 +73,27 @@ export function reportingLoginIdToAuthEmail(loginId: string): string {
   return `${clean}@${REPORTING_AUTH_DOMAIN}`;
 }
 
+export const SUBDIVISION_AUTH_DOMAIN = 'n24pgsdpsc.local';
+
+export function normalizeSubdivisionLoginId(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/@.*$/, '')
+    .replace(/[^a-z0-9._\-]/g, '')
+    .replace(/^[^a-z0-9]+/, '')
+    .slice(0, 32);
+}
+
+export function isValidSubdivisionLoginId(loginId: string): boolean {
+  return /^[a-z0-9][a-z0-9._\-]{2,31}$/.test(loginId);
+}
+
+export function subdivisionLoginIdToAuthEmail(loginId: string): string {
+  const clean = normalizeSubdivisionLoginId(loginId);
+  return `${clean}@${SUBDIVISION_AUTH_DOMAIN}`;
+}
+
 export const ALL_ATTENDANT_TYPES: readonly AttendantType[] = [
   'Guardian',
   'Volunteer',

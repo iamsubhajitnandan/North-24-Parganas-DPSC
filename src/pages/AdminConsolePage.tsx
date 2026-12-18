@@ -80,6 +80,7 @@ import { AdminAnalytics } from '../components/admin/AdminAnalytics';
 import { ActivityLogsPanel } from '../components/admin/ActivityLogsPanel';
 import { AdminUniversalRegistrationPanel } from '../components/admin/AdminUniversalRegistrationPanel';
 import { CoordinatorsManager } from '../components/admin/CoordinatorsManager';
+import { SubdivisionLoginsPanel } from '../components/admin/SubdivisionLoginsPanel';
 import { PrintCenter } from '../components/admin/PrintCenter';
 import { StaffAdminPanel } from '../components/admin/StaffAdminPanel';
 import { OfficialsManager } from '../components/admin/OfficialsManager';
@@ -137,6 +138,7 @@ type AdminTab =
   | 'universal_reg'
   | 'reporting_day'
   | 'arrangements'
+  | 'subdivision_logins'
   | 'coordinators'
   | 'officials'
   | 'id_cards'
@@ -175,6 +177,7 @@ export function AdminConsolePage({
     hasAdminConsoleAccess,
     portalConfig,
     panchayatLocks,
+    subdivisionAccounts,
     signInAsAdminWithGoogle,
     signInAsAdmin,
     signInAsSi,
@@ -207,6 +210,7 @@ export function AdminConsolePage({
   const [siFeedback, setSiFeedback] = useState<{ message: string; needsFirebaseSetup?: boolean } | null>(null);
   const [registrations, setRegistrations] = useState<SchoolRegistration[]>([]);
   const [students, setStudents] = useState<StudentEntry[]>([]);
+  const [draftStudents, setDraftStudents] = useState<StudentEntry[]>([]);
   const [allResults, setAllResults] = useState<EventResultRecord[]>([]);
   const [coAdmins, setCoAdmins] = useState<AdminUserRecord[]>([]);
   const [adminLiveNotices, setAdminLiveNotices] = useState<LiveNotice[]>([]);
@@ -391,9 +395,27 @@ export function AdminConsolePage({
         (err) => handleFirestoreError(err, OperationType.LIST, 'registrations')
       ),
       onSnapshot(
-        collection(db, 'students'),
+        query(collection(db, 'students'), where('status', '==', 'submitted')),
         (snap) => {
           setStudents(
+            snap.docs
+              .map((d) => {
+                const raw = d.data() as Omit<StudentEntry, 'id'>;
+                return {
+                  id: d.id,
+                  ...raw,
+                  panchayatName: getOfficialPanchayatName(raw.panchayatId, raw.panchayatName),
+                };
+              })
+              .sort((a, b) => a.groupCode.localeCompare(b.groupCode) || a.fullName.localeCompare(b.fullName))
+          );
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'students')
+      ),
+      onSnapshot(
+        query(collection(db, 'students'), where('status', '==', 'draft')),
+        (snap) => {
+          setDraftStudents(
             snap.docs
               .map((d) => {
                 const raw = d.data() as Omit<StudentEntry, 'id'>;
@@ -1475,6 +1497,7 @@ export function AdminConsolePage({
           warnings: safeWarnings,
           extraordinaryOverride: effectiveOverride,
           extraordinaryReason: safeExtraReason,
+          status: 'submitted' as const,
           ...(isAdmin && effectiveOverride === 'admin_approved' ? { extraordinaryApprovedBy: adminActorLabel } : {}),
           ...(data.photoDataUrl && data.photoDataUrl.trim().length <= 75000
             ? { photoDataUrl: data.photoDataUrl.trim() }
@@ -2566,6 +2589,7 @@ export function AdminConsolePage({
           warnings: [],
           extraordinaryOverride: 'none',
           extraordinaryReason: '',
+          status: 'submitted',
         }));
         const history = [
           createStatusMovement(
@@ -2755,6 +2779,7 @@ export function AdminConsolePage({
           warnings: [],
           extraordinaryOverride: 'none',
           extraordinaryReason: '',
+          status: 'submitted',
         }));
         const history = [
           createStatusMovement(
@@ -3377,6 +3402,10 @@ export function AdminConsolePage({
               id: 'arrangements',
               label: `Rooms & Food (${roomAllocations.length}R · ${foodCouponAllocations.length}F)`,
             },
+            {
+              id: 'subdivision_logins',
+              label: `Subdivision Logins (${Object.values(subdivisionAccounts).filter((a) => Boolean(a?.uid)).length}/4)`,
+            },
             { id: 'coordinators', label: '4 Sub-Div Host Circles' },
             { id: 'officials', label: `Officials (${districtOfficials.length})` },
             { id: 'id_cards', label: 'ID Cards' },
@@ -3926,6 +3955,24 @@ export function AdminConsolePage({
                 )}
               </div>
             </div>
+          )}
+
+          {/* TAB: SUBDIVISION LOGINS & 64-SLOT LOCK CONTROL */}
+          {activeTab === 'subdivision_logins' && user && (
+            <SubdivisionLoginsPanel
+              portalConfig={portalConfig}
+              subdivisionAccounts={subdivisionAccounts}
+              panchayatLocks={panchayatLocks}
+              draftStudents={draftStudents}
+              submittedStudents={students}
+              registrations={registrations}
+              adminUid={user.uid}
+              adminActorLabel={adminActorLabel}
+              onShowToast={(msg) => showToast(msg)}
+              onLogAction={(actionType, title, details, extra) =>
+                logAdminAction(actionType, title, details, extra)
+              }
+            />
           )}
 
           {/* TAB 2: 7 PANCHAYAT COORDINATORS */}

@@ -346,6 +346,7 @@ export function ChandparaExcelPanel({
             warnings: cleanWarnings,
             extraordinaryOverride: 'none',
             extraordinaryReason: '',
+            status: 'submitted',
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
@@ -473,6 +474,7 @@ export function ChandparaExcelPanel({
             warnings: cleanWarnings,
             extraordinaryOverride: 'none',
             extraordinaryReason: '',
+            status: 'submitted',
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });

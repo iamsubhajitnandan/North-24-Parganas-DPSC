@@ -9,7 +9,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { collection, doc, getDoc, limit, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError } from '../lib/firebase';
 import {
   ADMIN_AUTH_DOMAIN,
@@ -21,16 +21,20 @@ import {
   isLegacyGaighataPortalConfig,
   isValidJudgeLoginId,
   isValidReportingLoginId,
+  isValidSubdivisionLoginId,
   JUDGE_AUTH_DOMAIN,
   judgeLoginIdToAuthEmail,
   mergeOfficialPanchayats,
   normalizeJudgeLoginId,
   normalizeReportingLoginId,
+  normalizeSubdivisionLoginId,
   PORTAL_CONFIG_DOC_ID,
   REPORTING_AUTH_DOMAIN,
   reportingLoginIdToAuthEmail,
   SI_AUTH_EMAIL,
   SI_LOGIN_ID,
+  SUBDIVISION_AUTH_DOMAIN,
+  subdivisionLoginIdToAuthEmail,
 } from '../data/defaults';
 import {
   getLastOfflineSyncTime,
@@ -58,6 +62,7 @@ import {
   type PortalConfig,
   type ReportingAccountRecord,
   type StaffAccessRecord,
+  type SubdivisionAccountRecord,
 } from '../types/sports';
 
 interface SiSignInResult {
@@ -79,6 +84,13 @@ interface ReportingSignInResult {
   account?: ReportingAccountRecord;
 }
 
+interface SubdivisionSignInResult {
+  ok: boolean;
+  needsFirebaseSetup?: boolean;
+  message?: string;
+  account?: SubdivisionAccountRecord;
+}
+
 interface FirebaseContextValue {
   user: User | null;
   authReady: boolean;
@@ -93,6 +105,8 @@ interface FirebaseContextValue {
   isActiveJudge: boolean;
   reportingAccount: ReportingAccountRecord | null;
   isActiveReportingOfficer: boolean;
+  subdivisionAccount: SubdivisionAccountRecord | null;
+  isActiveSubdivisionUser: boolean;
   portalConfig: PortalConfig;
   configLoadedFromDb: boolean;
   publishedResults: EventResultRecord[];
@@ -101,6 +115,7 @@ interface FirebaseContextValue {
   nowPlayingMatches: NowPlayingMatchRecord[];
   homeDignitaries: HomeDignitaryRecord[];
   panchayatLocks: Partial<Record<PanchayatId, PanchayatLockRecord>>;
+  subdivisionAccounts: Partial<Record<PanchayatId, SubdivisionAccountRecord>>;
   lastSyncedAt: string | null;
   saveOfflineSnapshotNow: () => string | null;
   signInWithGoogle: () => Promise<User | null>;
@@ -109,6 +124,7 @@ interface FirebaseContextValue {
   signInAsSi: (loginId: string, password: string) => Promise<SiSignInResult>;
   signInAsJudge: (loginId: string, password: string) => Promise<JudgeSignInResult>;
   signInAsReportingOfficer: (loginId: string, password: string) => Promise<ReportingSignInResult>;
+  signInAsSubdivision: (userId: string, password: string) => Promise<SubdivisionSignInResult>;
   signOutUser: () => Promise<void>;
   refreshRoleAccess: () => Promise<void>;
   authError: string | null;
@@ -127,6 +143,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const [staffAccess, setStaffAccess] = useState<StaffAccessRecord | null>(null);
   const [judgeAccount, setJudgeAccount] = useState<JudgeAccountRecord | null>(null);
   const [reportingAccount, setReportingAccount] = useState<ReportingAccountRecord | null>(null);
+  const [subdivisionAccount, setSubdivisionAccount] = useState<SubdivisionAccountRecord | null>(null);
   const [portalConfig, setPortalConfig] = useState<PortalConfig>(() => loadCachedPortalConfig());
   const [configLoadedFromDb, setConfigLoadedFromDb] = useState(false);
   const [publishedResults, setPublishedResults] = useState<EventResultRecord[]>(() => loadCachedPublishedResults());
@@ -139,6 +156,9 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   );
   const [homeDignitaries, setHomeDignitaries] = useState<HomeDignitaryRecord[]>([]);
   const [panchayatLocks, setPanchayatLocks] = useState<Partial<Record<PanchayatId, PanchayatLockRecord>>>({});
+  const [subdivisionAccounts, setSubdivisionAccounts] = useState<
+    Partial<Record<PanchayatId, SubdivisionAccountRecord>>
+  >({});
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => getLastOfflineSyncTime());
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -150,6 +170,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       setStaffAccess(null);
       setJudgeAccount(null);
       setReportingAccount(null);
+      setSubdivisionAccount(null);
       setRoleLoading(false);
       return;
     }
@@ -157,6 +178,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     const emailLower = (currentUser.email || '').trim().toLowerCase();
     const isJudgeAuthEmail = emailLower.endsWith(`@${JUDGE_AUTH_DOMAIN}`);
     const isReportingAuthEmail = emailLower.endsWith(`@${REPORTING_AUTH_DOMAIN}`);
+    const isSubdivisionAuthEmail = emailLower.endsWith(`@${SUBDIVISION_AUTH_DOMAIN}`);
 
     if (isJudgeAuthEmail) {
       setRoleLoading(true);
@@ -165,6 +187,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       setIsAdmin(false);
       setStaffAccess(null);
       setReportingAccount(null);
+      setSubdivisionAccount(null);
       try {
         const judgeSnap = await getDoc(doc(db, 'judgeAccounts', currentUser.uid));
         if (judgeSnap.exists()) {
@@ -187,6 +210,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       setIsAdmin(false);
       setStaffAccess(null);
       setJudgeAccount(null);
+      setSubdivisionAccount(null);
       try {
         const repSnap = await getDoc(doc(db, 'reportingAccounts', currentUser.uid));
         if (repSnap.exists()) {
@@ -197,6 +221,31 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         }
       } catch {
         setReportingAccount(null);
+      }
+      setRoleLoading(false);
+      return;
+    }
+
+    if (isSubdivisionAuthEmail) {
+      setRoleLoading(true);
+      setIsPrimaryAdmin(false);
+      setIsSiOfficial(false);
+      setIsAdmin(false);
+      setStaffAccess(null);
+      setJudgeAccount(null);
+      setReportingAccount(null);
+      try {
+        const subSnap = await getDocs(
+          query(collection(db, 'subdivision_accounts'), where('uid', '==', currentUser.uid), limit(1))
+        );
+        if (!subSnap.empty) {
+          const data = subSnap.docs[0].data() as SubdivisionAccountRecord;
+          setSubdivisionAccount(data.active !== false ? data : null);
+        } else {
+          setSubdivisionAccount(null);
+        }
+      } catch {
+        setSubdivisionAccount(null);
       }
       setRoleLoading(false);
       return;
@@ -214,6 +263,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         setStaffAccess(null);
         setJudgeAccount(null);
         setReportingAccount(null);
+        setSubdivisionAccount(null);
         setRoleLoading(false);
         setAuthError('Access Denied: Unauthorized Google account.');
         await signOut(auth);
@@ -223,6 +273,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       setAuthError(null);
       setJudgeAccount(null);
       setReportingAccount(null);
+      setSubdivisionAccount(null);
       setStaffAccess(null);
       setIsSiOfficial(false);
       setIsPrimaryAdmin(true);
@@ -231,10 +282,11 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Signed in with Email/Password (non-judge, non-reporting) — allow access immediately since only admins are added in Firebase Console.
+    // Signed in with Email/Password (non-judge, non-reporting, non-subdivision) — Admin account.
     setAuthError(null);
     setJudgeAccount(null);
     setReportingAccount(null);
+    setSubdivisionAccount(null);
     setStaffAccess(null);
     setIsSiOfficial(false);
     setIsPrimaryAdmin(true);
@@ -490,6 +542,57 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     );
     return () => unsub();
   }, [isAdmin, isSiOfficial]);
+
+  useEffect(() => {
+    const hasOfficialAccess = isAdmin || isSiOfficial;
+    const accountsSource = hasOfficialAccess
+      ? collection(db, 'subdivision_accounts')
+      : query(collection(db, 'subdivision_accounts'), where('isLocked', '==', true));
+    const unsubs: Array<() => void> = [];
+    unsubs.push(
+      onSnapshot(
+        accountsSource,
+        (snap) => {
+          setSubdivisionAccounts((prev) => {
+            const next: Partial<Record<PanchayatId, SubdivisionAccountRecord>> = hasOfficialAccess
+              ? {}
+              : { ...prev };
+            snap.docs.forEach((d) => {
+              const data = d.data() as SubdivisionAccountRecord;
+              if (data?.subdivisionId) {
+                next[data.subdivisionId] = data;
+              }
+            });
+            return next;
+          });
+        },
+        (err) => {
+          console.warn('subdivision_accounts listener offline/error:', err);
+        }
+      )
+    );
+
+    if (!hasOfficialAccess && subdivisionAccount?.subdivisionId) {
+      const assignedId = subdivisionAccount.subdivisionId;
+      unsubs.push(
+        onSnapshot(
+          doc(db, 'subdivision_accounts', assignedId),
+          (snap) => {
+            if (snap.exists()) {
+              const data = snap.data() as SubdivisionAccountRecord;
+              setSubdivisionAccount(data.active !== false ? data : null);
+              setSubdivisionAccounts((prev) => ({ ...prev, [assignedId]: data }));
+            }
+          },
+          () => {
+            // ignore offline error
+          }
+        )
+      );
+    }
+
+    return () => unsubs.forEach((u) => u());
+  }, [isAdmin, isSiOfficial, subdivisionAccount?.subdivisionId]);
 
   const signInWithGoogle = async () => {
     setAuthError(null);
@@ -824,10 +927,85 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const signInAsSubdivision = async (
+    userId: string,
+    password: string
+  ): Promise<SubdivisionSignInResult> => {
+    setAuthError(null);
+    const cleanId = normalizeSubdivisionLoginId(userId);
+    if (!isValidSubdivisionLoginId(cleanId)) {
+      return {
+        ok: false,
+        message: 'Enter a valid Sub-Division User ID (minimum 3 characters, letters/numbers only, no email needed).',
+      };
+    }
+    if (!password || password.length < 6) {
+      return {
+        ok: false,
+        message: 'Enter the password issued by the DPSC District Admin (minimum 6 characters).',
+      };
+    }
+
+    try {
+      const cred = await signInWithEmailAndPassword(auth, subdivisionLoginIdToAuthEmail(cleanId), password);
+      const subSnap = await getDocs(
+        query(collection(db, 'subdivision_accounts'), where('uid', '==', cred.user.uid), limit(1))
+      );
+      if (subSnap.empty) {
+        await signOut(auth);
+        return {
+          ok: false,
+          message: 'This User ID is not linked to any Sub-Division roster yet. Contact DPSC District Admin.',
+        };
+      }
+      const record = subSnap.docs[0].data() as SubdivisionAccountRecord;
+      if (record.active === false) {
+        await signOut(auth);
+        return {
+          ok: false,
+          message: 'This Sub-Division login has been paused/deactivated by the DPSC District Admin.',
+        };
+      }
+      setSubdivisionAccount(record);
+      return { ok: true, account: record };
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+        return {
+          ok: false,
+          needsFirebaseSetup: true,
+          message:
+            'Password sign-in is not yet enabled in Firebase Authentication. Ask District Admin to enable Email/Password sign-in in Firebase Console.',
+        };
+      }
+      if (code === 'auth/too-many-requests') {
+        return {
+          ok: false,
+          message: 'Too many failed login attempts. Please wait a few minutes and try again.',
+        };
+      }
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
+        return {
+          ok: false,
+          message: 'Invalid User ID or password. Verify the credentials created by DPSC District Admin.',
+        };
+      }
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : 'Unable to sign in to Sub-Division Portal.',
+      };
+    }
+  };
+
   const signOutUser = async () => {
     setAuthError(null);
     setJudgeAccount(null);
     setReportingAccount(null);
+    setSubdivisionAccount(null);
     await signOut(auth);
   };
 
@@ -865,6 +1043,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         isActiveJudge: Boolean(judgeAccount?.active),
         reportingAccount,
         isActiveReportingOfficer: Boolean(reportingAccount?.active),
+        subdivisionAccount,
+        isActiveSubdivisionUser: Boolean(subdivisionAccount && subdivisionAccount.active !== false),
         portalConfig,
         configLoadedFromDb,
         publishedResults,
@@ -873,6 +1053,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         nowPlayingMatches,
         homeDignitaries,
         panchayatLocks,
+        subdivisionAccounts,
         lastSyncedAt,
         saveOfflineSnapshotNow,
         signInWithGoogle,
@@ -881,6 +1062,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         signInAsSi,
         signInAsJudge,
         signInAsReportingOfficer,
+        signInAsSubdivision,
         signOutUser,
         refreshRoleAccess,
         authError,

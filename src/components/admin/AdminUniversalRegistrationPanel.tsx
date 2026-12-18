@@ -431,6 +431,7 @@ export function AdminUniversalRegistrationPanel({
         chestNumber: stuChestNumber.trim().slice(0, 24),
         warnings: validation.warnings,
         extraordinaryOverride: 'none' as const,
+        status: 'submitted' as const,
         ...(stuPhotoDataUrl ? { photoDataUrl: stuPhotoDataUrl } : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

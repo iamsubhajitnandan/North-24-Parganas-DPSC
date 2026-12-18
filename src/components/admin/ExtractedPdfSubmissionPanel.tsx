@@ -193,6 +193,7 @@ export function ExtractedPdfSubmissionPanel({
           warnings: [],
           extraordinaryOverride: 'none',
           extraordinaryReason: '',
+          status: 'submitted',
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });

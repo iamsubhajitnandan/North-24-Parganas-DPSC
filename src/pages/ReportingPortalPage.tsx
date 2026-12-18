@@ -64,8 +64,12 @@ export function ReportingPortalPage() {
 
     const studentsQuery =
       assignedSubDivision !== 'ALL'
-        ? query(collection(db, 'students'), where('panchayatId', '==', assignedSubDivision))
-        : collection(db, 'students');
+        ? query(
+            collection(db, 'students'),
+            where('panchayatId', '==', assignedSubDivision),
+            where('status', '==', 'submitted')
+          )
+        : query(collection(db, 'students'), where('status', '==', 'submitted'));
 
     const checkinsQuery =
       assignedSubDivision !== 'ALL'

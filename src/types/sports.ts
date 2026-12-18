@@ -7,6 +7,7 @@ export type SubDivisionPosition = '1st' | '2nd' | '';
 export type EventGender = 'Boys' | 'Girls' | 'Both';
 export type EventCategory = 'Track' | 'Field' | 'Gymnastics & Yoga';
 export type RegistrationStatus = 'submitted' | 'under_review' | 'approved' | 'action_required';
+export type StudentEntryStatus = 'draft' | 'submitted';
 export type StatusMovementStage = RegistrationStatus | 'chest_assigned' | 'updated';
 export type ExtraordinaryOverrideStatus = 'none' | 'admin_approved' | 'gymnastics_pending';
 
@@ -208,12 +209,15 @@ export interface StudentEntry {
   extraordinaryReason?: string;
   extraordinaryApprovedBy?: string;
   photoDataUrl?: string;
+  status?: StudentEntryStatus;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
 
 export interface DraftStudent {
   localId: string;
+  firestoreId?: string;
+  status?: StudentEntryStatus;
   fullName: string;
   schoolName: string;
   circleName?: string;
@@ -485,6 +489,25 @@ export interface PanchayatLockRecord {
   lastRefCode?: string;
   lastRegistrationId?: string;
   closedBy: string;
+  updatedAt?: unknown;
+}
+
+export interface SubdivisionAccountRecord {
+  subdivisionId: PanchayatId;
+  subdivisionName: string;
+  userId?: string;
+  uid?: string;
+  active?: boolean;
+  isLocked: boolean;
+  filledSlots: number;
+  totalSlots: number;
+  submittedCount: number;
+  lastRefCode?: string;
+  lastRegistrationId?: string;
+  lockedBy: string;
+  createdBy?: string;
+  createdAt?: unknown;
+  submittedAt?: unknown;
   updatedAt?: unknown;
 }
 

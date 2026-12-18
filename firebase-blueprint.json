@@ -109,6 +109,7 @@
         "extraordinaryReason": { "type": "string", "maxLength": 400 },
         "extraordinaryApprovedBy": { "type": "string", "maxLength": 120 },
         "photoDataUrl": { "type": "string", "maxLength": 75000 },
+        "status": { "type": "string", "enum": ["draft", "submitted"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -664,6 +665,30 @@
         "updatedBy": { "type": "string", "maxLength": 128 }
       },
       "required": ["eventId", "eventName", "categoryLabel", "groupCode", "gender", "roundOrHeat", "courtOrTrack", "active", "startedAt", "updatedAt", "updatedBy"]
+    },
+    "SubdivisionAccount": {
+      "title": "SubdivisionAccount",
+      "description": "Sub-Division login metadata, roster lock state, and 64-slot finalization status keyed by Sub-Division ID.",
+      "type": "object",
+      "properties": {
+        "subdivisionId": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-z0-9][a-z0-9_\\-]+$" },
+        "subdivisionName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "userId": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "isLocked": { "type": "boolean" },
+        "filledSlots": { "type": "number" },
+        "totalSlots": { "type": "number" },
+        "submittedCount": { "type": "number" },
+        "lastRefCode": { "type": "string", "maxLength": 40 },
+        "lastRegistrationId": { "type": "string", "maxLength": 128 },
+        "lockedBy": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subdivisionId", "subdivisionName", "isLocked", "filledSlots", "totalSlots", "submittedCount", "lockedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -782,6 +807,10 @@
     "/nowPlayingMatches/{matchId}": {
       "schema": { "$ref": "#/entities/NowPlayingMatch" },
       "description": "Live active track/field events with round/heat and court/track numbers (active rows publicly readable on /result; Admin & DPSC Official manage)."
+    },
+    "/subdivision_accounts/{subdivisionId}": {
+      "schema": { "$ref": "#/entities/SubdivisionAccount" },
+      "description": "Sub-Division lock state (`isLocked: true` on Final Submit All to DPSC; Admin & DPSC Official can unlock)."
     }
   }
 }

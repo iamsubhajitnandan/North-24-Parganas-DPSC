@@ -25,6 +25,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { OFFICIAL_32_EVENT_SLOTS, sanitizeDocId } from '../data/defaults';
@@ -203,7 +204,7 @@ export function DeskControlsManager({
       }
     );
     const unsubStudents = onSnapshot(
-      query(collection(db, 'students'), limit(400)),
+      query(collection(db, 'students'), where('status', '==', 'submitted'), limit(400)),
       (snap) => {
         setDrawerStudents(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StudentEntry, 'id'>) })));
       },

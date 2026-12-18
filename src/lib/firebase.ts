@@ -7,7 +7,11 @@ import {
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { judgeLoginIdToAuthEmail, reportingLoginIdToAuthEmail } from '../data/defaults';
+import {
+  judgeLoginIdToAuthEmail,
+  reportingLoginIdToAuthEmail,
+  subdivisionLoginIdToAuthEmail,
+} from '../data/defaults';
 import { OperationType } from '../types/sports';
 
 const app = initializeApp(firebaseConfig);
@@ -18,6 +22,7 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 const JUDGE_PROVISION_APP_NAME = 'judge-account-provisioner';
 const REPORTING_PROVISION_APP_NAME = 'reporting-account-provisioner';
+const SUBDIVISION_PROVISION_APP_NAME = 'Secondary';
 
 /**
  * Provisions a new Judge login via a secondary Firebase App instance so the
@@ -60,6 +65,34 @@ export async function createReportingAuthAccount(
   const secondaryApp = existingApp ?? initializeApp(firebaseConfig, REPORTING_PROVISION_APP_NAME);
   const secondaryAuth = getAuth(secondaryApp);
   const syntheticAuthEmail = reportingLoginIdToAuthEmail(loginId);
+
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, syntheticAuthEmail, password);
+    const uid = cred.user.uid;
+    await firebaseSignOut(secondaryAuth);
+    return { uid };
+  } catch (err) {
+    try {
+      await firebaseSignOut(secondaryAuth);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
+  }
+}
+
+/**
+ * Provisions a Sub-Division Host Circle login via a dedicated secondary Firebase Auth instance ('Secondary')
+ * mapping userId -> ${userId.toLowerCase()}@n24pgsdpsc.local so the DPSC Admin is never logged out.
+ */
+export async function createSubdivisionAuthAccount(
+  userId: string,
+  password: string
+): Promise<{ uid: string }> {
+  const existingApp = getApps().find((a) => a.name === SUBDIVISION_PROVISION_APP_NAME);
+  const secondaryApp = existingApp ?? initializeApp(firebaseConfig, SUBDIVISION_PROVISION_APP_NAME);
+  const secondaryAuth = getAuth(secondaryApp);
+  const syntheticAuthEmail = subdivisionLoginIdToAuthEmail(userId);
 
   try {
     const cred = await createUserWithEmailAndPassword(secondaryAuth, syntheticAuthEmail, password);

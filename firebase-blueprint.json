@@ -689,6 +689,37 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["subdivisionId", "subdivisionName", "isLocked", "filledSlots", "totalSlots", "submittedCount", "lockedBy", "updatedAt"]
+    },
+    "LiveNoticeTicker": {
+      "title": "LiveNoticeTicker",
+      "description": "Continuous bottom scrolling marquee announcements on /result and Big Screen TV Mode (/result?tv=true) with optional circular photo badge.",
+      "type": "object",
+      "properties": {
+        "message": { "type": "string", "minLength": 2, "maxLength": 280 },
+        "type": { "type": "string", "enum": ["info", "urgent", "guest"] },
+        "photoUrl": { "type": "string", "maxLength": 75000 },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["message", "type", "isActive", "updatedAt"]
+    },
+    "GuestWelcome": {
+      "title": "GuestWelcome",
+      "description": "VIP / Guest of Honor Welcome Spotlight configuration at settings/guest_welcome with compressed portrait photo (<150 KB), fireworks celebration trigger, and auto-minimize option.",
+      "type": "object",
+      "properties": {
+        "guestName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "designation": { "type": "string", "maxLength": 160 },
+        "welcomeMessage": { "type": "string", "minLength": 2, "maxLength": 360 },
+        "photoUrl": { "type": "string", "maxLength": 210000 },
+        "isActive": { "type": "boolean" },
+        "displayMode": { "type": "string", "enum": ["auto_minimize", "pinned"] },
+        "triggeredAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["guestName", "designation", "welcomeMessage", "photoUrl", "isActive", "triggeredAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -811,6 +842,14 @@
     "/subdivision_accounts/{subdivisionId}": {
       "schema": { "$ref": "#/entities/SubdivisionAccount" },
       "description": "Sub-Division lock state (`isLocked: true` on Final Submit All to DPSC; Admin & DPSC Official can unlock)."
+    },
+    "/live_notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/LiveNoticeTicker" },
+      "description": "Bottom horizontal scrolling ticker announcements for /result and /result?tv=true (active notices publicly readable; Admin & DPSC Official manage)."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/GuestWelcome" },
+      "description": "Ceremonial Big Screen settings including settings/guest_welcome VIP Welcome Spotlight (public read; Admin & DPSC Official manage)."
     }
   }
 }

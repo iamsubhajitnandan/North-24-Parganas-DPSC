@@ -786,4 +786,28 @@ export interface NowPlayingMatchRecord {
   updatedBy: string;
 }
 
+export type LiveTickerNoticeType = 'info' | 'urgent' | 'guest';
 
+export interface LiveTickerNotice {
+  id: string;
+  message: string;
+  type: LiveTickerNoticeType;
+  photoUrl?: string;
+  isActive: boolean;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export type GuestWelcomeDisplayMode = 'auto_minimize' | 'pinned';
+
+export interface GuestWelcomeConfig {
+  guestName: string;
+  designation: string;
+  welcomeMessage: string;
+  photoUrl: string;
+  isActive: boolean;
+  displayMode?: GuestWelcomeDisplayMode;
+  triggeredAt?: unknown;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}

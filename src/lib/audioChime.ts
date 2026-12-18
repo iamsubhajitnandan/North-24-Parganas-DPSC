@@ -84,3 +84,57 @@ export async function playCallingDeskChime(isFinalCall = false): Promise<'played
     return 'blocked';
   }
 }
+
+/**
+ * Plays a gentle, dignified celebratory fanfare chime when a Guest of Honor welcome launches.
+ * Uses pure Web Audio API synthesis (zero external assets) and respects browser autoplay policies.
+ */
+export async function playGuestWelcomeFanfare(): Promise<'played' | 'blocked' | 'unsupported'> {
+  const ctx = getAudioContext();
+  if (!ctx) return 'unsupported';
+
+  if (ctx.state === 'suspended') {
+    try {
+      await ctx.resume();
+    } catch {
+      return 'blocked';
+    }
+  }
+
+  if (ctx.state !== 'running') {
+    return 'blocked';
+  }
+
+  try {
+    const now = ctx.currentTime;
+    const notes = [
+      { freq: 523.25, start: 0, duration: 0.24, type: 'triangle' as OscillatorType }, // C5
+      { freq: 659.25, start: 0.14, duration: 0.24, type: 'triangle' as OscillatorType }, // E5
+      { freq: 783.99, start: 0.28, duration: 0.26, type: 'triangle' as OscillatorType }, // G5
+      { freq: 1046.5, start: 0.44, duration: 0.48, type: 'sine' as OscillatorType }, // C6
+      { freq: 783.99, start: 0.62, duration: 0.3, type: 'sine' as OscillatorType }, // G5
+      { freq: 1318.51, start: 0.8, duration: 0.68, type: 'sine' as OscillatorType }, // E6
+    ];
+
+    notes.forEach((n) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = n.type;
+      osc.frequency.setValueAtTime(n.freq, now + n.start);
+
+      gain.gain.setValueAtTime(0.0001, now + n.start);
+      gain.gain.exponentialRampToValueAtTime(0.095, now + n.start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.duration);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + n.start);
+      osc.stop(now + n.start + n.duration + 0.04);
+    });
+
+    return 'played';
+  } catch {
+    return 'blocked';
+  }
+}
+

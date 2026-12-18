@@ -114,3 +114,89 @@ export async function compressStudentPhoto(
     approxKb: Math.max(1, Math.round(approxBytes / 1024)),
   };
 }
+
+/**
+ * Compresses an uploaded portrait or thumbnail on HTML5 Canvas to stay strictly
+ * beneath a target KB ceiling so it stores cleanly inside Firestore documents.
+ */
+export async function compressImageToTargetKb(
+  file: File,
+  options?: {
+    maxDimension?: number;
+    maxKb?: number;
+    initialQuality?: number;
+  }
+): Promise<CompressedPhotoResult> {
+  const maxDimension = options?.maxDimension ?? 480;
+  const maxKb = options?.maxKb ?? 145;
+  const initialQuality = options?.initialQuality ?? 0.82;
+  const maxBytes = maxKb * 1024;
+
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose an image file (JPG, PNG, or WebP).');
+  }
+
+  const img = await loadImageFromFile(file);
+  const srcWidth = img.naturalWidth || img.width;
+  const srcHeight = img.naturalHeight || img.height;
+
+  if (!srcWidth || !srcHeight) {
+    throw new Error('Selected image has invalid dimensions.');
+  }
+
+  let dim = maxDimension;
+  let finalDataUrl = '';
+  let finalWidth = srcWidth;
+  let finalHeight = srcHeight;
+
+  for (let pass = 0; pass < 4; pass++) {
+    const scale = Math.min(1, dim / Math.max(srcWidth, srcHeight));
+    const targetWidth = Math.max(1, Math.round(srcWidth * scale));
+    const targetHeight = Math.max(1, Math.round(srcHeight * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Canvas 2D context is not available in this browser.');
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, targetWidth, targetHeight);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+    let q = initialQuality;
+    let candidate = canvas.toDataURL('image/jpeg', q);
+    while (estimateBase64Bytes(candidate) > maxBytes && q > 0.36) {
+      q = Number((q - 0.08).toFixed(2));
+      candidate = canvas.toDataURL('image/jpeg', q);
+    }
+
+    finalDataUrl = candidate;
+    finalWidth = targetWidth;
+    finalHeight = targetHeight;
+
+    if (estimateBase64Bytes(candidate) <= maxBytes) {
+      break;
+    }
+
+    dim = Math.max(96, Math.round(dim * 0.72));
+  }
+
+  const approxBytes = estimateBase64Bytes(finalDataUrl);
+  if (!finalDataUrl || approxBytes > maxBytes) {
+    throw new Error(`Could not compress image under ${maxKb} KB. Please choose a smaller photo.`);
+  }
+
+  return {
+    dataUrl: finalDataUrl,
+    width: finalWidth,
+    height: finalHeight,
+    approxBytes,
+    approxKb: Math.max(1, Math.round(approxBytes / 1024)),
+  };
+}
+

@@ -39,12 +39,16 @@ import {
 import {
   getLastOfflineSyncTime,
   loadCachedCallingDeskAlerts,
+  loadCachedGuestWelcome,
   loadCachedLiveNotices,
+  loadCachedLiveTickerNotices,
   loadCachedNowPlayingMatches,
   loadCachedPortalConfig,
   loadCachedPublishedResults,
   saveCachedCallingDeskAlerts,
+  saveCachedGuestWelcome,
   saveCachedLiveNotices,
+  saveCachedLiveTickerNotices,
   saveCachedNowPlayingMatches,
   saveCachedPortalConfig,
   saveCachedPublishedResults,
@@ -53,9 +57,11 @@ import {
   OperationType,
   type CallingDeskAlertRecord,
   type EventResultRecord,
+  type GuestWelcomeConfig,
   type HomeDignitaryRecord,
   type JudgeAccountRecord,
   type LiveNotice,
+  type LiveTickerNotice,
   type NowPlayingMatchRecord,
   type PanchayatId,
   type PanchayatLockRecord,
@@ -111,6 +117,8 @@ interface FirebaseContextValue {
   configLoadedFromDb: boolean;
   publishedResults: EventResultRecord[];
   liveNotices: LiveNotice[];
+  liveTickerNotices: LiveTickerNotice[];
+  guestWelcome: GuestWelcomeConfig | null;
   callingDeskAlerts: CallingDeskAlertRecord[];
   nowPlayingMatches: NowPlayingMatchRecord[];
   homeDignitaries: HomeDignitaryRecord[];
@@ -148,6 +156,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const [configLoadedFromDb, setConfigLoadedFromDb] = useState(false);
   const [publishedResults, setPublishedResults] = useState<EventResultRecord[]>(() => loadCachedPublishedResults());
   const [liveNotices, setLiveNotices] = useState<LiveNotice[]>(() => loadCachedLiveNotices());
+  const [liveTickerNotices, setLiveTickerNotices] = useState<LiveTickerNotice[]>(() => loadCachedLiveTickerNotices());
+  const [guestWelcome, setGuestWelcome] = useState<GuestWelcomeConfig | null>(() => loadCachedGuestWelcome());
   const [callingDeskAlerts, setCallingDeskAlerts] = useState<CallingDeskAlertRecord[]>(() =>
     loadCachedCallingDeskAlerts()
   );
@@ -514,6 +524,54 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       },
       (err) => {
         console.warn('nowPlayingMatches listener offline/error (serving cached matches):', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const q = query(collection(db, 'live_notices'), where('isActive', '==', true), limit(30));
+    const typeRank: Record<LiveTickerNotice['type'], number> = { urgent: 0, guest: 1, info: 2 };
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<LiveTickerNotice, 'id'>) }))
+          .sort((a, b) => {
+            const rankDiff = (typeRank[a.type] ?? 2) - (typeRank[b.type] ?? 2);
+            if (rankDiff !== 0) return rankDiff;
+            const aSec = (a.updatedAt as { seconds?: number } | undefined)?.seconds ?? 0;
+            const bSec = (b.updatedAt as { seconds?: number } | undefined)?.seconds ?? 0;
+            return bSec - aSec;
+          });
+        setLiveTickerNotices(list);
+        const synced = saveCachedLiveTickerNotices(list);
+        if (synced) setLastSyncedAt(synced);
+      },
+      (err) => {
+        console.warn('live_notices listener offline/error (serving cached ticker):', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const ref = doc(db, 'settings', 'guest_welcome');
+    const unsub = onSnapshot(
+      ref,
+      (snap) => {
+        if (!snap.exists()) {
+          setGuestWelcome(null);
+          saveCachedGuestWelcome(null);
+          return;
+        }
+        const data = snap.data() as GuestWelcomeConfig;
+        setGuestWelcome(data);
+        const synced = saveCachedGuestWelcome(data);
+        if (synced) setLastSyncedAt(synced);
+      },
+      (err) => {
+        console.warn('settings/guest_welcome listener offline/error (serving cached welcome):', err);
       }
     );
     return () => unsub();
@@ -1017,6 +1075,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     const synced = saveCachedPortalConfig(portalConfig);
     saveCachedPublishedResults(publishedResults);
     saveCachedLiveNotices(liveNotices);
+    saveCachedLiveTickerNotices(liveTickerNotices);
+    saveCachedGuestWelcome(guestWelcome);
     saveCachedCallingDeskAlerts(callingDeskAlerts);
     saveCachedNowPlayingMatches(nowPlayingMatches);
     if (synced) setLastSyncedAt(synced);
@@ -1049,6 +1109,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         configLoadedFromDb,
         publishedResults,
         liveNotices,
+        liveTickerNotices,
+        guestWelcome,
         callingDeskAlerts,
         nowPlayingMatches,
         homeDignitaries,

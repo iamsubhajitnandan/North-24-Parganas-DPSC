@@ -2,7 +2,9 @@ import { DEFAULT_PORTAL_CONFIG, mergeOfficialPanchayats } from '../data/defaults
 import type {
   CallingDeskAlertRecord,
   EventResultRecord,
+  GuestWelcomeConfig,
   LiveNotice,
+  LiveTickerNotice,
   NowPlayingMatchRecord,
   PortalConfig,
 } from '../types/sports';
@@ -11,6 +13,8 @@ const STORAGE_KEYS = {
   portalConfig: 'n24p2026_offline_portal_config_v1',
   publishedResults: 'n24p2026_offline_published_results_v1',
   liveNotices: 'n24p2026_offline_live_notices_v1',
+  liveTickerNotices: 'n24p2026_offline_live_notices_v2',
+  guestWelcome: 'n24p2026_offline_guest_welcome_v1',
   callingDeskAlerts: 'n24p2026_offline_calling_alerts_v1',
   nowPlayingMatches: 'n24p2026_offline_now_playing_v1',
   lastSyncedAt: 'n24p2026_offline_last_synced_v1',
@@ -157,6 +161,36 @@ export function saveCachedNowPlayingMatches(matches: NowPlayingMatchRecord[]): s
     updatedAt: serializeTimestampLike(m.updatedAt),
   }));
   return safeWriteEnvelope(STORAGE_KEYS.nowPlayingMatches, clean);
+}
+
+export function loadCachedLiveTickerNotices(): LiveTickerNotice[] {
+  const envelope = safeReadEnvelope<LiveTickerNotice[]>(STORAGE_KEYS.liveTickerNotices);
+  return Array.isArray(envelope?.data) ? envelope.data : [];
+}
+
+export function saveCachedLiveTickerNotices(notices: LiveTickerNotice[]): string | null {
+  const clean = notices.map((n) => ({
+    ...n,
+    updatedAt: serializeTimestampLike(n.updatedAt),
+  }));
+  return safeWriteEnvelope(STORAGE_KEYS.liveTickerNotices, clean);
+}
+
+export function loadCachedGuestWelcome(): GuestWelcomeConfig | null {
+  const envelope = safeReadEnvelope<GuestWelcomeConfig | null>(STORAGE_KEYS.guestWelcome);
+  return envelope?.data && typeof envelope.data === 'object' ? envelope.data : null;
+}
+
+export function saveCachedGuestWelcome(welcome: GuestWelcomeConfig | null): string | null {
+  if (!welcome) {
+    return safeWriteEnvelope(STORAGE_KEYS.guestWelcome, null);
+  }
+  const clean: GuestWelcomeConfig = {
+    ...welcome,
+    triggeredAt: serializeTimestampLike(welcome.triggeredAt),
+    updatedAt: serializeTimestampLike(welcome.updatedAt),
+  };
+  return safeWriteEnvelope(STORAGE_KEYS.guestWelcome, clean);
 }
 
 export function getLastOfflineSyncTime(): string | null {

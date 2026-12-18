@@ -971,6 +971,47 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidImageSource(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (
+          val == ''
+          || val.matches('^https?://\\S+$')
+          || val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        );
+    }
+
+    function isValidLiveNoticeV2(data) {
+      return data.keys().hasAll(['message', 'type', 'isActive', 'updatedAt'])
+        && data.keys().hasOnly(['message', 'type', 'photoUrl', 'isActive', 'updatedAt', 'updatedBy'])
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 280
+        && data.type in ['info', 'urgent', 'guest']
+        && (!('photoUrl' in data) || isValidImageSource(data.photoUrl, 75000))
+        && data.isActive is bool
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidGuestWelcome(data) {
+      return data.keys().hasAll([
+          'guestName', 'designation', 'welcomeMessage', 'photoUrl',
+          'isActive', 'triggeredAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'guestName', 'designation', 'welcomeMessage', 'photoUrl',
+          'isActive', 'displayMode', 'triggeredAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.guestName is string && data.guestName.size() >= 2 && data.guestName.size() <= 120
+        && data.designation is string && data.designation.size() <= 160
+        && data.welcomeMessage is string && data.welcomeMessage.size() >= 2 && data.welcomeMessage.size() <= 360
+        && isValidImageSource(data.photoUrl, 210000)
+        && data.isActive is bool
+        && (!('displayMode' in data) || data.displayMode in ['auto_minimize', 'pinned'])
+        && data.triggeredAt is timestamp
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && data.updatedAt == request.time;
+    }
+
     // ==================== COLLECTION RULES ====================
 
     // 1. Portal Configuration (Public read for tournament info; Admin & SI write)
@@ -1698,6 +1739,26 @@ service cloud.firestore {
           )
         );
       allow delete: if isAdmin() && isValidPanchayatId(subdivisionId);
+    }
+
+    // 31. Bottom Scrolling Live Notices (/result & /result?tv=true marquee ticker; active publicly readable; Admin & SI manage)
+    match /live_notices/{noticeId} {
+      allow get: if isValidId(noticeId) && (existing().isActive == true || isAdminOrSi());
+      allow list: if resource.data.isActive == true || isAdminOrSi();
+      allow create, update: if isAdminOrSi()
+        && isValidId(noticeId)
+        && isValidLiveNoticeV2(incoming());
+      allow delete: if isAdminOrSi() && isValidId(noticeId);
+    }
+
+    // 32. Big Screen Ceremonial Settings (settings/guest_welcome VIP Welcome Spotlight; public get for real-time TV toggle; Admin & SI write)
+    match /settings/{settingId} {
+      allow get: if settingId == 'guest_welcome';
+      allow list: if isAdminOrSi();
+      allow create, update: if isAdminOrSi()
+        && settingId == 'guest_welcome'
+        && isValidGuestWelcome(incoming());
+      allow delete: if isAdmin() && settingId == 'guest_welcome';
     }
   }
 }

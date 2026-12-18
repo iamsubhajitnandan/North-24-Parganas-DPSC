@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Calendar,
@@ -20,13 +20,15 @@ import {
   X,
 } from 'lucide-react';
 import { DeskControlsManager } from '../components/DeskControlsManager';
+import { GuestWelcomeSpotlight } from '../components/GuestWelcomeSpotlight';
 import { CircleCrest } from '../components/Layout';
+import { LiveTickerBar } from '../components/LiveTickerBar';
 import { useFirebase } from '../context/FirebaseContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
-import { playCallingDeskChime, unlockVenueAudio } from '../lib/audioChime';
+import { playCallingDeskChime, playGuestWelcomeFanfare, unlockVenueAudio } from '../lib/audioChime';
 import { formatSyncTimeLabel } from '../lib/offlineCache';
 import { generateFinalResultsTallyPdf } from '../lib/pdfExport';
-import type { CallStage, EventCategory, GroupCode } from '../types/sports';
+import type { CallStage, EventCategory, GroupCode, GuestWelcomeConfig } from '../types/sports';
 
 export type ScheduleTabMode = 'schedule' | 'results' | 'tally';
 type TallyScope = 'circle' | 'subdivision' | 'school';
@@ -47,7 +49,8 @@ export function ScheduleResultsPage({
     publishedResults,
     callingDeskAlerts,
     nowPlayingMatches,
-    liveNotices,
+    liveTickerNotices,
+    guestWelcome,
     lastSyncedAt,
     saveOfflineSnapshotNow,
   } = useFirebase();
@@ -62,6 +65,11 @@ export function ScheduleResultsPage({
 
   // Venue Desk Controls drawer
   const [deskDrawerOpen, setDeskDrawerOpen] = useState(false);
+
+  // Guest of Honor Welcome Spotlight state
+  const [guestOverlayMode, setGuestOverlayMode] = useState<'spotlight' | 'minimized' | 'dismissed'>('dismissed');
+  const [guestBurstKey, setGuestBurstKey] = useState(1);
+  const prevGuestTriggerRef = useRef<string>('');
 
   // Venue Chime state
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
@@ -85,6 +93,47 @@ export function ScheduleResultsPage({
   const tvResultsScrollRef = useRef<HTMLDivElement | null>(null);
   const tvResultsPassRef = useRef<HTMLDivElement | null>(null);
   const tvHoverPausedRef = useRef(false);
+
+  // Trigger Guest of Honor Spotlight + Fireworks + Optional Fanfare when launched or updated
+  useEffect(() => {
+    const getSignature = (gw: GuestWelcomeConfig | null): string => {
+      if (!gw || !gw.isActive) return '';
+      const trig = gw.triggeredAt as { seconds?: number; nanoseconds?: number } | undefined;
+      const ts = trig?.seconds ? `${trig.seconds}.${trig.nanoseconds ?? 0}` : '';
+      return `${ts}|${gw.guestName}|${gw.welcomeMessage}`;
+    };
+
+    const nextSig = getSignature(guestWelcome);
+    if (!nextSig) {
+      prevGuestTriggerRef.current = '';
+      setGuestOverlayMode('dismissed');
+      return;
+    }
+
+    if (nextSig !== prevGuestTriggerRef.current) {
+      prevGuestTriggerRef.current = nextSig;
+      setGuestOverlayMode('spotlight');
+      setGuestBurstKey((k) => k + 1);
+      if (tvMode && soundEnabled) {
+        void playGuestWelcomeFanfare().then((status) => {
+          setAudioBlocked(status === 'blocked');
+        });
+      }
+    }
+  }, [guestWelcome, tvMode, soundEnabled]);
+
+  const handleMinimizeGuestToTicker = useCallback(() => {
+    setGuestOverlayMode('minimized');
+  }, []);
+
+  const handleDismissGuestWelcome = useCallback(() => {
+    setGuestOverlayMode('dismissed');
+  }, []);
+
+  const handleRestoreGuestSpotlight = useCallback(() => {
+    setGuestOverlayMode('spotlight');
+    setGuestBurstKey((k) => k + 1);
+  }, []);
 
   useEffect(() => {
     if (tvMode) {
@@ -671,39 +720,55 @@ export function ScheduleResultsPage({
           </section>
         </div>
 
-        {/* Bottom Standings / Ticker Strip */}
-        {(topTvCircles.length > 0 || liveNotices.length > 0) && (
-          <footer className="bg-[#0F172A] border-t border-slate-800 px-5 xl:px-8 py-2.5 flex items-center justify-between gap-6 shrink-0 text-sm xl:text-base">
-            {topTvCircles.length > 0 ? (
-              <div className="flex items-center gap-5 overflow-x-auto whitespace-nowrap">
-                <span className="font-extrabold uppercase tracking-wider text-amber-400 shrink-0">
-                  Top Circles:
+        {/* Top Circles Medal Standings Strip */}
+        {topTvCircles.length > 0 && (
+          <div className="bg-[#0F172A] border-t border-slate-800 px-5 xl:px-8 py-2 flex items-center justify-between gap-6 shrink-0 text-sm xl:text-base">
+            <div className="flex items-center gap-5 overflow-x-auto whitespace-nowrap">
+              <span className="font-extrabold uppercase tracking-wider text-amber-400 shrink-0">
+                Top Circles:
+              </span>
+              {topTvCircles.map((row, idx) => (
+                <span key={row.name} className="font-mono font-bold text-slate-100 tabular-nums shrink-0">
+                  <span className="text-amber-300">#{idx + 1}</span> {row.name}{' '}
+                  <span className="text-emerald-300">({row.points} pts)</span>
                 </span>
-                {topTvCircles.map((row, idx) => (
-                  <span key={row.name} className="font-mono font-bold text-slate-100 tabular-nums shrink-0">
-                    <span className="text-amber-300">#{idx + 1}</span> {row.name}{' '}
-                    <span className="text-emerald-300">({row.points} pts)</span>
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <div className="truncate text-amber-200 font-semibold">
-                {liveNotices.map((n) => n.text).join('  •  ')}
-              </div>
-            )}
+              ))}
+            </div>
 
             <span className="hidden lg:inline font-mono text-xs text-slate-400 shrink-0">
               {portalConfig.venue}
             </span>
-          </footer>
+          </div>
+        )}
+
+        {/* Continuous Bottom Scrolling Ticker (live_notices + minimized guest) */}
+        <LiveTickerBar
+          tvMode
+          notices={liveTickerNotices}
+          minimizedGuest={guestWelcome?.isActive && guestOverlayMode === 'minimized' ? guestWelcome : null}
+          onRestoreGuest={handleRestoreGuestSpotlight}
+        />
+
+        {/* Grand Guest of Honor Welcome Spotlight + Fireworks */}
+        {guestWelcome?.isActive && guestOverlayMode === 'spotlight' && (
+          <GuestWelcomeSpotlight
+            guestWelcome={guestWelcome}
+            burstKey={guestBurstKey}
+            tvMode
+            onMinimizeToTicker={handleMinimizeGuestToTicker}
+            onDismiss={handleDismissGuestWelcome}
+          />
         )}
       </div>
     );
   }
 
+  const hasStandardBottomTicker =
+    liveTickerNotices.length > 0 || Boolean(guestWelcome?.isActive && guestOverlayMode === 'minimized');
+
   // ==================== STANDARD MODE (/result, /results, /schedule, #tally) ====================
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 space-y-8">
+    <div className={`mx-auto max-w-6xl px-4 sm:px-6 pt-10 space-y-8 ${hasStandardBottomTicker ? 'pb-20' : 'pb-10'}`}>
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-line">
         <div className="space-y-1.5">
           <p className="text-xs font-bold uppercase tracking-[0.12em] text-saffron">
@@ -1267,6 +1332,23 @@ export function ScheduleResultsPage({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Pinned Bottom Continuous Scrolling Notice Ticker */}
+      <LiveTickerBar
+        notices={liveTickerNotices}
+        minimizedGuest={guestWelcome?.isActive && guestOverlayMode === 'minimized' ? guestWelcome : null}
+        onRestoreGuest={handleRestoreGuestSpotlight}
+      />
+
+      {/* Grand Guest of Honor Welcome Spotlight + Fireworks */}
+      {guestWelcome?.isActive && guestOverlayMode === 'spotlight' && (
+        <GuestWelcomeSpotlight
+          guestWelcome={guestWelcome}
+          burstKey={guestBurstKey}
+          onMinimizeToTicker={handleMinimizeGuestToTicker}
+          onDismiss={handleDismissGuestWelcome}
+        />
       )}
     </div>
   );

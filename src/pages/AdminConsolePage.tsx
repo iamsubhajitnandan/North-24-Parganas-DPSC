@@ -4490,7 +4490,7 @@ export function AdminConsolePage({
                       Live Venue Scoreboard Controls
                     </p>
                     <h2 className="font-display text-lg font-bold text-ochre-deep">
-                      Calling Desk Alerts &amp; Now Playing Manager
+                      Calling Desk, Now Playing, Scrolling Ticker &amp; Guest Welcome
                     </h2>
                   </div>
                   <a

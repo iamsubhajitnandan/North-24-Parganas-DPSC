@@ -1,16 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Award,
   CheckCircle2,
+  ImagePlus,
   KeyRound,
   Lock,
   Megaphone,
+  Pause,
   Play,
   Plus,
   Radio,
   Save,
+  ScrollText,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Unlock,
   Volume2,
@@ -18,6 +22,7 @@ import {
 } from 'lucide-react';
 import {
   collection,
+  deleteDoc,
   doc,
   limit,
   onSnapshot,
@@ -33,6 +38,7 @@ import { useFirebase } from '../context/FirebaseContext';
 import { useToast } from '../context/ToastContext';
 import { playCallingDeskChime } from '../lib/audioChime';
 import { db, handleFirestoreError } from '../lib/firebase';
+import { compressImageToTargetKb } from '../lib/imageCompression';
 import {
   OperationType,
   type CallingDeskAlertRecord,
@@ -41,12 +47,15 @@ import {
   type EventResultRecord,
   type Gender,
   type GroupCode,
+  type GuestWelcomeDisplayMode,
+  type LiveTickerNotice,
+  type LiveTickerNoticeType,
   type NowPlayingMatchRecord,
   type PodiumEntry,
   type StudentEntry,
 } from '../types/sports';
 
-type DeskTab = 'calling' | 'now_playing' | 'publish';
+type DeskTab = 'calling' | 'now_playing' | 'ticker' | 'guest_welcome' | 'publish';
 
 const SESSION_PIN_KEY = 'n24p2026_desk_pin_unlocked_v1';
 const CONFIGURED_DESK_PIN = (import.meta.env.VITE_DESK_PIN ?? '').trim();
@@ -81,6 +90,7 @@ export function DeskControlsManager({
     callingDeskAlerts,
     nowPlayingMatches,
     publishedResults,
+    guestWelcome,
     signInAsAdmin,
     signInAsAdminWithGoogle,
     authError,
@@ -153,6 +163,26 @@ export function DeskControlsManager({
     published: true,
   });
 
+  // Scrolling Ticker (live_notices) state
+  const [allTickerNotices, setAllTickerNotices] = useState<LiveTickerNotice[]>([]);
+  const [tickerMessage, setTickerMessage] = useState('');
+  const [tickerType, setTickerType] = useState<LiveTickerNoticeType>('info');
+  const [tickerPhotoUrl, setTickerPhotoUrl] = useState('');
+  const [tickerPhotoMeta, setTickerPhotoMeta] = useState('');
+  const [tickerCompressing, setTickerCompressing] = useState(false);
+
+  // Guest of Honor Welcome (settings/guest_welcome) state
+  const [guestName, setGuestName] = useState('');
+  const [guestDesignation, setGuestDesignation] = useState('');
+  const [guestWelcomeMsg, setGuestWelcomeMsg] = useState(
+    "Heartiest Welcome to Our Hon'ble Chief Guest to the 42nd Annual District Primary School Sports Meet 2026!"
+  );
+  const [guestPhotoUrl, setGuestPhotoUrl] = useState('');
+  const [guestPhotoMeta, setGuestPhotoMeta] = useState('');
+  const [guestDisplayMode, setGuestDisplayMode] = useState<GuestWelcomeDisplayMode>('auto_minimize');
+  const [guestCompressing, setGuestCompressing] = useState(false);
+  const guestFormHydratedRef = useRef(false);
+
   const effectiveResults = externalResults ?? drawerResults;
   const effectiveStudents = externalStudents ?? drawerStudents;
 
@@ -217,6 +247,42 @@ export function DeskControlsManager({
       unsubStudents();
     };
   }, [mode, hasAdminConsoleAccess]);
+
+  // Subscribe to all live_notices (both active & paused) when Official Desk Access is active
+  useEffect(() => {
+    if (!hasAdminConsoleAccess) return;
+    const unsub = onSnapshot(
+      query(collection(db, 'live_notices'), limit(50)),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<LiveTickerNotice, 'id'>) }))
+          .sort((a, b) => {
+            if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+            const aSec = (a.updatedAt as { seconds?: number } | undefined)?.seconds ?? 0;
+            const bSec = (b.updatedAt as { seconds?: number } | undefined)?.seconds ?? 0;
+            return bSec - aSec;
+          });
+        setAllTickerNotices(list);
+      },
+      () => {
+        // Non-fatal
+      }
+    );
+    return () => unsub();
+  }, [hasAdminConsoleAccess]);
+
+  // Hydrate Guest Welcome editor once from Firestore/cache so Officials can refine & relaunch cleanly
+  useEffect(() => {
+    if (guestFormHydratedRef.current || !guestWelcome) return;
+    guestFormHydratedRef.current = true;
+    setGuestName(guestWelcome.guestName || '');
+    setGuestDesignation(guestWelcome.designation || '');
+    if (guestWelcome.welcomeMessage) setGuestWelcomeMsg(guestWelcome.welcomeMessage);
+    setGuestPhotoUrl(guestWelcome.photoUrl || '');
+    if (guestWelcome.displayMode === 'pinned' || guestWelcome.displayMode === 'auto_minimize') {
+      setGuestDisplayMode(guestWelcome.displayMode);
+    }
+  }, [guestWelcome]);
 
   // Keep drawer resultDraft synced when publishSlotKey or effectiveResults changes
   useEffect(() => {
@@ -607,6 +673,230 @@ export function DeskControlsManager({
     }
   };
 
+  // ==================== SCROLLING TICKER (live_notices) HANDLERS ====================
+  const handleTickerPhotoUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setTickerCompressing(true);
+    try {
+      const compressed = await compressImageToTargetKb(file, {
+        maxDimension: 160,
+        maxKb: 48,
+        initialQuality: 0.78,
+      });
+      setTickerPhotoUrl(compressed.dataUrl);
+      setTickerPhotoMeta(`${compressed.width}×${compressed.height}px · ${compressed.approxKb} KB`);
+      showToast({
+        title: 'Ticker Photo Ready',
+        message: `Compressed thumbnail (${compressed.approxKb} KB) ready.`,
+      });
+    } catch (err) {
+      showToast({
+        title: 'Photo Upload Failed',
+        message: err instanceof Error ? err.message : 'Unable to process image.',
+        variant: 'error',
+      });
+    } finally {
+      setTickerCompressing(false);
+    }
+  };
+
+  const handleStartTickerNotice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const message = tickerMessage.trim().slice(0, 280);
+    if (message.length < 2) {
+      showToast({ title: 'Message required', message: 'Enter at least 2 characters for the scrolling ticker.', variant: 'warning' });
+      return;
+    }
+
+    const cleanPhoto = tickerPhotoUrl.trim();
+    if (
+      cleanPhoto &&
+      !/^https?:\/\/\S+$/i.test(cleanPhoto) &&
+      !/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(cleanPhoto)
+    ) {
+      showToast({
+        title: 'Invalid Photo URL',
+        message: 'Use a valid https:// URL or upload an image file.',
+        variant: 'warning',
+      });
+      return;
+    }
+
+    const noticeId = sanitizeDocId(`ticker_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
+    setBusy(true);
+    try {
+      await setDoc(doc(db, 'live_notices', noticeId), {
+        message,
+        type: tickerType,
+        photoUrl: cleanPhoto,
+        isActive: true,
+        updatedAt: serverTimestamp(),
+        updatedBy: user.uid,
+      });
+      setTickerMessage('');
+      setTickerPhotoUrl('');
+      setTickerPhotoMeta('');
+      showToast({
+        title: 'Scrolling Ticker Started',
+        message: 'Announcement is now scrolling live on /result and Big Screen TV.',
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `live_notices/${noticeId}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleTickerNotice = async (notice: LiveTickerNotice) => {
+    if (!user) return;
+    const nextActive = !notice.isActive;
+    setBusy(true);
+    try {
+      await updateDoc(doc(db, 'live_notices', notice.id), {
+        isActive: nextActive,
+        updatedAt: serverTimestamp(),
+        updatedBy: user.uid,
+      });
+      showToast({
+        title: nextActive ? 'Ticker Started' : 'Ticker Stopped',
+        message: notice.message.slice(0, 80),
+        variant: nextActive ? 'success' : 'info',
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `live_notices/${notice.id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteTickerNotice = async (notice: LiveTickerNotice) => {
+    setBusy(true);
+    try {
+      await deleteDoc(doc(db, 'live_notices', notice.id));
+      showToast({ title: 'Ticker Item Removed', message: notice.message.slice(0, 70), variant: 'info' });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `live_notices/${notice.id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // ==================== GUEST OF HONOR WELCOME (settings/guest_welcome) HANDLERS ====================
+  const handleGuestPhotoUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setGuestCompressing(true);
+    try {
+      const compressed = await compressImageToTargetKb(file, {
+        maxDimension: 480,
+        maxKb: 145,
+        initialQuality: 0.84,
+      });
+      setGuestPhotoUrl(compressed.dataUrl);
+      setGuestPhotoMeta(`${compressed.width}×${compressed.height}px · ${compressed.approxKb} KB (< 150 KB)`);
+      showToast({
+        title: 'Guest Portrait Compressed',
+        message: `Saved cleanly at ${compressed.approxKb} KB for instant Firestore sync.`,
+      });
+    } catch (err) {
+      showToast({
+        title: 'Photo Upload Failed',
+        message: err instanceof Error ? err.message : 'Unable to compress guest photo under 150 KB.',
+        variant: 'error',
+      });
+    } finally {
+      setGuestCompressing(false);
+    }
+  };
+
+  const handleLaunchGuestWelcome = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const cleanName = guestName.trim().slice(0, 120);
+    const cleanDesignation = guestDesignation.trim().slice(0, 160);
+    const cleanMessage = guestWelcomeMsg.trim().slice(0, 360);
+    const cleanPhoto = guestPhotoUrl.trim();
+
+    if (cleanName.length < 2) {
+      showToast({ title: 'Guest Name Required', message: 'Enter the Chief Guest or Dignitary full name.', variant: 'warning' });
+      return;
+    }
+    if (cleanMessage.length < 2) {
+      showToast({ title: 'Welcome Message Required', message: 'Enter a warm welcome message.', variant: 'warning' });
+      return;
+    }
+    if (
+      cleanPhoto &&
+      !/^https?:\/\/\S+$/i.test(cleanPhoto) &&
+      !/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(cleanPhoto)
+    ) {
+      showToast({
+        title: 'Invalid Photo Source',
+        message: 'Upload an image file (auto-compressed under 150 KB) or enter a valid https:// URL.',
+        variant: 'warning',
+      });
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await setDoc(doc(db, 'settings', 'guest_welcome'), {
+        guestName: cleanName,
+        designation: cleanDesignation,
+        welcomeMessage: cleanMessage,
+        photoUrl: cleanPhoto,
+        isActive: true,
+        displayMode: guestDisplayMode,
+        triggeredAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        updatedBy: user.uid,
+      });
+      showToast({
+        title: 'Grand Welcome Launched',
+        message: `Fireworks & Welcome Spotlight are live for ${cleanName}.`,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'settings/guest_welcome');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleClearGuestWelcome = async () => {
+    if (!user) return;
+    setBusy(true);
+    try {
+      if (guestWelcome) {
+        await updateDoc(doc(db, 'settings', 'guest_welcome'), {
+          isActive: false,
+          updatedAt: serverTimestamp(),
+          updatedBy: user.uid,
+        });
+      } else {
+        await setDoc(doc(db, 'settings', 'guest_welcome'), {
+          guestName: guestName.trim().slice(0, 120) || 'Guest of Honor',
+          designation: guestDesignation.trim().slice(0, 160),
+          welcomeMessage: guestWelcomeMsg.trim().slice(0, 360) || 'Heartiest Welcome',
+          photoUrl: '',
+          isActive: false,
+          displayMode: guestDisplayMode,
+          triggeredAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          updatedBy: user.uid,
+        });
+      }
+      showToast({
+        title: 'Guest Welcome Cleared',
+        message: 'Spotlight removed from Big Screen & /result display.',
+        variant: 'info',
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, 'settings/guest_welcome');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // Gate 1: PIN check in drawer mode (unless already signed in as Admin/SI or PIN unlocked in session)
   const needsPinGate = mode === 'drawer' && !pinUnlocked && !hasAdminConsoleAccess && Boolean(CONFIGURED_DESK_PIN);
 
@@ -758,6 +1048,26 @@ export function DeskControlsManager({
           >
             <Radio className="size-3.5" />
             Now Playing ({nowPlayingMatches.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setDeskTab('ticker')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              deskTab === 'ticker' ? 'bg-ochre-deep text-white' : 'text-ink-muted hover:text-ink'
+            }`}
+          >
+            <ScrollText className="size-3.5" />
+            Scrolling Ticker ({allTickerNotices.filter((n) => n.isActive).length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setDeskTab('guest_welcome')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              deskTab === 'guest_welcome' ? 'bg-amber-600 text-white' : 'text-ink-muted hover:text-ink'
+            }`}
+          >
+            <Sparkles className="size-3.5" />
+            Welcome Guest{guestWelcome?.isActive ? ' ●' : ''}
           </button>
           {mode === 'drawer' && (
             <button
@@ -1358,6 +1668,406 @@ export function DeskControlsManager({
           </div>
         </form>
       )}
+
+      {/* PANEL 4: SCROLLING TICKER (live_notices) */}
+      {deskTab === 'ticker' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <form
+            onSubmit={(e) => void handleStartTickerNotice(e)}
+            className={`${mode === 'admin' ? 'lg:col-span-6' : 'lg:col-span-12'} bg-white border border-line rounded-xl p-4 sm:p-5 space-y-3.5`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-ochre-deep">
+                Bottom Scrolling Marquee Notice
+              </h3>
+              <span className="text-[11px] text-ink-muted">Pinned smoothly on /result &amp; TV</span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-ink-muted mb-1">Announcement Text</label>
+              <textarea
+                rows={3}
+                required
+                maxLength={280}
+                placeholder="e.g., Medal distribution for Track Group A Boys starts at Victory Stand immediately..."
+                value={tickerMessage}
+                onChange={(e) => setTickerMessage(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-line bg-white text-xs sm:text-sm"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Notice Type</label>
+                <select
+                  value={tickerType}
+                  onChange={(e) => setTickerType(e.target.value as LiveTickerNoticeType)}
+                  className="w-full px-3 py-2 rounded-lg border border-line bg-white text-xs sm:text-sm font-semibold text-ochre-deep"
+                >
+                  <option value="info">Info · General Update</option>
+                  <option value="urgent">Urgent · Venue Alert</option>
+                  <option value="guest">Guest · Ceremonial Note</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">
+                  Optional Photo URL or Upload
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="https://... or upload badge"
+                    value={tickerPhotoUrl.startsWith('data:image/') ? '' : tickerPhotoUrl}
+                    onChange={(e) => {
+                      setTickerPhotoUrl(e.target.value);
+                      setTickerPhotoMeta('');
+                    }}
+                    className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border border-line bg-white text-xs"
+                  />
+                  <label className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-line bg-surface hover:border-saffron text-xs font-semibold text-ochre-deep cursor-pointer shrink-0">
+                    <ImagePlus className="size-3.5 text-saffron" />
+                    <span>{tickerCompressing ? '...' : 'Upload'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        void handleTickerPhotoUpload(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {tickerPhotoUrl && (
+              <div className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-surface border border-line">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img
+                    src={tickerPhotoUrl}
+                    alt="Ticker badge preview"
+                    referrerPolicy="no-referrer"
+                    className="size-9 rounded-full object-cover border border-amber-400 bg-white shrink-0"
+                  />
+                  <span className="text-xs text-ink-muted truncate">
+                    {tickerPhotoMeta || 'External photo URL attached'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTickerPhotoUrl('');
+                    setTickerPhotoMeta('');
+                  }}
+                  className="text-xs font-semibold text-red-700 hover:underline cursor-pointer shrink-0"
+                >
+                  Remove
+                </button>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy || tickerCompressing}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-saffron text-white text-xs sm:text-sm font-bold hover:bg-saffron-hover disabled:opacity-50 cursor-pointer"
+            >
+              <Play className="size-4" />
+              Start Scrolling
+            </button>
+          </form>
+
+          {/* Existing Ticker Notices */}
+          <div className={`${mode === 'admin' ? 'lg:col-span-6' : 'lg:col-span-12'} bg-white border border-line rounded-xl p-4 sm:p-5 space-y-3`}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-ochre-deep">
+                Scrolling Ticker Items ({allTickerNotices.length})
+              </h3>
+              <span className="text-[11px] font-medium text-ink-muted">Real-time synced</span>
+            </div>
+
+            {allTickerNotices.length === 0 ? (
+              <p className="py-6 text-center text-xs text-ink-muted bg-surface rounded-lg border border-line">
+                No scrolling ticker notices yet. Add a message on the left and click Start Scrolling.
+              </p>
+            ) : (
+              <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+                {allTickerNotices.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`p-3 rounded-xl border space-y-2 ${
+                      item.isActive ? 'bg-amber-50/75 border-amber-300' : 'bg-surface border-line opacity-80'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        {item.photoUrl && (
+                          <img
+                            src={item.photoUrl}
+                            alt=""
+                            referrerPolicy="no-referrer"
+                            className="size-8 rounded-full object-cover border border-amber-400 bg-white shrink-0 mt-0.5"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 text-[10px] font-extrabold uppercase tracking-wider">
+                            <span
+                              className={
+                                item.type === 'urgent'
+                                  ? 'text-red-700'
+                                  : item.type === 'guest'
+                                  ? 'text-amber-800'
+                                  : 'text-saffron'
+                              }
+                            >
+                              {item.type}
+                            </span>
+                            <span className={item.isActive ? 'text-emerald-700' : 'text-ink-muted'}>
+                              · {item.isActive ? 'SCROLLING LIVE' : 'STOPPED'}
+                            </span>
+                          </div>
+                          <p className="text-xs sm:text-sm font-semibold text-ink mt-0.5 break-words">
+                            {item.message}
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleDeleteTickerNotice(item)}
+                        title="Delete ticker notice"
+                        className="p-1.5 rounded-lg text-ink-muted hover:text-red-700 hover:bg-white cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleToggleTickerNotice(item)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          item.isActive
+                            ? 'bg-red-700 text-white hover:bg-red-800'
+                            : 'bg-emerald-700 text-white hover:bg-emerald-800'
+                        }`}
+                      >
+                        {item.isActive ? <Pause className="size-3" /> : <Play className="size-3" />}
+                        {item.isActive ? 'Stop' : 'Start Scrolling'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* PANEL 5: WELCOME GUEST OF HONOR (settings/guest_welcome) */}
+      {deskTab === 'guest_welcome' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <form
+            onSubmit={(e) => void handleLaunchGuestWelcome(e)}
+            className={`${mode === 'admin' ? 'lg:col-span-7' : 'lg:col-span-12'} bg-white border border-line rounded-xl p-4 sm:p-5 space-y-3.5`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-sm font-bold text-ochre-deep">
+                  VIP / Guest of Honor Welcome Spotlight
+                </h3>
+                <p className="text-[11px] text-ink-muted">
+                  Triggers fireworks celebration &amp; welcome banner live on /result and Big Screen TV.
+                </p>
+              </div>
+              <span
+                className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                  guestWelcome?.isActive ? 'text-emerald-700' : 'text-ink-muted'
+                }`}
+              >
+                {guestWelcome?.isActive ? '● SPOTLIGHT LIVE' : 'IDLE'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Guest Name</label>
+                <input
+                  type="text"
+                  required
+                  maxLength={120}
+                  placeholder="e.g., Sri / Smt. Full Name"
+                  value={guestName}
+                  onChange={(e) => setGuestName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-line bg-white text-xs sm:text-sm font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Designation / Title</label>
+                <input
+                  type="text"
+                  maxLength={160}
+                  placeholder="e.g., Hon'ble Chairman, North 24 Parganas DPSC"
+                  value={guestDesignation}
+                  onChange={(e) => setGuestDesignation(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-line bg-white text-xs sm:text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-ink-muted mb-1">Welcome Note</label>
+              <textarea
+                rows={2}
+                required
+                maxLength={360}
+                value={guestWelcomeMsg}
+                onChange={(e) => setGuestWelcomeMsg(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-line bg-white text-xs sm:text-sm"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">
+                  Photo Upload (Auto &lt; 150 KB)
+                </label>
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-line bg-surface hover:border-saffron text-xs font-bold text-ochre-deep cursor-pointer shrink-0">
+                    <ImagePlus className="size-4 text-saffron" />
+                    <span>{guestCompressing ? 'Compressing...' : 'Choose Photo'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        void handleGuestPhotoUpload(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Or paste https:// photo URL"
+                    value={guestPhotoUrl.startsWith('data:image/') ? '' : guestPhotoUrl}
+                    onChange={(e) => {
+                      setGuestPhotoUrl(e.target.value);
+                      setGuestPhotoMeta('');
+                    }}
+                    className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border border-line bg-white text-xs"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Big Screen Behavior</label>
+                <select
+                  value={guestDisplayMode}
+                  onChange={(e) => setGuestDisplayMode(e.target.value as GuestWelcomeDisplayMode)}
+                  className="w-full px-3 py-2 rounded-lg border border-line bg-white text-xs sm:text-sm font-semibold text-ochre-deep"
+                >
+                  <option value="auto_minimize">Spotlight 18s → Auto-Minimize to Ticker</option>
+                  <option value="pinned">Keep Spotlight Pinned Until Cleared</option>
+                </select>
+              </div>
+            </div>
+
+            {guestPhotoUrl && (
+              <div className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-surface border border-line">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={guestPhotoUrl}
+                    alt="Guest preview"
+                    referrerPolicy="no-referrer"
+                    className="size-12 rounded-full object-cover border-2 border-amber-400 bg-white shrink-0"
+                  />
+                  <span className="text-xs text-ink-muted truncate">
+                    {guestPhotoMeta || 'Portrait ready for Welcome Spotlight'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGuestPhotoUrl('');
+                    setGuestPhotoMeta('');
+                  }}
+                  className="text-xs font-semibold text-red-700 hover:underline cursor-pointer shrink-0"
+                >
+                  Remove Photo
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <button
+                type="submit"
+                disabled={busy || guestCompressing}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-gradient-to-r from-saffron to-amber-600 text-white text-xs sm:text-sm font-bold hover:from-saffron-hover hover:to-amber-700 disabled:opacity-50 cursor-pointer shadow-xs"
+              >
+                <Sparkles className="size-4" />
+                Launch Grand Welcome
+              </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleClearGuestWelcome()}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg border border-line bg-white text-xs sm:text-sm font-bold text-ink-muted hover:text-red-700 hover:border-red-300 disabled:opacity-50 cursor-pointer"
+              >
+                <X className="size-4" />
+                Clear
+              </button>
+            </div>
+          </form>
+
+          {/* Live Status Card */}
+          <div className={`${mode === 'admin' ? 'lg:col-span-5' : 'lg:col-span-12'} bg-gradient-to-br from-[#261207] to-[#140903] border border-amber-400/50 rounded-xl p-4 sm:p-5 text-amber-50 space-y-3`}>
+            <p className="text-[11px] font-extrabold uppercase tracking-widest text-amber-300">
+              Live Screen Status
+            </p>
+            {guestWelcome?.isActive ? (
+              <div className="flex items-start gap-3.5">
+                {guestWelcome.photoUrl ? (
+                  <img
+                    src={guestWelcome.photoUrl}
+                    alt={guestWelcome.guestName}
+                    referrerPolicy="no-referrer"
+                    className="size-16 rounded-full object-cover ring-2 ring-amber-400 bg-white shrink-0"
+                  />
+                ) : (
+                  <div className="size-16 rounded-full ring-2 ring-amber-400 bg-saffron flex items-center justify-center shrink-0">
+                    <Award className="size-7 text-amber-100" />
+                  </div>
+                )}
+                <div className="min-w-0 space-y-1">
+                  <p className="font-display text-base font-extrabold text-white truncate">
+                    {guestWelcome.guestName}
+                  </p>
+                  {guestWelcome.designation && (
+                    <p className="text-xs font-semibold text-amber-200 truncate">
+                      {guestWelcome.designation}
+                    </p>
+                  )}
+                  <p className="text-xs text-amber-100/90 line-clamp-3">
+                    {guestWelcome.welcomeMessage}
+                  </p>
+                  <p className="text-[11px] text-emerald-300 font-mono pt-1">
+                    Mode: {guestWelcome.displayMode === 'pinned' ? 'Pinned until cleared' : '18s Spotlight → Ticker'}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-amber-100/75 leading-relaxed">
+                No Chief Guest welcome spotlight is currently active. Fill in the guest details and click <strong>Launch Grand Welcome</strong> to trigger fireworks and show the ceremonial banner across all connected screens.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+

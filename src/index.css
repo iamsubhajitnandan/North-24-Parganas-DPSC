@@ -102,6 +102,7 @@
 
 .notice-marquee-track {
   display: inline-flex;
+  flex-shrink: 0;
   width: max-content;
   animation: notice-marquee 32s linear infinite;
   will-change: transform;

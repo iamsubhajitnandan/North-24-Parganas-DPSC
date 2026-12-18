@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Award, Maximize2, Megaphone, Sparkles } from 'lucide-react';
 import type { GuestWelcomeConfig, LiveTickerNotice } from '../types/sports';
 
@@ -54,11 +54,13 @@ function SafeCircularBadge({
 
 export function LiveTickerBar({
   notices,
+  fallbackNotices = [],
   minimizedGuest,
   onRestoreGuest,
   tvMode = false,
 }: {
   notices: LiveTickerNotice[];
+  fallbackNotices?: LiveTickerNotice[];
   minimizedGuest?: GuestWelcomeConfig | null;
   onRestoreGuest?: () => void;
   tvMode?: boolean;
@@ -86,18 +88,112 @@ export function LiveTickerBar({
       });
     });
 
-    return list;
-  }, [notices, minimizedGuest]);
+    if (list.length === 0 && tvMode && fallbackNotices.length > 0) {
+      fallbackNotices.forEach((n) => {
+        list.push({
+          id: n.id,
+          type: n.type,
+          message: n.message,
+          photoUrl: n.photoUrl || undefined,
+        });
+      });
+    }
 
-  const animationSeconds = useMemo(() => {
-    const totalChars = items.reduce((sum, item) => sum + item.message.length + 18, 0);
-    return Math.max(20, Math.min(75, Math.round(totalChars * 0.24)));
-  }, [items]);
+    return list;
+  }, [notices, fallbackNotices, minimizedGuest, tvMode]);
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const pass1Ref = useRef<HTMLDivElement | null>(null);
+  const sampleSetRef = useRef<HTMLDivElement | null>(null);
+  const offsetRef = useRef(0);
+  const hoverPausedRef = useRef(false);
+  const [repeatCount, setRepeatCount] = useState(1);
+
+  const itemsSignature = useMemo(
+    () => items.map((item) => `${item.id}:${item.type}:${item.message}:${item.photoUrl || ''}`).join('|'),
+    [items]
+  );
+
+  // Ensure a single pass always spans at least the full marquee container width (critical on wide 16:9 / 4K TVs)
+  useLayoutEffect(() => {
+    if (items.length === 0) return;
+
+    const measureRepeat = () => {
+      const container = containerRef.current;
+      const sample = sampleSetRef.current;
+      if (!container || !sample) return;
+      const containerW = container.clientWidth;
+      const sampleW = sample.offsetWidth;
+      if (containerW <= 0 || sampleW <= 0) return;
+      const needed = Math.max(1, Math.min(12, Math.ceil((containerW + 64) / sampleW)));
+      setRepeatCount((prev) => (prev === needed ? prev : needed));
+    };
+
+    measureRepeat();
+
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measureRepeat);
+      return () => window.removeEventListener('resize', measureRepeat);
+    }
+
+    const observer = new ResizeObserver(measureRepeat);
+    if (containerRef.current) observer.observe(containerRef.current);
+    if (sampleSetRef.current) observer.observe(sampleSetRef.current);
+    return () => observer.disconnect();
+  }, [items.length, itemsSignature, tvMode]);
+
+  // Reset scroll offset cleanly when notice content changes significantly
+  useEffect(() => {
+    offsetRef.current = 0;
+    if (trackRef.current) {
+      trackRef.current.style.transform = 'translate3d(0px, 0px, 0px)';
+    }
+  }, [itemsSignature]);
+
+  // Smooth GPU-accelerated requestAnimationFrame marquee loop (immune to CSS flex-shrink or TV reduced-motion locks)
+  useEffect(() => {
+    if (items.length === 0) return;
+    if (
+      !tvMode &&
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+
+    let rafId = 0;
+    let lastTs = performance.now();
+    const speedPxPerSec = tvMode ? 94 : 68;
+
+    const tick = (now: number) => {
+      const dt = Math.min(64, Math.max(0, now - lastTs));
+      lastTs = now;
+
+      const track = trackRef.current;
+      const pass1 = pass1Ref.current;
+      if (track && pass1 && (tvMode || !hoverPausedRef.current)) {
+        const loopWidth = pass1.offsetWidth;
+        if (loopWidth > 0) {
+          offsetRef.current += (dt / 1000) * speedPxPerSec;
+          if (offsetRef.current >= loopWidth) {
+            offsetRef.current = offsetRef.current % loopWidth;
+          }
+          track.style.transform = `translate3d(${-offsetRef.current}px, 0px, 0px)`;
+        }
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [items.length, itemsSignature, repeatCount, tvMode]);
 
   if (items.length === 0) return null;
 
-  const renderTrackPass = (passKey: string, ariaHidden = false) => (
-    <div key={passKey} aria-hidden={ariaHidden} className="inline-flex items-center gap-10 pr-10 shrink-0">
+  const renderItemSet = (setKey: string, interactive: boolean, measureRef?: RefObject<HTMLDivElement | null>) => (
+    <div key={setKey} ref={measureRef} className="inline-flex items-center gap-10 pr-10 shrink-0">
       {items.map((item) => {
         const badgeLabel =
           item.type === 'urgent'
@@ -113,7 +209,7 @@ export function LiveTickerBar({
             : 'bg-orange-500 text-white';
 
         return (
-          <div key={`${passKey}-${item.id}`} className="inline-flex items-center gap-3 shrink-0">
+          <div key={`${setKey}-${item.id}`} className="inline-flex items-center gap-3 shrink-0">
             <span
               className={`px-2 py-0.5 rounded text-[10px] ${
                 tvMode ? 'xl:text-xs px-2.5 py-1' : ''
@@ -134,7 +230,7 @@ export function LiveTickerBar({
               {item.message}
             </span>
 
-            {item.isGuestMinimized && onRestoreGuest && !ariaHidden && (
+            {item.isGuestMinimized && onRestoreGuest && interactive && (
               <button
                 type="button"
                 onClick={onRestoreGuest}
@@ -154,41 +250,59 @@ export function LiveTickerBar({
     </div>
   );
 
+  const renderHalfTrack = (passKey: string, isClone: boolean) => (
+    <div
+      key={passKey}
+      ref={!isClone ? pass1Ref : undefined}
+      aria-hidden={isClone}
+      className="inline-flex items-center shrink-0"
+    >
+      {Array.from({ length: repeatCount }, (_, idx) =>
+        renderItemSet(`${passKey}-rep-${idx}`, !isClone && idx === 0, !isClone && idx === 0 ? sampleSetRef : undefined)
+      )}
+    </div>
+  );
+
   return (
     <aside
       aria-label="Live Venue Scrolling Announcements"
       className={
         tvMode
-          ? 'w-full bg-[#160B04] border-t-2 border-amber-400/80 text-white flex items-center shrink-0 overflow-hidden'
+          ? 'w-full bg-[#160B04] border-t-2 border-amber-400/80 text-white flex items-center shrink-0 relative z-20 overflow-hidden'
           : 'fixed bottom-0 inset-x-0 z-40 bg-[#1B0D05]/95 backdrop-blur-md border-t-2 border-saffron text-white shadow-[0_-8px_28px_rgba(24,11,4,0.28)] flex items-center overflow-hidden no-print'
       }
     >
       {/* Left Fixed Anchor Label */}
       <div
         className={`flex items-center gap-2 bg-saffron text-white font-display font-extrabold uppercase tracking-wider shrink-0 z-10 ${
-          tvMode ? 'px-5 xl:px-6 py-3.5 text-sm xl:text-base' : 'px-3.5 sm:px-4 py-3 text-xs'
+          tvMode ? 'px-4 sm:px-5 xl:px-6 py-3.5 text-xs sm:text-sm xl:text-base' : 'px-3.5 sm:px-4 py-3 text-xs'
         }`}
       >
         {items.some((i) => i.type === 'guest') ? (
-          <Sparkles className={tvMode ? 'size-5 shrink-0' : 'size-3.5 shrink-0'} />
+          <Sparkles className={tvMode ? 'size-4 sm:size-5 shrink-0' : 'size-3.5 shrink-0'} />
         ) : (
-          <Megaphone className={tvMode ? 'size-5 shrink-0' : 'size-3.5 shrink-0'} />
+          <Megaphone className={tvMode ? 'size-4 sm:size-5 shrink-0' : 'size-3.5 shrink-0'} />
         )}
-        <span className="hidden sm:inline">Live Desk</span>
+        <span className={tvMode ? 'inline whitespace-nowrap' : 'hidden sm:inline whitespace-nowrap'}>Live Desk</span>
       </div>
 
-      {/* Continuous Side-to-Side Marquee Container */}
+      {/* Continuous Right-to-Left Marquee Container */}
       <div
-        className={`notice-marquee-container flex-1 min-w-0 overflow-hidden flex items-center ${
-          tvMode ? 'py-2.5' : 'py-2'
-        }`}
+        ref={containerRef}
+        onMouseEnter={() => {
+          if (!tvMode) hoverPausedRef.current = true;
+        }}
+        onMouseLeave={() => {
+          hoverPausedRef.current = false;
+        }}
+        className={`flex-1 min-w-0 overflow-hidden flex items-center ${tvMode ? 'py-2.5' : 'py-2'}`}
       >
         <div
-          className="notice-marquee-track items-center"
-          style={{ animationDuration: `${animationSeconds}s` }}
+          ref={trackRef}
+          className="inline-flex w-max items-center shrink-0 will-change-transform"
         >
-          {renderTrackPass('pass-1', false)}
-          {renderTrackPass('pass-2', true)}
+          {renderHalfTrack('pass-1', false)}
+          {renderHalfTrack('pass-2', true)}
         </div>
       </div>
 

@@ -28,7 +28,7 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { playCallingDeskChime, playGuestWelcomeFanfare, unlockVenueAudio } from '../lib/audioChime';
 import { formatSyncTimeLabel } from '../lib/offlineCache';
 import { generateFinalResultsTallyPdf } from '../lib/pdfExport';
-import type { CallStage, EventCategory, GroupCode, GuestWelcomeConfig } from '../types/sports';
+import type { CallStage, EventCategory, GroupCode, GuestWelcomeConfig, LiveTickerNotice } from '../types/sports';
 
 export type ScheduleTabMode = 'schedule' | 'results' | 'tally';
 type TallyScope = 'circle' | 'subdivision' | 'school';
@@ -49,6 +49,7 @@ export function ScheduleResultsPage({
     publishedResults,
     callingDeskAlerts,
     nowPlayingMatches,
+    liveNotices,
     liveTickerNotices,
     guestWelcome,
     lastSyncedAt,
@@ -413,6 +414,56 @@ export function ScheduleResultsPage({
 
   const topTvCircles = useMemo(() => circleStandings.filter((c) => c.points > 0).slice(0, 5), [circleStandings]);
 
+  const combinedTickerNotices = useMemo<LiveTickerNotice[]>(() => {
+    const mappedAdminNotices: LiveTickerNotice[] = liveNotices
+      .filter((n) => n.active && n.text.trim().length > 0)
+      .map((n) => ({
+        id: `admin_notice_${n.id}`,
+        message: n.text.trim(),
+        type: n.priority === 'urgent' ? 'urgent' : 'info',
+        isActive: true,
+        updatedAt: n.updatedAt || n.createdAt,
+      }));
+    return [...liveTickerNotices, ...mappedAdminNotices];
+  }, [liveTickerNotices, liveNotices]);
+
+  const tvFallbackTickerNotices = useMemo<LiveTickerNotice[]>(() => {
+    const list: LiveTickerNotice[] = [];
+    callingDeskAlerts.forEach((alert) => {
+      list.push({
+        id: `tv_call_${alert.id}`,
+        type: alert.callStage === 'Final Call' ? 'urgent' : 'info',
+        message: `${alert.callStage.toUpperCase()}: ${alert.eventName} (${alert.categoryLabel}) — Report at ${alert.reportingArea}`,
+        isActive: true,
+      });
+    });
+    nowPlayingMatches.forEach((match) => {
+      list.push({
+        id: `tv_live_${match.id}`,
+        type: 'info',
+        message: `NOW PLAYING: ${match.eventName} · ${match.roundOrHeat} (${match.categoryLabel}) at ${match.courtOrTrack}`,
+        isActive: true,
+      });
+    });
+    if (portalConfig.announcement.trim()) {
+      list.push({
+        id: 'tv_portal_announcement',
+        type: 'info',
+        message: portalConfig.announcement.trim(),
+        isActive: true,
+      });
+    }
+    if (list.length === 0) {
+      list.push({
+        id: 'tv_default_venue_banner',
+        type: 'info',
+        message: `${portalConfig.circleName} · ${portalConfig.seasonLabel} · Venue: ${portalConfig.venue} · Live Calling Desk & Official Results Board`,
+        isActive: true,
+      });
+    }
+    return list;
+  }, [callingDeskAlerts, nowPlayingMatches, portalConfig.announcement, portalConfig.circleName, portalConfig.seasonLabel, portalConfig.venue]);
+
   // ==================== BIG SCREEN / TV MODE (16:9 FULL-SCREEN DARK VENUE SCOREBOARD) ====================
   if (tvMode) {
     const renderTvResultCards = () =>
@@ -490,7 +541,7 @@ export function ScheduleResultsPage({
       ));
 
     return (
-      <div className="fixed inset-0 z-50 w-screen h-screen bg-[#070B14] text-slate-50 flex flex-col overflow-hidden">
+      <div className="fixed inset-0 z-50 w-full h-dvh bg-[#070B14] text-slate-50 flex flex-col overflow-hidden">
         {/* Top Broadcast Bar */}
         <header className="bg-[#0F172A] border-b-2 border-[#EA580C]/70 px-5 xl:px-8 py-3 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
@@ -550,7 +601,7 @@ export function ScheduleResultsPage({
         </header>
 
         {/* Main 16:9 Split Board */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-5 p-4 xl:p-6 overflow-hidden">
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-5 p-4 xl:p-6 overflow-y-auto lg:overflow-hidden">
           {/* Left Column: Calling Desk (Top) & Now Playing (Bottom) */}
           <div className="lg:col-span-5 flex flex-col gap-4 xl:gap-5 min-h-0">
             {/* Calling Desk Urgent Alerts */}
@@ -741,10 +792,11 @@ export function ScheduleResultsPage({
           </div>
         )}
 
-        {/* Continuous Bottom Scrolling Ticker (live_notices + minimized guest) */}
+        {/* Continuous Bottom Scrolling Ticker (live_notices + Admin liveNotices + minimized guest + live venue fallback) */}
         <LiveTickerBar
           tvMode
-          notices={liveTickerNotices}
+          notices={combinedTickerNotices}
+          fallbackNotices={tvFallbackTickerNotices}
           minimizedGuest={guestWelcome?.isActive && guestOverlayMode === 'minimized' ? guestWelcome : null}
           onRestoreGuest={handleRestoreGuestSpotlight}
         />
@@ -764,7 +816,7 @@ export function ScheduleResultsPage({
   }
 
   const hasStandardBottomTicker =
-    liveTickerNotices.length > 0 || Boolean(guestWelcome?.isActive && guestOverlayMode === 'minimized');
+    combinedTickerNotices.length > 0 || Boolean(guestWelcome?.isActive && guestOverlayMode === 'minimized');
 
   // ==================== STANDARD MODE (/result, /results, /schedule, #tally) ====================
   return (
@@ -1336,7 +1388,7 @@ export function ScheduleResultsPage({
 
       {/* Pinned Bottom Continuous Scrolling Notice Ticker */}
       <LiveTickerBar
-        notices={liveTickerNotices}
+        notices={combinedTickerNotices}
         minimizedGuest={guestWelcome?.isActive && guestOverlayMode === 'minimized' ? guestWelcome : null}
         onRestoreGuest={handleRestoreGuestSpotlight}
       />

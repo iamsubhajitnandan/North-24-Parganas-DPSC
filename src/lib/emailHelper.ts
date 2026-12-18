@@ -1,4 +1,4 @@
-import { statusLabel } from '../data/defaults';
+import { OFFICIAL_SUBDIVISION_PORTAL_URL, statusLabel } from '../data/defaults';
 import type { RegistrationStatus } from '../types/sports';
 
 export interface EmailPdfAttachment {
@@ -197,11 +197,12 @@ export interface SubdivisionCredentialsEmailPayload {
   coordinatorName?: string;
   userId: string;
   password: string;
-  portalUrl: string;
+  portalUrl?: string;
   isReset?: boolean;
 }
 
 export function buildSubdivisionCredentialsEmailDraft(payload: SubdivisionCredentialsEmailPayload) {
+  const portalUrl = (payload.portalUrl || OFFICIAL_SUBDIVISION_PORTAL_URL).trim() || OFFICIAL_SUBDIVISION_PORTAL_URL;
   const coordLabel =
     payload.coordinatorName?.trim() || `Host Circle Co-Ordinator (${payload.subdivisionName} Sub-Division)`;
   const subject = `[North 24 Parganas 42nd Annual Sports 2026] ${
@@ -213,12 +214,12 @@ export function buildSubdivisionCredentialsEmailDraft(payload: SubdivisionCreden
     `The North 24 Parganas DPSC District Sports Committee has issued your official Host Circle login credentials for ${payload.subdivisionName} Sub-Division participant entry:`,
     '',
     `Sub-Division: ${payload.subdivisionName} Sub-Division`,
+    `Participant Submission Login Portal: ${portalUrl}`,
     `User ID (No @ needed): ${payload.userId}`,
     `Password: ${payload.password}`,
-    `Portal Link: ${payload.portalUrl}`,
     '',
     'Instructions:',
-    '1. Open the Participant Entry portal link and sign in with User ID and Password only.',
+    `1. Open the Participant Submission Login Portal (${portalUrl}) and sign in with User ID and Password only.`,
     '2. Add, edit, or delete participants individually as Draft entries across the 32 events (max 2 per event = 64 slots, compulsory 14-digit Banglar Shiksha Student Code / BSP ID).',
     '3. Review and click "Final Submit All to DPSC" to lock the roster and generate official printable PDFs.',
     '',
@@ -237,8 +238,12 @@ export async function dispatchSubdivisionCredentialsEmail(
   message: string;
   mailtoHref: string;
 }> {
-  const { subject, textBody } = buildSubdivisionCredentialsEmailDraft(payload);
-  const mailtoHref = buildMailtoHref(payload.toEmail, subject, textBody);
+  const normalizedPayload: SubdivisionCredentialsEmailPayload = {
+    ...payload,
+    portalUrl: (payload.portalUrl || OFFICIAL_SUBDIVISION_PORTAL_URL).trim() || OFFICIAL_SUBDIVISION_PORTAL_URL,
+  };
+  const { subject, textBody } = buildSubdivisionCredentialsEmailDraft(normalizedPayload);
+  const mailtoHref = buildMailtoHref(normalizedPayload.toEmail, subject, textBody);
 
   try {
     const res = await fetch('/api/email/send-subdivision-credentials', {
@@ -249,7 +254,7 @@ export async function dispatchSubdivisionCredentialsEmail(
         'X-Requested-With': 'XMLHttpRequest',
         Authorization: `Bearer ${idToken}`,
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(normalizedPayload),
     });
 
     const text = await res.text();

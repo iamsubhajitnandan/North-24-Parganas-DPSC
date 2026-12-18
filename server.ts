@@ -24,6 +24,7 @@ const FIREBASE_CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 const SI_OFFICIAL_EMAILS = new Set(['admindpsc@n24pdpsc.org', 'adminsi@gaighataeastcircle.org']);
 const PRIMARY_GOOGLE_ADMIN_EMAILS = new Set(['subhajitnandan2@gmail.com']);
+const OFFICIAL_SUBDIVISION_PORTAL_URL = 'https://www.n24pgsdpsc.in/#register';
 
 interface FirebaseAppletConfig {
   projectId: string;
@@ -311,15 +312,20 @@ function buildSubdivisionCredentialHtmlEmail(params: {
     '<div style="background:#fff7ed;border:1px solid #fdba74;border-radius:10px;padding:16px 18px;margin:0 0 18px 0;">',
     '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#9a3412;margin-bottom:10px;">Sub-Division Login Details (No @ Email Needed)</div>',
     '<table style="width:100%;border-collapse:collapse;font-size:14px;">',
-    `<tr><td style="padding:6px 0;color:#7a563a;width:140px;">Sub-Division:</td><td style="padding:6px 0;font-weight:700;color:#291507;">${escapeHtml(params.subdivisionName)} Sub-Division</td></tr>`,
+    `<tr><td style="padding:6px 0;color:#7a563a;width:155px;">Sub-Division:</td><td style="padding:6px 0;font-weight:700;color:#291507;">${escapeHtml(params.subdivisionName)} Sub-Division</td></tr>`,
     `<tr><td style="padding:6px 0;color:#7a563a;">User ID:</td><td style="padding:6px 0;font-family:Consolas,Monaco,monospace;font-size:16px;font-weight:700;color:#b84208;">${escapeHtml(params.userId)}</td></tr>`,
     `<tr><td style="padding:6px 0;color:#7a563a;">Password:</td><td style="padding:6px 0;font-family:Consolas,Monaco,monospace;font-size:16px;font-weight:700;color:#b84208;">${escapeHtml(params.password)}</td></tr>`,
     ...(params.portalUrl
       ? [
-          `<tr><td style="padding:6px 0;color:#7a563a;">Portal Link:</td><td style="padding:6px 0;"><a href="${escapeHtml(params.portalUrl)}" style="color:#b84208;font-weight:700;text-decoration:underline;">${escapeHtml(params.portalUrl)}</a></td></tr>`,
+          `<tr><td style="padding:6px 0;color:#7a563a;">Participant Submission Login Portal:</td><td style="padding:6px 0;"><a href="${escapeHtml(params.portalUrl)}" style="color:#b84208;font-weight:700;text-decoration:underline;">${escapeHtml(params.portalUrl)}</a></td></tr>`,
         ]
       : []),
     '</table>',
+    ...(params.portalUrl
+      ? [
+          `<div style="margin-top:12px;"><a href="${escapeHtml(params.portalUrl)}" style="display:inline-block;background:#b84208;color:#ffffff;padding:10px 16px;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none;">Open Participant Submission Portal</a></div>`,
+        ]
+      : []),
     '</div>',
     '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;font-size:13px;color:#334155;">',
     '<strong>How to Submit Entries:</strong>',
@@ -533,7 +539,8 @@ async function startServer() {
         typeof coordinatorName === 'string' ? coordinatorName.replace(/[\r\n]+/g, ' ').trim().slice(0, 120) : '';
       const cleanUserId = typeof userId === 'string' ? userId.trim().toLowerCase() : '';
       const cleanPassword = typeof password === 'string' ? password : '';
-      const safePortalUrl = sanitizeHttpUrl(portalUrl, process.env.APP_URL ? `${process.env.APP_URL.replace(/\/+$/, '')}/#register` : '');
+      const safePortalUrl =
+        sanitizeHttpUrl(portalUrl, OFFICIAL_SUBDIVISION_PORTAL_URL) || OFFICIAL_SUBDIVISION_PORTAL_URL;
       const cleanIsReset = Boolean(isReset);
 
       if (
@@ -565,12 +572,12 @@ async function startServer() {
         `The North 24 Parganas DPSC District Sports Committee has issued your official Host Circle portal login credentials for ${cleanSubName} Sub-Division:`,
         '',
         `Sub-Division: ${cleanSubName} Sub-Division`,
+        `Participant Submission Login Portal: ${safePortalUrl}`,
         `User ID (No @ needed): ${cleanUserId}`,
         `Password: ${cleanPassword}`,
-        ...(safePortalUrl ? [`Portal Link: ${safePortalUrl}`] : []),
         '',
         'Instructions:',
-        '1. Open the Participant Entry portal link and sign in using your User ID and Password only.',
+        `1. Open the Participant Submission Login Portal (${safePortalUrl}) and sign in using your User ID and Password only.`,
         '2. Add, edit, or delete participants one by one as Drafts across the 32 events (maximum 2 qualifiers per event = 64 total slots, with compulsory 14-digit Banglar Shiksha Student Code / BSP ID).',
         '3. Click "Final Submit All to DPSC" once ready to lock your Sub-Division roster and generate official printable PDFs.',
         '',

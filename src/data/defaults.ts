@@ -74,6 +74,7 @@ export function reportingLoginIdToAuthEmail(loginId: string): string {
 }
 
 export const SUBDIVISION_AUTH_DOMAIN = 'n24pgsdpsc.local';
+export const OFFICIAL_SUBDIVISION_PORTAL_URL = 'https://www.n24pgsdpsc.in/#register';
 
 export function normalizeSubdivisionLoginId(raw: string): string {
   return raw

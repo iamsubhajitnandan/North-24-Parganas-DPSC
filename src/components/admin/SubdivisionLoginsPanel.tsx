@@ -22,11 +22,16 @@ import {
   isValidSubdivisionLoginId,
   normalizeSubdivisionLoginId,
   OFFICIAL_32_EVENT_SLOTS,
+  OFFICIAL_SUBDIVISION_PORTAL_URL,
   PORTAL_CONFIG_DOC_ID,
   SUBDIVISION_AUTH_DOMAIN,
   subdivisionLoginIdToAuthEmail,
 } from '../../data/defaults';
-import { dispatchSubdivisionCredentialsEmail } from '../../lib/emailHelper';
+import {
+  buildMailtoHref,
+  buildSubdivisionCredentialsEmailDraft,
+  dispatchSubdivisionCredentialsEmail,
+} from '../../lib/emailHelper';
 import { auth, createSubdivisionAuthAccount, db, handleFirestoreError } from '../../lib/firebase';
 import {
   OperationType,
@@ -118,6 +123,14 @@ export function SubdivisionLoginsPanel({
   const [savingCredentials, setSavingCredentials] = useState(false);
   const [formError, setFormError] = useState<{ message: string; needsFirebaseSetup?: boolean } | null>(null);
 
+  const [sessionPasswords, setSessionPasswords] = useState<Partial<Record<PanchayatId, string>>>({});
+  const [resendingSubId, setResendingSubId] = useState<PanchayatId | null>(null);
+  const [resendEmailInput, setResendEmailInput] = useState('');
+  const [resendPasswordInput, setResendPasswordInput] = useState('');
+  const [showResendPassword, setShowResendPassword] = useState(false);
+  const [resendingSubmitting, setResendingSubmitting] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
+
   const [busySubId, setBusySubId] = useState<PanchayatId | null>(null);
   const [issuedCredentials, setIssuedCredentials] = useState<{
     subdivisionName: string;
@@ -195,6 +208,8 @@ export function SubdivisionLoginsPanel({
     currentUserId?: string,
     currentHostEmail?: string
   ) => {
+    setResendingSubId(null);
+    setResendError(null);
     setEditingSubId(subId);
     const suggested = currentUserId
       ? `${currentUserId}2`
@@ -206,6 +221,20 @@ export function SubdivisionLoginsPanel({
     setFormError(null);
   };
 
+  const openResendForm = (
+    subId: PanchayatId,
+    currentHostEmail?: string
+  ) => {
+    setEditingSubId(null);
+    setFormError(null);
+    setResendingSubId(subId);
+    setResendEmailInput((currentHostEmail || '').trim().toLowerCase());
+    const remembered = sessionPasswords[subId] || '';
+    setResendPasswordInput(remembered);
+    setShowResendPassword(Boolean(remembered));
+    setResendError(null);
+  };
+
   const triggerCredentialEmail = async (params: {
     toEmail: string;
     subdivisionName: string;
@@ -214,7 +243,7 @@ export function SubdivisionLoginsPanel({
     password: string;
     isReset: boolean;
   }) => {
-    const portalUrl = typeof window !== 'undefined' ? `${window.location.origin}/#register` : '/#register';
+    const portalUrl = OFFICIAL_SUBDIVISION_PORTAL_URL;
     setIssuedCredentials((prev) =>
       prev && prev.userId === params.userId
         ? {
@@ -374,6 +403,7 @@ export function SubdivisionLoginsPanel({
 
       await batch.commit();
 
+      setSessionPasswords((prev) => ({ ...prev, [subId]: passwordInput }));
       setIssuedCredentials({
         subdivisionName: subName,
         coordinatorName: coordName,
@@ -428,6 +458,91 @@ export function SubdivisionLoginsPanel({
       }
     } finally {
       setSavingCredentials(false);
+    }
+  };
+
+  const handleResendCredentialsToEmail = async (
+    e: React.FormEvent,
+    subId: PanchayatId,
+    subName: string,
+    existingUserId: string
+  ) => {
+    e.preventDefault();
+    setResendError(null);
+
+    const cleanEmail = resendEmailInput.trim().toLowerCase().slice(0, 160);
+    if (!/^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/.test(cleanEmail)) {
+      setResendError(`Enter a valid Host Circle Email ID for ${subName} Sub-Division.`);
+      return;
+    }
+    if (resendPasswordInput.length < 6) {
+      setResendError(
+        'Enter the issued Password (min 6 characters) to resend, or click "Forgot? Issue Fresh Login" to create a new one.'
+      );
+      return;
+    }
+
+    setResendingSubmitting(true);
+    try {
+      const currentSubDiv = portalConfig.panchayats.find((p) => p.id === subId);
+      const coordName = (currentSubDiv?.convenorName || '').trim();
+
+      // Keep Host Circle email synced if updated in the resend box
+      if (currentSubDiv && cleanEmail !== (currentSubDiv.convenorEmail || '').trim().toLowerCase()) {
+        const updatedPanchayats = portalConfig.panchayats.map((p) =>
+          p.id === subId ? { ...p, convenorEmail: cleanEmail } : p
+        );
+        const batch = writeBatch(db);
+        batch.set(
+          doc(db, 'portalConfig', PORTAL_CONFIG_DOC_ID),
+          buildSafePortalConfigPayload({ ...portalConfig, panchayats: updatedPanchayats }, adminUid, serverTimestamp())
+        );
+        batch.set(doc(db, 'panchayatCoordinators', subId), {
+          panchayatId: subId,
+          panchayatName: currentSubDiv.name,
+          coordinatorName: coordName,
+          coordinatorEmail: cleanEmail,
+          coordinatorPhone: (currentSubDiv.convenorPhone || '').trim().slice(0, 24),
+          active: true,
+          updatedAt: serverTimestamp(),
+          updatedBy: adminUid,
+        });
+        await batch.commit();
+      }
+
+      setSessionPasswords((prev) => ({ ...prev, [subId]: resendPasswordInput }));
+      setIssuedCredentials({
+        subdivisionName: subName,
+        coordinatorName: coordName,
+        hostEmail: cleanEmail,
+        userId: existingUserId,
+        password: resendPasswordInput,
+        isReset: false,
+        emailStatus: 'sending',
+        emailMessage: `Resending User ID & Password to ${cleanEmail}...`,
+      });
+      setCopiedCreds(false);
+      setResendingSubId(null);
+
+      onLogAction(
+        'config_updated',
+        `Resent Sub-Division Login Email: ${subName} (${existingUserId})`,
+        `Dispatched User ID & Password email to ${cleanEmail} with portal link ${OFFICIAL_SUBDIVISION_PORTAL_URL}.`,
+        { panchayatName: subName }
+      );
+
+      await triggerCredentialEmail({
+        toEmail: cleanEmail,
+        subdivisionName: subName,
+        coordinatorName: coordName,
+        userId: existingUserId,
+        password: resendPasswordInput,
+        isReset: false,
+      });
+    } catch (err) {
+      setResendError(err instanceof Error ? err.message : 'Unable to resend User ID & Password.');
+    } finally {
+      setResendingSubmitting(false);
     }
   };
 
@@ -627,10 +742,9 @@ export function SubdivisionLoginsPanel({
 
   const copyCredentials = async () => {
     if (!issuedCredentials) return;
-    const loginUrl = typeof window !== 'undefined' ? `${window.location.origin}/#register` : '/#register';
     const text = `North 24 Parganas DPSC — 42nd Annual Sports 2026
 Sub-Division: ${issuedCredentials.subdivisionName}
-Portal Link: ${loginUrl}
+Participant Submission Login Portal: ${OFFICIAL_SUBDIVISION_PORTAL_URL}
 User ID: ${issuedCredentials.userId}
 Password: ${issuedCredentials.password}
 Note: Sign in using User ID & Password only (no @ needed). Enter up to 64 slots (32 events × 2) and click Final Submit All to DPSC.`;
@@ -648,13 +762,24 @@ Note: Sign in using User ID & Password only (no @ needed). Enter up to 64 slots 
       {/* Header Summary */}
       <div className="bg-white border border-line rounded-xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <div className="flex items-center gap-2 text-ochre-deep font-display font-bold text-lg sm:text-xl">
               <KeyRound className="size-5 text-saffron shrink-0" />
               Sub-Division Login Accounts &amp; 64-Slot Batch Controls
             </div>
             <p className="text-xs sm:text-sm text-ink-muted leading-relaxed max-w-3xl">
-              Issue dedicated <strong>User ID + Password</strong> credentials for each of the 4 official North 24 Parganas Sub-Divisions via a secondary Firebase Auth instance so your Admin session stays signed in. Monitor live <strong>Draft vs. Submitted</strong> counts (<span className="font-mono">X / 64</span>) and unlock any locked roster if a Sub-Division needs to correct mistakes after clicking Final Submit early.
+              Issue dedicated <strong>User ID + Password</strong> credentials for each of the 4 official North 24 Parganas Sub-Divisions via a secondary Firebase Auth instance so your Admin session stays signed in, and send or resend credentials to the concerned Host Circle&apos;s email ID anytime. Monitor live <strong>Draft vs. Submitted</strong> counts (<span className="font-mono">X / 64</span>) and unlock any locked roster if a Sub-Division needs to fix mistakes.
+            </p>
+            <p className="text-xs text-ochre-deep font-semibold flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span>Participant Submission Login Portal:</span>
+              <a
+                href={OFFICIAL_SUBDIVISION_PORTAL_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono text-saffron underline hover:text-ochre-deep break-all"
+              >
+                {OFFICIAL_SUBDIVISION_PORTAL_URL}
+              </a>
             </p>
           </div>
           <div className="grid grid-cols-3 gap-2.5 shrink-0">
@@ -762,7 +887,9 @@ Note: Sign in using User ID & Password only (no @ needed). Enter up to 64 slots 
           </div>
 
           <p className="text-xs text-emerald-950">
-            Passwords are encrypted in Firebase Authentication and are not stored in Firestore.
+            Login Portal included in email:{' '}
+            <span className="font-mono font-bold underline">{OFFICIAL_SUBDIVISION_PORTAL_URL}</span>. Passwords are
+            encrypted in Firebase Authentication and are not stored in Firestore.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-white border border-emerald-200 rounded-lg p-3.5 text-xs">
             <div>
@@ -791,6 +918,7 @@ Note: Sign in using User ID & Password only (no @ needed). Enter up to 64 slots 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {subdivisionRows.map(({ subDiv, acc, lock, drafts, submitted, draftSlots, submittedSlots, isLocked, hasLogin, isActiveLogin }) => {
           const isEditingThis = editingSubId === subDiv.id;
+          const isResendingThis = resendingSubId === subDiv.id;
           const isBusy = busySubId === subDiv.id;
           const activeSlotValue = isLocked ? Math.max(submittedSlots, acc?.filledSlots ?? 0) : draftSlots;
           const progressPct = Math.min(100, Math.round((activeSlotValue / 64) * 100));
@@ -1022,6 +1150,138 @@ Note: Sign in using User ID & Password only (no @ needed). Enter up to 64 slots 
                     </div>
                   </form>
                 )}
+
+                {/* Inline Resend User ID & Password to Host Circle Email Form */}
+                {isResendingThis && acc?.userId && (
+                  <form
+                    onSubmit={(e) =>
+                      void handleResendCredentialsToEmail(e, subDiv.id, subDiv.name, acc.userId || '')
+                    }
+                    className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+                        <Send className="size-3.5 text-emerald-700" />
+                        Resend User ID &amp; Password to {subDiv.name} Host Circle Email
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResendingSubId(null);
+                          setResendError(null);
+                        }}
+                        className="text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+
+                    {resendError && (
+                      <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 flex items-start gap-1.5 font-semibold">
+                        <AlertTriangle className="size-4 shrink-0 mt-0.5 text-red-700" />
+                        <span>{resendError}</span>
+                      </div>
+                    )}
+
+                    <div className="rounded-lg bg-white border border-emerald-200 px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Assigned User ID:{' '}
+                        <strong className="font-mono text-ochre-deep text-xs">{acc.userId}</strong>
+                      </span>
+                      <span className="text-ink-muted truncate">
+                        Portal:{' '}
+                        <span className="font-mono font-semibold text-ochre-deep">
+                          {OFFICIAL_SUBDIVISION_PORTAL_URL}
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-emerald-950 mb-1">
+                          Respective Circle Email ID *
+                        </label>
+                        <input
+                          type="email"
+                          required
+                          maxLength={160}
+                          value={resendEmailInput}
+                          onChange={(e) => setResendEmailInput(e.target.value)}
+                          placeholder={`hostcircle.${DEFAULT_USER_ID_SUGGESTION[subDiv.name] || 'subdivision'}@example.com`}
+                          className="w-full px-3 py-2 rounded-lg border border-line bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] font-semibold text-emerald-950">
+                            Issued Password *
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => openProvisionForm(subDiv.id, subDiv.name, acc.userId, resendEmailInput || subDiv.convenorEmail)}
+                            className="text-[10px] font-bold text-saffron hover:underline cursor-pointer"
+                          >
+                            Forgot? Issue Fresh Login
+                          </button>
+                        </div>
+                        <div className="relative">
+                          <input
+                            type={showResendPassword ? 'text' : 'password'}
+                            required
+                            minLength={6}
+                            value={resendPasswordInput}
+                            onChange={(e) => setResendPasswordInput(e.target.value)}
+                            placeholder="Enter issued password"
+                            className="w-full pl-3 pr-9 py-2 rounded-lg border border-line bg-white text-xs font-mono focus:outline-none focus:border-emerald-600"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowResendPassword((v) => !v)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink cursor-pointer"
+                          >
+                            {showResendPassword ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                          </button>
+                        </div>
+                        <p className="text-[10px] text-emerald-900 mt-1">
+                          {sessionPasswords[subDiv.id]
+                            ? 'Auto-filled from current session — click Send to email immediately.'
+                            : 'Firebase encrypts passwords after creation; enter the issued password or issue a fresh login.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {resendEmailInput.trim() && resendPasswordInput.length >= 6 && (
+                        <a
+                          href={(() => {
+                            const draft = buildSubdivisionCredentialsEmailDraft({
+                              toEmail: resendEmailInput.trim(),
+                              subdivisionName: subDiv.name,
+                              coordinatorName: subDiv.convenorName,
+                              userId: acc.userId || '',
+                              password: resendPasswordInput,
+                              portalUrl: OFFICIAL_SUBDIVISION_PORTAL_URL,
+                            });
+                            return buildMailtoHref(resendEmailInput.trim(), draft.subject, draft.textBody);
+                          })()}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 bg-white text-emerald-900 text-xs font-semibold hover:bg-emerald-100"
+                        >
+                          <Mail className="size-3.5" />
+                          Open Email Draft
+                        </a>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={resendingSubmitting}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Send className="size-3.5" />
+                        {resendingSubmitting ? 'Resending Email...' : 'Send User ID & Password'}
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
 
               {/* Action Controls Footer */}
@@ -1036,6 +1296,18 @@ Note: Sign in using User ID & Password only (no @ needed). Enter up to 64 slots 
                     <RefreshCw className="size-3.5" />
                     {hasLogin ? 'Reset / New Login' : 'Set User ID & Password'}
                   </button>
+
+                  {hasLogin && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => openResendForm(subDiv.id, subDiv.convenorEmail)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-semibold hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Send className="size-3.5" />
+                      Resend User ID &amp; Password
+                    </button>
+                  )}
 
                   {hasLogin && (
                     <button

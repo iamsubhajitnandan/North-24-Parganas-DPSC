@@ -720,6 +720,25 @@
         "updatedBy": { "type": "string", "maxLength": 128 }
       },
       "required": ["guestName", "designation", "welcomeMessage", "photoUrl", "isActive", "triggeredAt", "updatedAt"]
+    },
+    "FoodCoupon": {
+      "type": "object",
+      "properties": {
+        "couponCode": { "type": "string", "minLength": 6, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "couponType": { "type": "string", "enum": ["lunch_dine_in", "lunch_parcel", "tiffin"] },
+        "typeLabelBn": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "slNo": { "type": "integer", "minimum": 1, "maximum": 100000 },
+        "batchId": { "type": "string", "minLength": 4, "maxLength": 60 },
+        "validDateBn": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "venueBn": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["unused", "redeemed"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "redeemedAt": { "type": "string", "format": "date-time" },
+        "redeemedBy": { "type": "string", "maxLength": 120 },
+        "redeemedNote": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["couponCode", "couponType", "typeLabelBn", "slNo", "batchId", "validDateBn", "status", "createdBy", "createdAt"]
     }
   },
   "firestore": {
@@ -850,6 +869,10 @@
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/GuestWelcome" },
       "description": "Ceremonial Big Screen settings including settings/guest_welcome VIP Welcome Spotlight (public read; Admin & DPSC Official manage)."
+    },
+    "/foodCoupons/{couponCode}": {
+      "schema": { "$ref": "#/entities/FoodCoupon" },
+      "description": "Verifiable one-time-use Bengali Food Coupons (lunch_dine_in, lunch_parcel, tiffin) with unique serial number and QR verification code (non-PII public single-doc get; Admin/SI create & delete; Admin/SI/Staff/Reporting redeem)."
     }
   }
 }

@@ -48,6 +48,7 @@ import {
   type PdfFontStyle,
   type SheetMode,
 } from '../../lib/pdfExport';
+import { BengaliFoodCouponStudio } from './BengaliFoodCouponStudio';
 import { CertificateGeneratorPanel } from './CertificateGeneratorPanel';
 import { CIRCLE_TEACHER_DIRECTORY } from '../../data/teacherDirectory';
 import type {
@@ -1297,6 +1298,9 @@ export function PrintCenter({
           </div>
         </div>
       </div>
+
+      {/* FEATURED: Official Bengali Food Coupon Generator (3 Color-Coded Types · 10-50 / A4 · Verifiable QR) */}
+      <BengaliFoodCouponStudio />
 
       {/* FEATURED: Circle Sports QR Coupon Studio */}
       <div className="bg-white border-2 border-ochre-deep/20 rounded-xl p-6 space-y-5">

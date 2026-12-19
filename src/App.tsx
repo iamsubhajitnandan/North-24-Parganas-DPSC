@@ -6,6 +6,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { FirebaseProvider, useFirebase } from './context/FirebaseContext';
 import { ToastProvider } from './context/ToastContext';
 import { AdminConsolePage } from './pages/AdminConsolePage';
+import { CouponVerifyPage } from './pages/CouponVerifyPage';
 import { GuidePage } from './pages/GuidePage';
 import { HomePage } from './pages/HomePage';
 import { JudgePortalPage } from './pages/JudgePortalPage';
@@ -16,7 +17,7 @@ import { StaffPortalPage } from './pages/StaffPortalPage';
 import { TrackPage } from './pages/TrackPage';
 import type { AppRoute, PanchayatId } from './types/sports';
 
-const VALID_ROUTES: AppRoute[] = ['home', 'register', 'track', 'schedule', 'guide', 'staff', 'judges', 'reporting', 'admin'];
+const VALID_ROUTES: AppRoute[] = ['home', 'register', 'track', 'schedule', 'guide', 'staff', 'judges', 'reporting', 'verify-coupon', 'admin'];
 
 function isAdminHashLocation(): { isAdminTrigger: boolean; loginMode: 'admin' | 'si' } {
   if (typeof window === 'undefined') return { isAdminTrigger: false, loginMode: 'admin' };
@@ -55,6 +56,9 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
   if (hashClean === 'reporting' || hashClean === 'verification' || hashClean === 'reporting-day' || hashClean === '23dec') {
     return { route: 'reporting', loginMode: 'admin', scheduleTab: 'schedule' };
   }
+  if (hashClean === 'verify-coupon' || hashClean === 'coupon-verify' || hashClean === 'food-coupon') {
+    return { route: 'verify-coupon', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
   if (hashClean === 'result' || hashClean === 'results' || hashClean === 'live-results') {
     return { route: 'schedule', loginMode: 'admin', scheduleTab: 'results' };
   }
@@ -73,6 +77,9 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
   }
   if (pathClean === 'reporting' || pathClean === 'verification' || pathClean === 'reporting-day' || pathClean === '23dec') {
     return { route: 'reporting', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
+  if (pathClean === 'verify-coupon' || pathClean === 'coupon-verify' || pathClean === 'food-coupon') {
+    return { route: 'verify-coupon', loginMode: 'admin', scheduleTab: 'schedule' };
   }
   if (pathClean === 'result' || pathClean === 'results' || pathClean === 'live-results') {
     return { route: 'schedule', loginMode: 'admin', scheduleTab: 'results' };
@@ -295,6 +302,7 @@ function AppShell() {
         {activeRoute === 'staff' && <StaffPortalPage />}
         {activeRoute === 'judges' && <JudgePortalPage />}
         {activeRoute === 'reporting' && <ReportingPortalPage />}
+        {activeRoute === 'verify-coupon' && <CouponVerifyPage />}
         {activeRoute === 'admin' && <AdminConsolePage initialLoginMode={adminLoginMode} />}
       </main>
       {!hideChromeForTv && <Footer onNavigate={handleNavigate} />}

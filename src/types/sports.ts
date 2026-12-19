@@ -19,7 +19,7 @@ export interface StatusMovementEntry {
   at: string;
 }
 
-export type AppRoute = 'home' | 'register' | 'track' | 'schedule' | 'guide' | 'staff' | 'judges' | 'reporting' | 'admin';
+export type AppRoute = 'home' | 'register' | 'track' | 'schedule' | 'guide' | 'staff' | 'judges' | 'reporting' | 'verify-coupon' | 'admin';
 
 export enum OperationType {
   CREATE = 'create',
@@ -811,3 +811,23 @@ export interface GuestWelcomeConfig {
   updatedAt?: unknown;
   updatedBy?: string;
 }
+
+export type BengaliFoodCouponType = 'lunch_dine_in' | 'lunch_parcel' | 'tiffin';
+
+export interface FoodCouponRecord {
+  id: string;
+  couponCode: string;
+  couponType: BengaliFoodCouponType;
+  typeLabelBn: string;
+  slNo: number;
+  batchId: string;
+  validDateBn: string;
+  venueBn: string;
+  status: 'unused' | 'redeemed';
+  createdBy: string;
+  createdAt?: unknown;
+  redeemedAt?: unknown;
+  redeemedBy?: string;
+  redeemedNote?: string;
+}
+

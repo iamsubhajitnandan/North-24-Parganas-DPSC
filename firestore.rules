@@ -1759,5 +1759,65 @@ service cloud.firestore {
         && isValidGuestWelcome(incoming());
       allow delete: if isAdmin() && settingId == 'guest_welcome';
     }
+
+    // 33. Verifiable One-Time Bengali Food Coupons (non-PII single-doc get for QR scan; Admin/SI generate; Admin/SI/Staff/Reporting redeem)
+    function isValidFoodCoupon(data, couponCode) {
+      return data.keys().hasAll([
+          'couponCode', 'couponType', 'typeLabelBn', 'slNo',
+          'batchId', 'validDateBn', 'status', 'createdBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'couponCode', 'couponType', 'typeLabelBn', 'slNo',
+          'batchId', 'validDateBn', 'venueBn', 'status',
+          'createdBy', 'createdAt', 'redeemedAt', 'redeemedBy', 'redeemedNote'
+        ])
+        && data.couponCode == couponCode
+        && data.couponCode is string && data.couponCode.size() >= 6 && data.couponCode.size() <= 40 && data.couponCode.matches('^[A-Z0-9\\-]+$')
+        && data.couponType in ['lunch_dine_in', 'lunch_parcel', 'tiffin']
+        && data.typeLabelBn is string && data.typeLabelBn.size() >= 2 && data.typeLabelBn.size() <= 80
+        && data.slNo is int && data.slNo >= 1 && data.slNo <= 100000
+        && data.batchId is string && data.batchId.size() >= 4 && data.batchId.size() <= 60
+        && data.validDateBn is string && data.validDateBn.size() >= 2 && data.validDateBn.size() <= 40
+        && (!('venueBn' in data) || (data.venueBn is string && data.venueBn.size() <= 140))
+        && data.status in ['unused', 'redeemed']
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && (!('redeemedAt' in data) || data.redeemedAt is timestamp)
+        && (!('redeemedBy' in data) || (data.redeemedBy is string && data.redeemedBy.size() <= 120))
+        && (!('redeemedNote' in data) || (data.redeemedNote is string && data.redeemedNote.size() <= 160));
+    }
+
+    match /foodCoupons/{couponCode} {
+      allow get: if isValidId(couponCode);
+      allow list: if isAdminOrSi() || isActiveStaff() || isActiveReportingOfficer();
+      allow create: if isAdminOrSi()
+        && isValidId(couponCode)
+        && isValidFoodCoupon(incoming(), couponCode)
+        && incoming().status == 'unused'
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && !('redeemedAt' in incoming());
+      allow update: if (isAdminOrSi() || isActiveStaff() || isActiveReportingOfficer())
+        && isValidId(couponCode)
+        && isValidFoodCoupon(incoming(), couponCode)
+        && incoming().couponCode == existing().couponCode
+        && incoming().couponType == existing().couponType
+        && incoming().slNo == existing().slNo
+        && incoming().batchId == existing().batchId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            existing().status == 'unused'
+            && incoming().status == 'redeemed'
+            && incoming().redeemedAt == request.time
+          ) || (
+            isAdminOrSi()
+            && existing().status == 'redeemed'
+            && incoming().status == 'unused'
+          )
+        );
+      allow delete: if isAdminOrSi() && isValidId(couponCode);
+    }
   }
 }

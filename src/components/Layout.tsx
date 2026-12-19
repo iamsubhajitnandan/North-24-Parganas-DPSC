@@ -295,6 +295,7 @@ const ROUTE_LABELS: Record<AppRoute, string> = {
   staff: 'Staff & Certificate Desk',
   judges: 'Judges Result Entry (Restricted)',
   reporting: '23/12/2026 Reporting & Verification Desk',
+  'verify-coupon': 'Food Coupon QR Verification',
   admin: 'District Admin Console',
 };
 

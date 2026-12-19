@@ -1,15 +1,98 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
+import { collection, getDocs, limit, query, where, writeBatch } from 'firebase/firestore';
+import { db } from './firebase';
 import type { BengaliFoodCouponType } from '../types/sports';
 
 export const BENGALI_FOOD_COUPON_TEMPLATE_PATH =
-  '/assets/aistudio/Untitled_design_20261219_153058_0000_c2dadf42.png';
+  '/assets/aistudio/IMG_20261219_191911_4a116357.png';
 
 export const DEFAULT_BENGALI_COUPON_DATE = '২৪/১২/২০২৬';
 export const DEFAULT_BENGALI_COUPON_VENUE = 'বারাসাত স্টেডিয়াম (বিদ্যাসাগর ক্রীড়াঙ্গন)';
 
 export const MIN_BENGALI_COUPONS_PER_PAGE = 10;
 export const MAX_BENGALI_COUPONS_PER_PAGE = 50;
+
+export interface CouponColorPreset {
+  id: string;
+  label: string;
+  labelBn: string;
+  primaryHex: string;
+  primaryDarkHex: string;
+  primaryLightHex: string;
+  borderShiftHueDeg: number | null;
+  borderSatScale: number;
+  canvasTintRgba: [number, number, number, number];
+}
+
+export const COUPON_COLOR_PRESETS: CouponColorPreset[] = [
+  {
+    id: 'maroon',
+    label: 'Heritage Maroon',
+    labelBn: 'মেরুন লাল',
+    primaryHex: '#7A1618',
+    primaryDarkHex: '#4F0B0D',
+    primaryLightHex: '#FBEAEA',
+    borderShiftHueDeg: null,
+    borderSatScale: 1,
+    canvasTintRgba: [122, 22, 24, 0],
+  },
+  {
+    id: 'emerald',
+    label: 'Forest Emerald',
+    labelBn: 'সবুজ',
+    primaryHex: '#0B5D3B',
+    primaryDarkHex: '#063B25',
+    primaryLightHex: '#E8F6EE',
+    borderShiftHueDeg: 154,
+    borderSatScale: 1.08,
+    canvasTintRgba: [16, 128, 78, 0.05],
+  },
+  {
+    id: 'sapphire',
+    label: 'Royal Sapphire',
+    labelBn: 'নীল',
+    primaryHex: '#123C7A',
+    primaryDarkHex: '#0A244D',
+    primaryLightHex: '#EAF1FC',
+    borderShiftHueDeg: 214,
+    borderSatScale: 1.12,
+    canvasTintRgba: [24, 82, 168, 0.055],
+  },
+  {
+    id: 'purple',
+    label: 'Imperial Purple',
+    labelBn: 'বেগুনি',
+    primaryHex: '#521A70',
+    primaryDarkHex: '#330E48',
+    primaryLightHex: '#F4ECFA',
+    borderShiftHueDeg: 278,
+    borderSatScale: 1.08,
+    canvasTintRgba: [96, 36, 132, 0.05],
+  },
+  {
+    id: 'teal',
+    label: 'Peacock Teal',
+    labelBn: 'ময়ূর টিল',
+    primaryHex: '#0E5A68',
+    primaryDarkHex: '#073A44',
+    primaryLightHex: '#E6F5F7',
+    borderShiftHueDeg: 188,
+    borderSatScale: 1.1,
+    canvasTintRgba: [14, 108, 126, 0.05],
+  },
+  {
+    id: 'saffron',
+    label: 'Burnt Saffron',
+    labelBn: 'গেরুয়া',
+    primaryHex: '#9A3412',
+    primaryDarkHex: '#6C220A',
+    primaryLightHex: '#FFF0E6',
+    borderShiftHueDeg: 22,
+    borderSatScale: 1.12,
+    canvasTintRgba: [184, 72, 24, 0.045],
+  },
+];
 
 export interface BengaliCouponThemeSpec {
   type: BengaliFoodCouponType;
@@ -109,6 +192,12 @@ export const BENGALI_COUPON_TYPE_LIST: BengaliCouponThemeSpec[] = [
   BENGALI_COUPON_THEMES.tiffin,
 ];
 
+export const DEFAULT_COUPON_COLORS: Record<BengaliFoodCouponType, string> = {
+  lunch_dine_in: BENGALI_COUPON_THEMES.lunch_dine_in.primaryHex,
+  lunch_parcel: BENGALI_COUPON_THEMES.lunch_parcel.primaryHex,
+  tiffin: BENGALI_COUPON_THEMES.tiffin.primaryHex,
+};
+
 export interface BengaliCouponGridLayout {
   perPage: number;
   cols: number;
@@ -133,9 +222,11 @@ export interface BengaliGeneratedCouponItem {
   validDateBn: string;
   venueBn: string;
   verifyUrl: string;
+  /** Optional custom hex color override for this coupon (e.g. '#0B5D3B') */
+  colorHex?: string;
 }
 
-const COUPON_ASPECT = 16 / 9; // Matches 4096x2304 template exactly
+const COUPON_ASPECT = 4096 / 2692; // Exact ratio of new coupon template (1.5215 ≈ 3.5 / 2.3 in cell)
 
 export function clampBengaliCouponsPerPage(value: number): number {
   if (!Number.isFinite(value)) return 20;
@@ -169,14 +260,12 @@ export function computeBengaliCouponGrid(requestedPerPage: number): BengaliCoupo
     for (let cols = 2; cols <= 8; cols++) {
       const rows = Math.ceil(target / cols);
       if (rows > 14) continue;
-      // Avoid wildly sparse grids with huge wasted empty slots
       if (cols * rows - target > Math.max(cols, 4)) continue;
 
       const cellW = (usableW - gap * (cols - 1)) / cols;
       const cellH = (usableH - gap * (rows - 1)) / rows;
       if (cellW <= 20 || cellH <= 12) continue;
 
-      // Fit exact 16:9 aspect ratio inside cell
       let couponW = cellW;
       let couponH = couponW / COUPON_ASPECT;
       if (couponH > cellH) {
@@ -242,24 +331,21 @@ export function buildCouponVerifyUrl(couponCode: string): string {
   return `https://www.n24pgsdpsc.in/#verify-coupon?code=${encodeURIComponent(couponCode)}`;
 }
 
-// ==================== TEMPLATE LOADER & COLOR-THEME ENGINE ====================
+// ==================== COLOR HELPERS ====================
 
-let templateImgPromise: Promise<HTMLImageElement> | null = null;
-const themedBaseCache = new Map<BengaliFoodCouponType, HTMLCanvasElement>();
+function hexToRgb(hex: string): [number, number, number] | null {
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
 
-function loadTemplateImage(): Promise<HTMLImageElement> {
-  if (templateImgPromise) return templateImgPromise;
-  templateImgPromise = new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => {
-      templateImgPromise = null;
-      reject(new Error('Unable to load the Bengali food coupon template image.'));
-    };
-    img.src = BENGALI_FOOD_COUPON_TEMPLATE_PATH;
-  });
-  return templateImgPromise;
+function rgbToHex(r: number, g: number, b: number): string {
+  const toHex = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
 }
 
 function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
@@ -288,7 +374,7 @@ function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
 }
 
 function hslToRgb(hDeg: number, s: number, l: number): [number, number, number] {
-  const h = ((hDeg % 360) + 360) % 360 / 360;
+  const h = (((hDeg % 360) + 360) % 360) / 360;
   if (s === 0) {
     const v = Math.round(l * 255);
     return [v, v, v];
@@ -311,21 +397,86 @@ function hslToRgb(hDeg: number, s: number, l: number): [number, number, number] 
   ];
 }
 
+/**
+ * Resolves a complete Bengali coupon theme with an optional preset or custom hex color override.
+ */
+export function resolveCouponColorTheme(
+  type: BengaliFoodCouponType,
+  overrideHex?: string
+): BengaliCouponThemeSpec {
+  const base = BENGALI_COUPON_THEMES[type];
+  const cleanHex = (overrideHex || '').trim().toUpperCase();
+  if (!cleanHex || cleanHex === base.primaryHex.toUpperCase()) {
+    return base;
+  }
+
+  const preset = COUPON_COLOR_PRESETS.find((p) => p.primaryHex.toUpperCase() === cleanHex);
+  if (preset) {
+    const rgb = hexToRgb(preset.primaryHex) ?? base.tintRgb;
+    return {
+      ...base,
+      primaryHex: preset.primaryHex,
+      primaryDarkHex: preset.primaryDarkHex,
+      primaryLightHex: preset.primaryLightHex,
+      tintRgb: rgb,
+      borderShiftHueDeg: preset.borderShiftHueDeg,
+      borderSatScale: preset.borderSatScale,
+      canvasTintRgba: preset.canvasTintRgba,
+    };
+  }
+
+  const rgb = hexToRgb(cleanHex);
+  if (!rgb) return base;
+  const [h, s, l] = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+  const darkRgb = hslToRgb(h, Math.min(1, s * 1.05), Math.max(0.08, l * 0.62));
+  const lightRgb = hslToRgb(h, Math.min(0.65, s * 0.75), 0.94);
+
+  return {
+    ...base,
+    primaryHex: cleanHex,
+    primaryDarkHex: rgbToHex(darkRgb[0], darkRgb[1], darkRgb[2]),
+    primaryLightHex: rgbToHex(lightRgb[0], lightRgb[1], lightRgb[2]),
+    tintRgb: rgb,
+    borderShiftHueDeg: h <= 16 || h >= 340 ? null : h,
+    borderSatScale: 1.06,
+    canvasTintRgba: [rgb[0], rgb[1], rgb[2], 0.048],
+  };
+}
+
+// ==================== TEMPLATE LOADER & COLOR-THEME ENGINE ====================
+
+let templateImgPromise: Promise<HTMLImageElement> | null = null;
+const themedBaseCache = new Map<string, HTMLCanvasElement>();
+
+function loadTemplateImage(): Promise<HTMLImageElement> {
+  if (templateImgPromise) return templateImgPromise;
+  templateImgPromise = new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => {
+      templateImgPromise = null;
+      reject(new Error('Unable to load the Bengali food coupon template image.'));
+    };
+    img.src = BENGALI_FOOD_COUPON_TEMPLATE_PATH;
+  });
+  return templateImgPromise;
+}
+
 const BASE_CANVAS_W = 1120;
-const BASE_CANVAS_H = 630;
+const BASE_CANVAS_H = 736; // 1120 / 736 = 1.5217 (matches 4096×2692 & 3.5×2.3 in exactly)
 
 /**
- * Generates (and caches) a crisp 1120×630 base canvas for the specified coupon type.
- * - Keeps original maroon for `lunch_dine_in`
- * - Hue-shifts ONLY maroon/crimson border & lotus-frame pixels for `lunch_parcel` (emerald) and `tiffin` (sapphire)
- * - Strictly preserves the DPSC circular emblem, marigold garlands, gold plaques, thali plate, and black Bengali text
+ * Generates (and caches) a crisp 1120×736 base canvas for the specified coupon type + hex color.
+ * Strictly preserves the DPSC circular emblem, Vedic sage Yajna illustration, marigold garlands,
+ * date plaque, thali meal plate, and black Bengali text.
  */
-async function getThemedBaseCanvas(type: BengaliFoodCouponType): Promise<HTMLCanvasElement> {
-  const cached = themedBaseCache.get(type);
+async function getThemedBaseCanvas(theme: BengaliCouponThemeSpec): Promise<HTMLCanvasElement> {
+  const cacheKey = `${theme.type}__${theme.primaryHex.toLowerCase()}`;
+  const cached = themedBaseCache.get(cacheKey);
   if (cached) return cached;
 
   const img = await loadTemplateImage();
-  const theme = BENGALI_COUPON_THEMES[type];
 
   const canvas = document.createElement('canvas');
   canvas.width = BASE_CANVAS_W;
@@ -350,19 +501,26 @@ async function getThemedBaseCanvas(type: BengaliFoodCouponType): Promise<HTMLCan
         const nx = x / BASE_CANVAS_W;
 
         // Protect DPSC circular logo (top-left) so official emblem keeps 100% authentic colors
-        const ldx = (nx - 0.144) / 0.068;
-        const ldy = (ny - 0.252) / 0.118;
+        const ldx = (nx - 0.146) / 0.075;
+        const ldy = (ny - 0.259) / 0.123;
         if (ldx * ldx + ldy * ldy <= 1.0) continue;
 
+        // Protect central Vedic sage Yajna ornate scroll artwork (100% authentic colors)
+        if (nx > 0.062 && nx < 0.715 && ny > 0.382 && ny < 0.706) continue;
+
+        // Protect date plaque scroll (তারিখ: ২৪/১২/২০২৬)
+        if (nx > 0.215 && nx < 0.560 && ny > 0.712 && ny < 0.798) continue;
+
         // Protect thali meal illustration (bottom-right of main stub)
-        const tdx = (nx - 0.674) / 0.056;
-        const tdy = (ny - 0.90) / 0.095;
+        const tdx = (nx - 0.665) / 0.058;
+        const tdy = (ny - 0.872) / 0.066;
         if (tdx * tdx + tdy * tdy <= 1.0) continue;
 
-        // Protect top marigold garland zone where bright orange flowers hang
-        const inGarland = ny < 0.115 && nx > 0.12 && nx < 0.72;
-        const inSideGarland = (nx > 0.032 && nx < 0.07 && ny > 0.07 && ny < 0.43) ||
-          (nx > 0.68 && nx < 0.725 && ny > 0.07 && ny < 0.43);
+        // Protect top & side marigold garlands (hanging orange flowers)
+        const inGarland = ny < 0.145 && nx > 0.075 && nx < 0.725;
+        const inSideGarland =
+          (nx > 0.036 && nx < 0.078 && ny > 0.08 && ny < 0.42) ||
+          (nx > 0.680 && nx < 0.724 && ny > 0.08 && ny < 0.42);
 
         const idx = (y * BASE_CANVAS_W + x) * 4;
         const r = data[idx];
@@ -374,9 +532,9 @@ async function getThemedBaseCanvas(type: BengaliFoodCouponType): Promise<HTMLCan
         // Preserve pure dark black/gray text cleanly
         if (l < 0.16 && s < 0.35) continue;
 
-        // Target maroon/crimson/rusty-red pixels (hue near 0°/360°, not yellow/gold/orange flowers)
+        // Shift outer maroon ornamental frame & corner lotus motifs to selected coupon hue
         const isDeepRedMaroon =
-          (h <= 18 || h >= 332) &&
+          (h <= 20 || h >= 332) &&
           s >= 0.22 &&
           l >= 0.10 &&
           l <= 0.62 &&
@@ -391,9 +549,8 @@ async function getThemedBaseCanvas(type: BengaliFoodCouponType): Promise<HTMLCan
           continue;
         }
 
-        // Also gently tint the outer parchment border frame edge if reddish-brown
-        const isNearOuterEdge = nx < 0.055 || nx > 0.945 || ny < 0.065 || ny > 0.935;
-        if (isNearOuterEdge && (h <= 26 || h >= 328) && s >= 0.18 && l <= 0.56) {
+        const isNearOuterEdge = nx < 0.056 || nx > 0.942 || ny < 0.100 || ny > 0.935;
+        if (isNearOuterEdge && (h <= 28 || h >= 328) && s >= 0.18 && l <= 0.56) {
           const [nr, ng, nb] = hslToRgb(targetHue, Math.min(0.9, s * satScale), l);
           data[idx] = nr;
           data[idx + 1] = ng;
@@ -401,8 +558,8 @@ async function getThemedBaseCanvas(type: BengaliFoodCouponType): Promise<HTMLCan
           continue;
         }
 
-        // Apply an ultra-subtle harmonious tint to bright ivory/cream paper so the 3 types read differently at a glance
-        if (ta > 0 && l > 0.80 && !(nx > 0.755 && nx < 0.945 && ny > 0.10 && ny < 0.67)) {
+        // Subtle parchment tint on outer cream background (keeps stub QR zone & logos crisp)
+        if (ta > 0 && l > 0.78 && !(nx > 0.745 && nx < 0.94 && ny > 0.12 && ny < 0.69)) {
           data[idx] = Math.round(r * (1 - ta) + tr * ta);
           data[idx + 1] = Math.round(g * (1 - ta) + tg * ta);
           data[idx + 2] = Math.round(b * (1 - ta) + tb * ta);
@@ -423,7 +580,7 @@ async function getThemedBaseCanvas(type: BengaliFoodCouponType): Promise<HTMLCan
   ctx.strokeRect(12, 12, BASE_CANVAS_W - 24, BASE_CANVAS_H - 24);
   ctx.restore();
 
-  themedBaseCache.set(type, canvas);
+  themedBaseCache.set(cacheKey, canvas);
   return canvas;
 }
 
@@ -463,17 +620,17 @@ async function ensureBengaliFontsReady(): Promise<void> {
 }
 
 /**
- * Renders ONE complete Bengali Food Coupon (with theme color, Bengali type title,
+ * Renders ONE complete Bengali Food Coupon (with selected theme color, Bengali type title,
  * custom date if overridden, unique serial number, and scannable verifiable QR code)
  * onto an offscreen canvas and returns a JPEG data URL.
  */
 export async function renderBengaliCouponDataUrl(
   item: BengaliGeneratedCouponItem,
-  options?: { quality?: number; scale?: number }
+  options?: { quality?: number; scale?: number; colorHex?: string }
 ): Promise<string> {
   await ensureBengaliFontsReady();
-  const base = await getThemedBaseCanvas(item.couponType);
-  const theme = BENGALI_COUPON_THEMES[item.couponType];
+  const theme = resolveCouponColorTheme(item.couponType, options?.colorHex ?? item.colorHex);
+  const base = await getThemedBaseCanvas(theme);
 
   const scale = options?.scale ?? 1;
   const W = Math.round(BASE_CANVAS_W * scale);
@@ -490,40 +647,40 @@ export async function renderBengaliCouponDataUrl(
   const sx = (f: number) => f * W;
   const sy = (f: number) => f * H;
 
-  // 1. Central Ornate Gold Plaque — theme-colored Bengali Meal Type Ribbon
-  const px = sx(0.118);
-  const py = sy(0.45);
-  const pw = sx(0.528);
-  const ph = sy(0.15);
+  // 1. Meal Type Ribbon — cleanly positioned in the open bottom-center parchment below the date plaque,
+  // preserving the entire Vedic sage Yajna illustration, DPSC logo, garlands, date banner, and thali plate.
+  const px = sx(0.145);
+  const py = sy(0.802);
+  const pw = sx(0.456);
+  const ph = sy(0.088);
 
   ctx.save();
   const grad = ctx.createLinearGradient(px, py, px, py + ph);
   grad.addColorStop(0, theme.primaryHex);
   grad.addColorStop(1, theme.primaryDarkHex);
-  drawRoundedRect(ctx, px, py, pw, ph, sy(0.022));
+  drawRoundedRect(ctx, px, py, pw, ph, sy(0.018));
   ctx.fillStyle = grad;
   ctx.fill();
   ctx.strokeStyle = '#F2CE6B';
   ctx.lineWidth = Math.max(1.5, 2.5 * scale);
   ctx.stroke();
 
-  // Bengali meal title centered inside plaque
   ctx.fillStyle = '#FFFFFF';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const centerX = px + pw / 2;
 
   if (item.couponType === 'tiffin') {
-    ctx.font = `800 ${Math.round(sy(0.078))}px "Baloo Da 2", "Hind Siliguri", sans-serif`;
-    ctx.fillText(`${theme.plaqueTitleBn} ${theme.plaqueSubBn}`, centerX, py + ph * 0.45);
+    ctx.font = `800 ${Math.round(sy(0.044))}px "Baloo Da 2", "Hind Siliguri", sans-serif`;
+    ctx.fillText(`${theme.plaqueTitleBn} ${theme.plaqueSubBn}`, centerX, py + ph * 0.42);
     ctx.fillStyle = '#FCE6A4';
-    ctx.font = `700 ${Math.round(sy(0.028))}px "Plus Jakarta Sans", sans-serif`;
+    ctx.font = `700 ${Math.round(sy(0.019))}px "Plus Jakarta Sans", sans-serif`;
     ctx.fillText(theme.plaqueSubEn, centerX, py + ph * 0.80);
   } else {
-    ctx.font = `800 ${Math.round(sy(0.068))}px "Baloo Da 2", "Hind Siliguri", sans-serif`;
-    ctx.fillText(`${theme.plaqueTitleBn} ${theme.plaqueSubBn}`, centerX, py + ph * 0.44);
+    ctx.font = `800 ${Math.round(sy(0.039))}px "Baloo Da 2", "Hind Siliguri", sans-serif`;
+    ctx.fillText(`${theme.plaqueTitleBn} ${theme.plaqueSubBn}`, centerX, py + ph * 0.41);
     ctx.fillStyle = '#FCE6A4';
-    ctx.font = `700 ${Math.round(sy(0.026))}px "Plus Jakarta Sans", sans-serif`;
+    ctx.font = `700 ${Math.round(sy(0.018))}px "Plus Jakarta Sans", sans-serif`;
     ctx.fillText(theme.plaqueSubEn, centerX, py + ph * 0.79);
   }
   ctx.restore();
@@ -532,13 +689,13 @@ export async function renderBengaliCouponDataUrl(
   const cleanDate = (item.validDateBn || '').trim();
   if (cleanDate && cleanDate !== DEFAULT_BENGALI_COUPON_DATE) {
     ctx.save();
-    const dx = sx(0.258);
-    const dy = sy(0.676);
-    const dw = sx(0.254);
-    const dh = sy(0.066);
+    const dx = sx(0.256);
+    const dy = sy(0.725);
+    const dw = sx(0.262);
+    const dh = sy(0.056);
     const dateGrad = ctx.createLinearGradient(dx, dy, dx, dy + dh);
-    dateGrad.addColorStop(0, '#F6E09B');
-    dateGrad.addColorStop(1, '#EAC973');
+    dateGrad.addColorStop(0, '#F5DFA0');
+    dateGrad.addColorStop(1, '#E6C26A');
     drawRoundedRect(ctx, dx, dy, dw, dh, sy(0.008));
     ctx.fillStyle = dateGrad;
     ctx.fill();
@@ -546,28 +703,28 @@ export async function renderBengaliCouponDataUrl(
     ctx.fillStyle = '#1E140B';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `700 ${Math.round(sy(0.041))}px "Hind Siliguri", "Baloo Da 2", sans-serif`;
+    ctx.font = `700 ${Math.round(sy(0.034))}px "Hind Siliguri", "Baloo Da 2", sans-serif`;
     ctx.fillText(`তারিখ: ${cleanDate}`, dx + dw / 2, dy + dh / 2 + 1);
     ctx.restore();
   }
 
-  // 3. Bottom-left subtle serial watermark strip for the main stub (stays linked even after tearing!)
+  // 3. Bottom-center serial & unique coupon code strip on main stub
   ctx.save();
-  const msx = sx(0.165);
-  const msy = sy(0.845);
-  const msw = sx(0.43);
-  const msh = sy(0.064);
-  drawRoundedRect(ctx, msx, msy, msw, msh, sy(0.012));
+  const msx = sx(0.183);
+  const msy = sy(0.896);
+  const msw = sx(0.380);
+  const msh = sy(0.036);
+  drawRoundedRect(ctx, msx, msy, msw, msh, sy(0.009));
   ctx.fillStyle = theme.primaryLightHex;
   ctx.fill();
   ctx.strokeStyle = theme.primaryHex;
-  ctx.lineWidth = Math.max(1.2, 2 * scale);
+  ctx.lineWidth = Math.max(1.1, 1.8 * scale);
   ctx.stroke();
 
   ctx.fillStyle = theme.primaryDarkHex;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `700 ${Math.round(sy(0.028))}px "JetBrains Mono", monospace`;
+  ctx.font = `700 ${Math.round(sy(0.020))}px "JetBrains Mono", monospace`;
   ctx.fillText(
     `SL ${String(item.slNo).padStart(4, '0')}  ·  ${item.couponCode}`,
     msx + msw / 2,
@@ -575,32 +732,34 @@ export async function renderBengaliCouponDataUrl(
   );
   ctx.restore();
 
-  // 4. Right Tear-Off Stub Arch — Serial Banner + Verifiable QR Code + Unique Code + Bengali Short Label
-  const stubCenterX = sx(0.852);
+  // 4. Right Tear-Off Stub — Serial Banner + Verifiable QR Code + Unique Code + Bengali Short Label
+  // (Cleanly centered inside x=0.730..0.943 and above "শুধুমাত্র একবার ব্যবহার করা যাবে" at y=0.733–0.878)
+  const stubCenterX = sx(0.841);
 
-  // 4a. Serial header pill inside arch top
-  const sbx = sx(0.768);
-  const sby = sy(0.12);
-  const sbw = sx(0.168);
-  const sbh = sy(0.088);
+  const sbx = sx(0.764);
+  const sby = sy(0.125);
+  const sbw = sx(0.154);
+  const sbh = sy(0.095);
   ctx.save();
   drawRoundedRect(ctx, sbx, sby, sbw, sbh, sy(0.014));
   ctx.fillStyle = theme.primaryHex;
   ctx.fill();
+  ctx.strokeStyle = '#F2CE6B';
+  ctx.lineWidth = Math.max(1, 1.6 * scale);
+  ctx.stroke();
   ctx.fillStyle = '#FCE6A4';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `700 ${Math.round(sy(0.024))}px "Hind Siliguri", sans-serif`;
+  ctx.font = `700 ${Math.round(sy(0.022))}px "Hind Siliguri", sans-serif`;
   ctx.fillText('ক্রমিক নং', stubCenterX, sby + sbh * 0.30);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = `800 ${Math.round(sy(0.042))}px "JetBrains Mono", monospace`;
+  ctx.font = `800 ${Math.round(sy(0.039))}px "JetBrains Mono", monospace`;
   ctx.fillText(String(item.slNo).padStart(4, '0'), stubCenterX, sby + sbh * 0.72);
   ctx.restore();
 
-  // 4b. High-contrast scannable QR Code inside pure white quiet-zone card
-  const qrBoxSize = sy(0.328);
+  const qrBoxSize = sy(0.258);
   const qrBoxX = stubCenterX - qrBoxSize / 2;
-  const qrBoxY = sy(0.232);
+  const qrBoxY = sy(0.260);
   const qrDataUrl = await QRCode.toDataURL(item.verifyUrl, {
     width: Math.max(180, Math.round(qrBoxSize * 1.6)),
     margin: 1,
@@ -619,7 +778,7 @@ export async function renderBengaliCouponDataUrl(
   });
 
   ctx.save();
-  drawRoundedRect(ctx, qrBoxX - 6 * scale, qrBoxY - 6 * scale, qrBoxSize + 12 * scale, qrBoxSize + 12 * scale, sy(0.016));
+  drawRoundedRect(ctx, qrBoxX - 6 * scale, qrBoxY - 6 * scale, qrBoxSize + 12 * scale, qrBoxSize + 12 * scale, sy(0.015));
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
   ctx.strokeStyle = theme.primaryHex;
@@ -628,17 +787,28 @@ export async function renderBengaliCouponDataUrl(
   ctx.drawImage(qrImg, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
   ctx.restore();
 
-  // 4c. Compact verification code + Bengali type tag below QR
+  // Crisp backing pill for unique coupon code + short Bengali type label over faint watermark
   ctx.save();
+  const lbx = sx(0.752);
+  const lby = sy(0.568);
+  const lbw = sx(0.178);
+  const lbh = sy(0.104);
+  drawRoundedRect(ctx, lbx, lby, lbw, lbh, sy(0.012));
+  ctx.fillStyle = 'rgba(255, 252, 244, 0.94)';
+  ctx.fill();
+  ctx.strokeStyle = theme.primaryHex;
+  ctx.lineWidth = Math.max(1, 1.5 * scale);
+  ctx.stroke();
+
   ctx.fillStyle = theme.primaryDarkHex;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `700 ${Math.round(sy(0.023))}px "JetBrains Mono", monospace`;
-  ctx.fillText(item.couponCode, stubCenterX, sy(0.598));
+  ctx.font = `700 ${Math.round(sy(0.020))}px "JetBrains Mono", monospace`;
+  ctx.fillText(item.couponCode, stubCenterX, lby + lbh * 0.34);
 
   ctx.fillStyle = theme.primaryHex;
-  ctx.font = `700 ${Math.round(sy(0.032))}px "Hind Siliguri", "Baloo Da 2", sans-serif`;
-  ctx.fillText(theme.stubShortBn, stubCenterX, sy(0.648));
+  ctx.font = `800 ${Math.round(sy(0.030))}px "Hind Siliguri", "Baloo Da 2", sans-serif`;
+  ctx.fillText(theme.stubShortBn, stubCenterX, lby + lbh * 0.72);
   ctx.restore();
 
   return canvas.toDataURL('image/jpeg', options?.quality ?? 0.88);
@@ -652,6 +822,7 @@ export async function generateBengaliFoodCouponsPdf(
   items: BengaliGeneratedCouponItem[],
   options: {
     couponsPerPage: number;
+    colorOverrides?: Partial<Record<BengaliFoodCouponType, string>>;
     filename?: string;
     onProgress?: (done: number, total: number) => void;
   }
@@ -661,14 +832,13 @@ export async function generateBengaliFoodCouponsPdf(
   }
 
   const layout = computeBengaliCouponGrid(options.couponsPerPage);
-  const doc = new jsPDF({
+  const docPdf = new jsPDF({
     orientation: layout.orientation,
     unit: 'mm',
     format: 'a4',
     compress: true,
   });
 
-  // Render crisp scale suited to physical print density (higher density needs smaller per-coupon px)
   const renderScale = layout.perPage >= 36 ? 0.62 : layout.perPage >= 24 ? 0.78 : 0.96;
   const quality = layout.perPage >= 36 ? 0.82 : 0.88;
 
@@ -681,7 +851,7 @@ export async function generateBengaliFoodCouponsPdf(
   for (let i = 0; i < items.length; i++) {
     const slotIndex = i % layout.perPage;
     if (i > 0 && slotIndex === 0) {
-      doc.addPage('a4', layout.orientation);
+      docPdf.addPage('a4', layout.orientation);
     }
 
     const row = Math.floor(slotIndex / layout.cols);
@@ -689,30 +859,28 @@ export async function generateBengaliFoodCouponsPdf(
     const x = startX + col * (layout.couponW + layout.gapX);
     const y = startY + row * (layout.couponH + layout.gapY);
 
-    const dataUrl = await renderBengaliCouponDataUrl(items[i], { scale: renderScale, quality });
-    doc.addImage(dataUrl, 'JPEG', x, y, layout.couponW, layout.couponH, undefined, 'FAST');
+    const colorHex = items[i].colorHex ?? options.colorOverrides?.[items[i].couponType];
+    const dataUrl = await renderBengaliCouponDataUrl(items[i], { scale: renderScale, quality, colorHex });
+    docPdf.addImage(dataUrl, 'JPEG', x, y, layout.couponW, layout.couponH, undefined, 'FAST');
 
-    // Light dashed scissors cut box around each coupon
-    doc.setDrawColor(165, 155, 145);
-    doc.setLineWidth(0.18);
-    doc.setLineDashPattern([1.2, 1.2], 0);
-    doc.rect(x - layout.gapX / 2, y - layout.gapY / 2, layout.couponW + layout.gapX, layout.couponH + layout.gapY);
+    docPdf.setDrawColor(165, 155, 145);
+    docPdf.setLineWidth(0.18);
+    docPdf.setLineDashPattern([1.2, 1.2], 0);
+    docPdf.rect(x - layout.gapX / 2, y - layout.gapY / 2, layout.couponW + layout.gapX, layout.couponH + layout.gapY);
 
     options.onProgress?.(i + 1, items.length);
 
-    // Yield briefly every 6 coupons so the UI progress bar stays responsive
     if ((i + 1) % 6 === 0) {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
   }
 
-  // Reset dash pattern and add tiny footer page info on every page
-  doc.setLineDashPattern([], 0);
-  doc.setFontSize(6.5);
-  doc.setTextColor(110, 100, 90);
+  docPdf.setLineDashPattern([], 0);
+  docPdf.setFontSize(6.5);
+  docPdf.setTextColor(110, 100, 90);
   for (let p = 1; p <= totalPages; p++) {
-    doc.setPage(p);
-    doc.text(
+    docPdf.setPage(p);
+    docPdf.text(
       `North 24 Parganas DPSC 42nd Annual Sports 2026  |  QR Verified Food Coupons (${layout.perPage}/A4)  |  Page ${p} of ${totalPages}`,
       layout.pageW / 2,
       layout.pageH - 2.0,
@@ -723,20 +891,165 @@ export async function generateBengaliFoodCouponsPdf(
   const filename =
     options.filename ||
     `N24P-DPSC-2026-Bengali-Food-Coupons-${layout.perPage}perA4-${items.length}pcs.pdf`;
-  doc.save(filename);
+  docPdf.save(filename);
   return { filename, pages: totalPages, layout };
+}
+
+/**
+ * Generates press-ready 18×12 inch landscape PDF sheets:
+ * - Page size: exactly 18 inches wide × 12 inches high (landscape)
+ * - Outer margin: exactly 0.25 inches on all four sides
+ * - Grid: 5 columns × 5 rows = 25 coupons per page
+ * - Coupon cell size: exactly 3.5 × 2.3 inches (5*3.5 + 0.5 = 18.0 in; 5*2.3 + 0.5 = 12.0 in)
+ * - Light dashed cut borders around every coupon
+ */
+export async function generateBengaliFoodCoupons12x18Pdf(
+  items: BengaliGeneratedCouponItem[],
+  options?: {
+    colorOverrides?: Partial<Record<BengaliFoodCouponType, string>>;
+    filename?: string;
+    onProgress?: (done: number, total: number) => void;
+  }
+): Promise<{ filename: string; pages: number }> {
+  if (items.length === 0) {
+    throw new Error('No coupons selected to generate.');
+  }
+
+  const PAGE_W = 18;
+  const PAGE_H = 12;
+  const MARGIN = 0.25;
+  const COLS = 5;
+  const ROWS = 5;
+  const PER_PAGE = COLS * ROWS; // 25
+  const CELL_W = 3.5; // 5 * 3.5 + 0.5 = 18.0 in exact
+  const CELL_H = 2.3; // 5 * 2.3 + 0.5 = 12.0 in exact
+  const INNER_PAD = 0.03;
+
+  const docPdf = new jsPDF({
+    orientation: 'landscape',
+    unit: 'in',
+    format: [PAGE_W, PAGE_H],
+    compress: true,
+  });
+
+  const totalPages = Math.ceil(items.length / PER_PAGE);
+
+  for (let i = 0; i < items.length; i++) {
+    const slotIndex = i % PER_PAGE;
+    if (i > 0 && slotIndex === 0) {
+      docPdf.addPage([PAGE_W, PAGE_H], 'landscape');
+    }
+
+    const row = Math.floor(slotIndex / COLS);
+    const col = slotIndex % COLS;
+    const cellX = MARGIN + col * CELL_W;
+    const cellY = MARGIN + row * CELL_H;
+
+    const item = items[i];
+    const colorHex = item.colorHex ?? options?.colorOverrides?.[item.couponType];
+    const theme = resolveCouponColorTheme(item.couponType, colorHex);
+    const dataUrl = await renderBengaliCouponDataUrl(item, {
+      scale: 0.92,
+      quality: 0.88,
+      colorHex: theme.primaryHex,
+    });
+
+    // Subtle soft background matching coupon theme inside the 3.5×2.3 in cell
+    docPdf.setFillColor(theme.primaryLightHex);
+    docPdf.rect(cellX + 0.005, cellY + 0.005, CELL_W - 0.01, CELL_H - 0.01, 'F');
+
+    // Fit exact 16:9 coupon cleanly inside 3.5×2.3 in cell without cropping logo or QR
+    const availW = CELL_W - INNER_PAD * 2;
+    const availH = CELL_H - INNER_PAD * 2;
+    let imgW = availW;
+    let imgH = imgW / COUPON_ASPECT;
+    if (imgH > availH) {
+      imgH = availH;
+      imgW = imgH * COUPON_ASPECT;
+    }
+    const imgX = cellX + (CELL_W - imgW) / 2;
+    const imgY = cellY + (CELL_H - imgH) / 2;
+    docPdf.addImage(dataUrl, 'JPEG', imgX, imgY, imgW, imgH, undefined, 'FAST');
+
+    // Light dashed cut border around every exact 3.5 × 2.3 in coupon cell
+    docPdf.setDrawColor(160, 150, 140);
+    docPdf.setLineWidth(0.01);
+    docPdf.setLineDashPattern([0.06, 0.04], 0);
+    docPdf.rect(cellX, cellY, CELL_W, CELL_H);
+
+    options?.onProgress?.(i + 1, items.length);
+
+    if ((i + 1) % 5 === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+
+  docPdf.setLineDashPattern([], 0);
+  docPdf.setFontSize(6.5);
+  docPdf.setTextColor(120, 110, 100);
+  for (let p = 1; p <= totalPages; p++) {
+    docPdf.setPage(p);
+    docPdf.text(
+      `12×18" Press Sheet (5×5 · 3.5×2.3" each · 25/sheet)  |  North 24 Parganas DPSC 42nd Annual Sports 2026  |  Sheet ${p} of ${totalPages}`,
+      PAGE_W / 2,
+      PAGE_H - 0.08,
+      { align: 'center' }
+    );
+  }
+
+  const filename =
+    options?.filename || `N24P-DPSC-2026-12x18-Sheet-25perPage-${items.length}pcs.pdf`;
+  docPdf.save(filename);
+  return { filename, pages: totalPages };
+}
+
+/**
+ * Deletes registered Bengali food coupon records from Firestore (`foodCoupons`)
+ * in safe writeBatch chunks of 300 so the same serial numbers can be freshly regenerated.
+ * Strictly requires Admin or DPSC Official auth (enforced by firestore.rules).
+ */
+export async function clearFoodCouponHistoryFromDb(
+  scope: 'all' | BengaliFoodCouponType,
+  onProgress?: (deleted: number) => void
+): Promise<number> {
+  let totalDeleted = 0;
+  const BATCH_SIZE = 300;
+
+  while (true) {
+    const q =
+      scope === 'all'
+        ? query(collection(db, 'foodCoupons'), limit(BATCH_SIZE))
+        : query(
+            collection(db, 'foodCoupons'),
+            where('couponType', '==', scope),
+            limit(BATCH_SIZE)
+          );
+    const snap = await getDocs(q);
+    if (snap.empty) break;
+
+    const batch = writeBatch(db);
+    snap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+    totalDeleted += snap.size;
+    onProgress?.(totalDeleted);
+
+    if (snap.size < BATCH_SIZE) break;
+  }
+
+  return totalDeleted;
 }
 
 /**
  * Exports a compact CSV register of all generated coupons for counter reconciliation.
  */
 export function downloadBengaliCouponsCsv(items: BengaliGeneratedCouponItem[], filename?: string): void {
-  const header = ['SL No', 'Coupon Code', 'Type Key', 'Bengali Type', 'Valid Date', 'Batch ID', 'Verification URL'];
+  const header = ['SL No', 'Coupon Code', 'Type Key', 'Bengali Type', 'Color Hex', 'Valid Date', 'Batch ID', 'Verification URL'];
   const rows = items.map((item) => [
     String(item.slNo),
     item.couponCode,
     item.couponType,
     item.typeLabelBn,
+    item.colorHex || BENGALI_COUPON_THEMES[item.couponType].primaryHex,
     item.validDateBn,
     item.batchId,
     item.verifyUrl,

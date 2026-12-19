@@ -296,6 +296,7 @@ const ROUTE_LABELS: Record<AppRoute, string> = {
   judges: 'Judges Result Entry (Restricted)',
   reporting: '23/12/2026 Reporting & Verification Desk',
   'verify-coupon': 'Food Coupon QR Verification',
+  'coupon-sheet-12x18': '12×18" Food Coupon Sheet (25/Sheet)',
   admin: 'District Admin Console',
 };
 

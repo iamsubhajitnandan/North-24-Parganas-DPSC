@@ -6,10 +6,13 @@ import {
   FileSpreadsheet,
   LayoutGrid,
   Loader2,
+  Palette,
+  Printer,
   QrCode,
   RefreshCw,
   ScanLine,
   Search,
+  Trash2,
   Utensils,
 } from 'lucide-react';
 import {
@@ -26,20 +29,25 @@ import {
 import { useFirebase } from '../../context/FirebaseContext';
 import { useToast } from '../../context/ToastContext';
 import { db } from '../../lib/firebase';
+import { BengaliCouponClearHistoryModal } from './BengaliCouponClearHistoryModal';
 import {
   BENGALI_COUPON_THEMES,
   BENGALI_COUPON_TYPE_LIST,
   buildCouponVerifyUrl,
   clampBengaliCouponsPerPage,
   computeBengaliCouponGrid,
+  COUPON_COLOR_PRESETS,
   DEFAULT_BENGALI_COUPON_DATE,
   DEFAULT_BENGALI_COUPON_VENUE,
+  DEFAULT_COUPON_COLORS,
   downloadBengaliCouponsCsv,
   formatCouponCode,
+  generateBengaliFoodCoupons12x18Pdf,
   generateBengaliFoodCouponsPdf,
   MAX_BENGALI_COUPONS_PER_PAGE,
   MIN_BENGALI_COUPONS_PER_PAGE,
   renderBengaliCouponDataUrl,
+  resolveCouponColorTheme,
   type BengaliGeneratedCouponItem,
 } from '../../lib/bengaliFoodCoupons';
 import type { BengaliFoodCouponType, FoodCouponRecord } from '../../types/sports';
@@ -49,6 +57,7 @@ const PER_PAGE_PRESETS = [10, 15, 20, 25, 30, 40, 50];
 interface TypeConfigState {
   qty: number;
   startSl: number;
+  colorHex: string;
 }
 
 export function BengaliFoodCouponStudio({
@@ -65,9 +74,9 @@ export function BengaliFoodCouponStudio({
   const [yearTag, setYearTag] = useState<string>('26');
 
   const [configs, setConfigs] = useState<Record<BengaliFoodCouponType, TypeConfigState>>({
-    lunch_dine_in: { qty: 20, startSl: 1 },
-    lunch_parcel: { qty: 20, startSl: 1 },
-    tiffin: { qty: 20, startSl: 1 },
+    lunch_dine_in: { qty: 20, startSl: 1, colorHex: DEFAULT_COUPON_COLORS.lunch_dine_in },
+    lunch_parcel: { qty: 20, startSl: 1, colorHex: DEFAULT_COUPON_COLORS.lunch_parcel },
+    tiffin: { qty: 20, startSl: 1, colorHex: DEFAULT_COUPON_COLORS.tiffin },
   });
 
   const [previewUrls, setPreviewUrls] = useState<Partial<Record<BengaliFoodCouponType, string>>>({});
@@ -75,10 +84,12 @@ export function BengaliFoodCouponStudio({
   const [previewError, setPreviewError] = useState<string | null>(null);
 
   const [generating, setGenerating] = useState(false);
+  const [generatingMode, setGeneratingMode] = useState<'a4' | '12x18' | null>(null);
   const [progressText, setProgressText] = useState<string>('');
   const [progressPct, setProgressPct] = useState<number>(0);
   const [statusNotice, setStatusNotice] = useState<{ kind: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [lastBatchItems, setLastBatchItems] = useState<BengaliGeneratedCouponItem[]>([]);
+  const [clearModalOpen, setClearModalOpen] = useState(false);
 
   // Live audit summary (bounded getDocs, zero polling)
   const [auditLoading, setAuditLoading] = useState(false);
@@ -108,6 +119,8 @@ export function BengaliFoodCouponStudio({
 
   const totalPages = totalCoupons > 0 ? Math.ceil(totalCoupons / layout.perPage) : 0;
 
+  const colorKey = `${configs.lunch_dine_in.colorHex}|${configs.lunch_parcel.colorHex}|${configs.tiffin.colorHex}`;
+
   // Render live previews of all 3 color-coded Bengali coupons using the attached artwork
   useEffect(() => {
     let cancelled = false;
@@ -120,6 +133,7 @@ export function BengaliFoodCouponStudio({
         const next: Partial<Record<BengaliFoodCouponType, string>> = {};
         for (const spec of BENGALI_COUPON_TYPE_LIST) {
           const sl = Math.max(1, Math.floor(configs[spec.type].startSl || 1));
+          const colorHex = configs[spec.type].colorHex;
           const code = formatCouponCode(spec.type, sl, cleanYear);
           const url = await renderBengaliCouponDataUrl(
             {
@@ -131,8 +145,9 @@ export function BengaliFoodCouponStudio({
               validDateBn: cleanDate,
               venueBn: DEFAULT_BENGALI_COUPON_VENUE,
               verifyUrl: buildCouponVerifyUrl(code),
+              colorHex,
             },
-            { scale: 0.62, quality: 0.85 }
+            { scale: 0.62, quality: 0.85, colorHex }
           );
           if (cancelled) return;
           next[spec.type] = url;
@@ -153,9 +168,9 @@ export function BengaliFoodCouponStudio({
       cancelled = true;
       window.clearTimeout(timer);
     };
-    // Re-render preview when date or year tag changes
+    // Re-render preview when date, year tag, or coupon color changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [validDateBn, yearTag]);
+  }, [validDateBn, yearTag, colorKey]);
 
   const loadAuditStats = useCallback(async () => {
     if (!hasAdminConsoleAccess) return;
@@ -202,24 +217,26 @@ export function BengaliFoodCouponStudio({
     }));
   };
 
-  const handleGenerate = async () => {
-    setStatusNotice(null);
-    if (totalCoupons === 0) {
-      setStatusNotice({
-        kind: 'error',
-        message: 'কমপক্ষে একটি কুপনের সংখ্যা (Quantity) ১ বা তার বেশি দিন। (Set at least 1 coupon quantity to generate.)',
-      });
-      return;
-    }
+  const updateTypeColor = (type: BengaliFoodCouponType, colorHex: string) => {
+    setConfigs((prev) => ({
+      ...prev,
+      [type]: {
+        ...prev[type],
+        colorHex: colorHex.toUpperCase(),
+      },
+    }));
+  };
 
+  const buildItemsList = () => {
     const cleanDate = (validDateBn.trim() || DEFAULT_BENGALI_COUPON_DATE).slice(0, 40);
     const cleanYear = yearTag.replace(/[^A-Za-z0-9]/g, '').slice(0, 4) || '26';
     const batchId = `FC-${Date.now().toString(36).toUpperCase()}`;
     const items: BengaliGeneratedCouponItem[] = [];
 
     for (const spec of BENGALI_COUPON_TYPE_LIST) {
-      const qty = Math.min(1000, Math.max(0, Math.floor(configs[spec.type].qty || 0)));
-      const start = Math.max(1, Math.floor(configs[spec.type].startSl || 1));
+      const cfg = configs[spec.type];
+      const qty = Math.min(1000, Math.max(0, Math.floor(cfg.qty || 0)));
+      const start = Math.max(1, Math.floor(cfg.startSl || 1));
       for (let i = 0; i < qty; i++) {
         const slNo = start + i;
         const couponCode = formatCouponCode(spec.type, slNo, cleanYear);
@@ -232,73 +249,119 @@ export function BengaliFoodCouponStudio({
           validDateBn: cleanDate,
           venueBn: DEFAULT_BENGALI_COUPON_VENUE,
           verifyUrl: buildCouponVerifyUrl(couponCode),
+          colorHex: cfg.colorHex,
         });
       }
     }
+    return items;
+  };
+
+  const registerItemsInFirestore = async (items: BengaliGeneratedCouponItem[]) => {
+    if (!user || (!isAdmin && !isSiOfficial)) {
+      throw new Error('Sign in as District Admin or DPSC Official to register verifiable QR coupons in the database.');
+    }
+    const chunkSize = 300;
+    for (let i = 0; i < items.length; i += chunkSize) {
+      const chunk = items.slice(i, i + chunkSize);
+      setProgressText(`Registering verifiable QR codes in database (${Math.min(i + chunk.length, items.length)} / ${items.length})...`);
+      const batch = writeBatch(db);
+      for (const item of chunk) {
+        batch.set(doc(db, 'foodCoupons', item.couponCode), {
+          couponCode: item.couponCode,
+          couponType: item.couponType,
+          typeLabelBn: item.typeLabelBn.slice(0, 80),
+          slNo: item.slNo,
+          batchId: item.batchId.slice(0, 60),
+          validDateBn: item.validDateBn.slice(0, 40),
+          venueBn: item.venueBn.slice(0, 140),
+          status: 'unused',
+          createdBy: user.uid,
+          createdAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      setProgressPct(Math.round(10 + ((i + chunk.length) / items.length) * 35));
+    }
+  };
+
+  const handleGenerate = async (mode: 'a4' | '12x18' = 'a4') => {
+    setStatusNotice(null);
+    if (totalCoupons === 0) {
+      setStatusNotice({
+        kind: 'error',
+        message: 'কমপক্ষে একটি কুপনের সংখ্যা (Quantity) ১ বা তার বেশি দিন। (Set at least 1 coupon quantity to generate.)',
+      });
+      return;
+    }
+
+    const items = buildItemsList();
+    const colorOverrides: Record<BengaliFoodCouponType, string> = {
+      lunch_dine_in: configs.lunch_dine_in.colorHex,
+      lunch_parcel: configs.lunch_parcel.colorHex,
+      tiffin: configs.tiffin.colorHex,
+    };
 
     setGenerating(true);
+    setGeneratingMode(mode);
     setProgressPct(5);
     try {
       // Step 1: Register unique verifiable QR codes into Firestore (in safe batches of 300)
       if (registerInDb) {
-        if (!user || (!isAdmin && !isSiOfficial)) {
-          setStatusNotice({
-            kind: 'error',
-            message: 'Sign in as District Admin or DPSC Official to register verifiable QR coupons in the database.',
-          });
-          setGenerating(false);
-          return;
-        }
-        const chunkSize = 300;
-        for (let i = 0; i < items.length; i += chunkSize) {
-          const chunk = items.slice(i, i + chunkSize);
-          setProgressText(`Registering verifiable QR codes in database (${Math.min(i + chunk.length, items.length)} / ${items.length})...`);
-          const batch = writeBatch(db);
-          for (const item of chunk) {
-            batch.set(doc(db, 'foodCoupons', item.couponCode), {
-              couponCode: item.couponCode,
-              couponType: item.couponType,
-              typeLabelBn: item.typeLabelBn.slice(0, 80),
-              slNo: item.slNo,
-              batchId: item.batchId.slice(0, 60),
-              validDateBn: item.validDateBn.slice(0, 40),
-              venueBn: item.venueBn.slice(0, 140),
-              status: 'unused',
-              createdBy: user.uid,
-              createdAt: serverTimestamp(),
-            });
-          }
-          await batch.commit();
-          setProgressPct(Math.round(10 + ((i + chunk.length) / items.length) * 35));
-        }
+        await registerItemsInFirestore(items);
       }
 
-      // Step 2: Render all Bengali color-coded coupons onto A4 PDF pages
-      setProgressText(`Rendering Bengali coupon PDF (${items.length} pcs · ${layout.perPage}/A4)...`);
       const typeTag = BENGALI_COUPON_TYPE_LIST.filter((s) => configs[s.type].qty > 0)
         .map((s) => s.codePrefix.replace('N24P-', ''))
         .join('-');
-      const result = await generateBengaliFoodCouponsPdf(items, {
-        couponsPerPage: layout.perPage,
-        filename: `N24P-DPSC-2026-Bengali-Food-Coupons-${typeTag}-${layout.perPage}perA4-${items.length}pcs.pdf`,
-        onProgress: (done, total) => {
-          setProgressText(`Rendering Bengali coupons (${done} / ${total})...`);
-          const basePct = registerInDb ? 45 : 10;
-          setProgressPct(Math.round(basePct + (done / total) * (100 - basePct)));
-        },
-      });
 
-      setLastBatchItems(items);
-      setStatusNotice({
-        kind: 'success',
-        message: `Generated ${items.length} Bengali QR Food Coupons across ${result.pages} A4 page(s) (${result.layout.perPage}/page, ${result.layout.orientation})${registerInDb ? ' and registered all codes for live one-time QR verification.' : '.'}`,
-      });
-      showToast({
-        variant: 'success',
-        title: 'Bengali Food Coupons Downloaded',
-        message: `${items.length} unique QR coupons (${result.layout.perPage}/A4) saved as PDF.`,
-        durationMs: 6000,
-      });
+      if (mode === '12x18') {
+        setProgressText(`Rendering 12×18" press sheet PDF (${items.length} pcs · 5×5 = 25/sheet)...`);
+        const result = await generateBengaliFoodCoupons12x18Pdf(items, {
+          colorOverrides,
+          filename: `N24P-DPSC-2026-12x18-PressSheet-${typeTag}-25perSheet-${items.length}pcs.pdf`,
+          onProgress: (done, total) => {
+            setProgressText(`Rendering 12×18" coupons (${done} / ${total})...`);
+            const basePct = registerInDb ? 45 : 10;
+            setProgressPct(Math.round(basePct + (done / total) * (100 - basePct)));
+          },
+        });
+
+        setLastBatchItems(items);
+        setStatusNotice({
+          kind: 'success',
+          message: `Generated ${items.length} Bengali QR Food Coupons across ${result.pages} press-ready 12×18" sheet(s) (18×12" landscape, 5×5 grid, 3.5×2.3" each)${registerInDb ? ' and saved all codes for live one-time QR verification.' : '.'}`,
+        });
+        showToast({
+          variant: 'success',
+          title: '12×18" Press Sheet PDF Downloaded',
+          message: `${items.length} coupons across ${result.pages} sheet(s) (25/sheet, 3.5×2.3").`,
+          durationMs: 6000,
+        });
+      } else {
+        setProgressText(`Rendering Bengali coupon PDF (${items.length} pcs · ${layout.perPage}/A4)...`);
+        const result = await generateBengaliFoodCouponsPdf(items, {
+          couponsPerPage: layout.perPage,
+          colorOverrides,
+          filename: `N24P-DPSC-2026-Bengali-Food-Coupons-${typeTag}-${layout.perPage}perA4-${items.length}pcs.pdf`,
+          onProgress: (done, total) => {
+            setProgressText(`Rendering Bengali coupons (${done} / ${total})...`);
+            const basePct = registerInDb ? 45 : 10;
+            setProgressPct(Math.round(basePct + (done / total) * (100 - basePct)));
+          },
+        });
+
+        setLastBatchItems(items);
+        setStatusNotice({
+          kind: 'success',
+          message: `Generated ${items.length} Bengali QR Food Coupons across ${result.pages} A4 page(s) (${result.layout.perPage}/page, ${result.layout.orientation})${registerInDb ? ' and registered all codes for live one-time QR verification.' : '.'}`,
+        });
+        showToast({
+          variant: 'success',
+          title: 'Bengali Food Coupons Downloaded',
+          message: `${items.length} unique QR coupons (${result.layout.perPage}/A4) saved as PDF.`,
+          durationMs: 6000,
+        });
+      }
 
       if (registerInDb) {
         void loadAuditStats();
@@ -311,12 +374,13 @@ export function BengaliFoodCouponStudio({
       const rawMsg = err instanceof Error ? err.message : 'Unable to generate Bengali food coupons PDF.';
       const msg =
         errCode === 'permission-denied' || /permission/i.test(rawMsg)
-          ? 'Could not save to database — one or more serial numbers in this range may already be registered. Increase Start Serial (SL) or change the Code Year Tag, or uncheck database registration to reprint.'
+          ? 'Could not save to database — one or more serial numbers in this range may already be registered. Use "Clear History" to reuse serial numbers, increase Start Serial (SL), or uncheck database registration to reprint.'
           : rawMsg;
       setStatusNotice({ kind: 'error', message: msg });
       showToast({ variant: 'error', title: 'Coupon Generation Failed', message: msg, durationMs: 7000 });
     } finally {
       setGenerating(false);
+      setGeneratingMode(null);
       setProgressText('');
       setProgressPct(0);
     }
@@ -400,11 +464,31 @@ export function BengaliFoodCouponStudio({
             বাংলা ফুড কুপন জেনারেটর (Bengali Food Coupon PDF)
           </h3>
           <p className="text-xs text-ink-muted max-w-2xl leading-relaxed">
-            Uses your official Barasat Stadium heritage template in 3 distinct colors with unique scannable QR codes, serial numbers, and configurable <strong>10 to 50 coupons per single A4 page</strong>.
+            Uses your official Barasat Stadium heritage template with customizable colors, unique scannable QR codes, serial numbers, <strong>10–50 coupons per A4 page</strong>, or press-ready <strong>12×18&quot; landscape sheets (5×5 = 25/sheet)</strong>.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              window.location.hash = 'coupon-sheet-12x18';
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#7A1618]/35 bg-[#FBEAEA] text-xs font-bold text-[#7A1618] hover:bg-[#7A1618] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Printer className="size-4" />
+            12×18&quot; Sheet (25/Page)
+          </button>
+          {hasAdminConsoleAccess && (
+            <button
+              type="button"
+              onClick={() => setClearModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-red-200 bg-red-50 text-xs font-bold text-red-800 hover:bg-red-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Trash2 className="size-4" />
+              Clear History
+            </button>
+          )}
           <button
             type="button"
             onClick={openStandaloneVerifier}
@@ -440,16 +524,24 @@ export function BengaliFoodCouponStudio({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {BENGALI_COUPON_TYPE_LIST.map((spec) => {
             const cfg = configs[spec.type];
+            const theme = resolveCouponColorTheme(spec.type, cfg.colorHex);
             const previewSrc = previewUrls[spec.type];
             return (
               <div
                 key={spec.type}
-                className={`rounded-xl border ${spec.uiCardBorder} ${spec.uiCardBg} p-3 space-y-3`}
+                className="rounded-xl border p-3 space-y-3"
+                style={{
+                  borderColor: `${theme.primaryHex}55`,
+                  backgroundColor: `${theme.primaryLightHex}80`,
+                }}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className={`size-3 rounded-sm shrink-0 ${spec.uiSwatchBg}`} />
-                    <span className={`text-sm font-bold truncate ${spec.uiText}`}>
+                    <span
+                      className="size-3 rounded-sm shrink-0 border border-black/15"
+                      style={{ backgroundColor: cfg.colorHex }}
+                    />
+                    <span className="text-sm font-bold truncate" style={{ color: theme.primaryDarkHex }}>
                       {spec.orderNumberBn}) {spec.labelBn}
                     </span>
                   </div>
@@ -459,7 +551,7 @@ export function BengaliFoodCouponStudio({
                 </div>
 
                 {/* Actual rendered canvas coupon thumbnail */}
-                <div className="aspect-video w-full rounded-lg overflow-hidden border border-black/10 bg-[#FAF3DE] flex items-center justify-center">
+                <div className="aspect-[4096/2692] w-full rounded-lg overflow-hidden border border-black/10 bg-[#FAF3DE] flex items-center justify-center">
                   {previewSrc ? (
                     <img
                       src={previewSrc}
@@ -473,6 +565,39 @@ export function BengaliFoodCouponStudio({
                       <span>Loading preview...</span>
                     </div>
                   )}
+                </div>
+
+                {/* Color Selector: 6 Heritage Presets + Custom Color Picker */}
+                <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/80 border border-black/10">
+                  <div className="flex items-center gap-1.5">
+                    <Palette className="size-3.5 text-ink-muted shrink-0" />
+                    <span className="text-[11px] font-semibold text-ink-muted">Color</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {COUPON_COLOR_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        title={`${preset.label} (${preset.labelBn})`}
+                        aria-label={`${spec.labelBn} ${preset.label}`}
+                        onClick={() => updateTypeColor(spec.type, preset.primaryHex)}
+                        className={`size-5 rounded-full cursor-pointer transition-transform ${
+                          cfg.colorHex.toUpperCase() === preset.primaryHex.toUpperCase()
+                            ? 'ring-2 ring-offset-1 ring-ochre-deep scale-110'
+                            : 'hover:scale-105 opacity-85'
+                        }`}
+                        style={{ backgroundColor: preset.primaryHex }}
+                      />
+                    ))}
+                    <input
+                      type="color"
+                      value={cfg.colorHex}
+                      onChange={(e) => updateTypeColor(spec.type, e.target.value)}
+                      title="Pick custom coupon color"
+                      aria-label={`Custom color for ${spec.labelBn}`}
+                      className="size-5 rounded cursor-pointer border border-line bg-transparent p-0"
+                    />
+                  </div>
                 </div>
 
                 {/* Quantity & Starting SL Controls */}
@@ -507,8 +632,8 @@ export function BengaliFoodCouponStudio({
 
                 <p className="text-[11px] text-ink-muted font-mono tabular-nums">
                   {cfg.qty > 0
-                    ? `SL ${String(cfg.startSl).padStart(4, '0')} → ${String(cfg.startSl + cfg.qty - 1).padStart(4, '0')} (${cfg.qty} pcs)`
-                    : 'Skipped (Qty 0)'}
+                    ? `SL ${String(cfg.startSl).padStart(4, '0')} → ${String(cfg.startSl + cfg.qty - 1).padStart(4, '0')} (${cfg.qty} pcs) · ${cfg.colorHex}`
+                    : `Skipped (Qty 0) · ${cfg.colorHex}`}
                 </p>
               </div>
             );
@@ -631,10 +756,29 @@ export function BengaliFoodCouponStudio({
             <button
               type="button"
               disabled={generating || totalCoupons === 0}
-              onClick={() => void handleGenerate()}
+              onClick={() => void handleGenerate('12x18')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border-2 border-[#7A1618] bg-white text-[#7A1618] text-xs sm:text-sm font-bold hover:bg-[#FBEAEA] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {generating && generatingMode === '12x18' ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  12×18&quot; ({progressPct}%)
+                </>
+              ) : (
+                <>
+                  <Printer className="size-4" />
+                  Download 12×18&quot; PDF (25/Sheet)
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={generating || totalCoupons === 0}
+              onClick={() => void handleGenerate('a4')}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#7A1618] text-white text-sm font-bold hover:bg-[#5E1113] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {generating ? (
+              {generating && generatingMode === 'a4' ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
                   Generating ({progressPct}%)
@@ -799,6 +943,24 @@ export function BengaliFoodCouponStudio({
           )}
         </div>
       </div>
+
+      <BengaliCouponClearHistoryModal
+        open={clearModalOpen}
+        onClose={() => setClearModalOpen(false)}
+        onCleared={(deletedCount, scope) => {
+          const scopeLabel = scope === 'all' ? 'All coupon types' : BENGALI_COUPON_THEMES[scope].labelBn;
+          setStatusNotice({
+            kind: 'success',
+            message: `Cleared ${deletedCount} coupon record(s) (${scopeLabel}). Serial numbers can now be freshly regenerated from SL 0001.`,
+          });
+          showToast({
+            variant: 'success',
+            title: 'Coupon History Cleared',
+            message: `Deleted ${deletedCount} record(s) (${scopeLabel}).`,
+          });
+          void loadAuditStats();
+        }}
+      />
     </div>
   );
 }

@@ -308,7 +308,7 @@ service cloud.firestore {
         && data.coordinatorEmail is string && data.coordinatorEmail.size() <= 160
         && data.coordinatorName is string && data.coordinatorName.size() >= 2 && data.coordinatorName.size() <= 120
         && data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 160
-        && data.udiseCode is string && data.udiseCode.size() >= 4 && data.udiseCode.size() <= 20
+        && data.udiseCode is string && data.udiseCode.size() >= 2 && data.udiseCode.size() <= 20
         && data.circleName is string && data.circleName.size() <= 140
         && data.headTeacherName is string && data.headTeacherName.size() >= 2 && data.headTeacherName.size() <= 120
         && data.headTeacherPhone is string && data.headTeacherPhone.size() >= 6 && data.headTeacherPhone.size() <= 24
@@ -1151,7 +1151,6 @@ service cloud.firestore {
             && isSubdivisionOpen(existing().panchayatId)
             && 'status' in existing()
             && existing().status == 'draft'
-            && existing().coordinatorUid in ['convenor', request.auth.uid]
             && incoming().coordinatorUid in ['convenor', request.auth.uid]
             && incoming().panchayatId == existing().panchayatId
             && incoming().chestNumber == ''
@@ -1181,7 +1180,6 @@ service cloud.firestore {
           && isSubdivisionOpen(existing().panchayatId)
           && 'status' in existing()
           && existing().status == 'draft'
-          && existing().coordinatorUid in ['convenor', request.auth.uid]
         )
       );
     }

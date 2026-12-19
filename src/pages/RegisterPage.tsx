@@ -65,7 +65,7 @@ import {
 } from '../data/defaults';
 import { useFirebase } from '../context/FirebaseContext';
 import { useToast } from '../context/ToastContext';
-import { db, handleFirestoreError } from '../lib/firebase';
+import { auth, db, handleFirestoreError } from '../lib/firebase';
 import { buildActivityLogDocId, buildActivityLogPayload, resolveActivityActor } from '../lib/activityLogger';
 import { buildMailtoHref, buildSchoolEmailDraft, dispatchSchoolPdfEmail } from '../lib/emailHelper';
 import { compressStudentPhoto } from '../lib/imageCompression';
@@ -190,6 +190,7 @@ export function RegisterPage({
   const [savingDraftStudent, setSavingDraftStudent] = useState(false);
   const [deletingDraftId, setDeletingDraftId] = useState<string | null>(null);
   const [showFinalConfirmModal, setShowFinalConfirmModal] = useState(false);
+  const [confirmRecipientEmail, setConfirmRecipientEmail] = useState('');
   const [adminBypassLockedRoster, setAdminBypassLockedRoster] = useState(false);
   const [existingGpSubmittedStudents, setExistingGpSubmittedStudents] = useState<
     Array<{
@@ -1317,39 +1318,63 @@ export function RegisterPage({
     }
   };
 
+  const openFinalConfirmModal = () => {
+    setSubmitError(null);
+    const defaultEmail = (activePanchayat?.convenorEmail || convenorForm.convenorEmail || '').trim();
+    setConfirmRecipientEmail(defaultEmail);
+    setShowFinalConfirmModal(true);
+  };
+
   const handleFinalSubmit = async () => {
+    const failSubmit = (msg: string, opts?: { closeModal?: boolean; goToStep?: 1 | 2 | 3 }) => {
+      setSubmitError(msg);
+      if (opts?.closeModal) setShowFinalConfirmModal(false);
+      if (opts?.goToStep) setStep(opts.goToStep);
+      showToast({
+        variant: 'error',
+        title: 'Unable to Final Submit',
+        message: msg,
+        durationMs: 7000,
+      });
+    };
+
     const stepErr = validateConvenorStep();
     if (stepErr || !activePanchayat) {
-      setSubmitError(stepErr || 'Select your Sub-Division first.');
-      setShowFinalConfirmModal(false);
-      setStep(1);
+      failSubmit(stepErr || 'Select your Sub-Division first.', { closeModal: true, goToStep: 1 });
       return;
     }
     if (!hasAdminConsoleAccess && isSubdivisionLocked) {
-      setSubmitError(
-        `Submission for ${activePanchayat.name} Sub-Division is already locked. Only District Admin can reopen it if required.`
+      failSubmit(
+        `Submission for ${activePanchayat.name} Sub-Division is already locked. Only District Admin can reopen it if required.`,
+        { closeModal: true, goToStep: 1 }
       );
-      setShowFinalConfirmModal(false);
-      setStep(1);
       return;
     }
     if (students.length === 0) {
-      setSubmitError('Add at least one participant before final submitting to DPSC.');
-      setShowFinalConfirmModal(false);
+      failSubmit('Add at least one participant before final submitting to DPSC.', { closeModal: true });
       return;
     }
     if (students.length > 200) {
-      setSubmitError(
-        `Maximum 200 participants are allowed per submission batch (currently ${students.length}).`
+      failSubmit(
+        `Maximum 200 participants are allowed per submission batch (currently ${students.length}).`,
+        { closeModal: true }
       );
-      setShowFinalConfirmModal(false);
       return;
     }
-    if (duplicatePens.length > 0) {
-      setSubmitError(
-        `Duplicate Banglarshiksha ID / PEN found in this list: ${duplicatePens.join(', ')}. Please correct the duplicate ID before submitting.`
+
+    const cleanConfirmEmail = confirmRecipientEmail.trim().toLowerCase().slice(0, 160);
+    if (cleanConfirmEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanConfirmEmail)) {
+      failSubmit(
+        'Enter a valid email ID to receive your Reference Number and PDF copies, or leave the email box empty.'
       );
-      setShowFinalConfirmModal(false);
+      return;
+    }
+
+    if (duplicatePens.length > 0) {
+      failSubmit(
+        `Duplicate Banglarshiksha ID / Event found in this list: ${duplicatePens.join(', ')}. Each student can register for at most 2 different events.`,
+        { closeModal: true }
+      );
       return;
     }
 
@@ -1376,10 +1401,10 @@ export function RegisterPage({
       }
     }
     if (batchRuleViolations.length > 0) {
-      setSubmitError(
-        `Cannot submit — ${batchRuleViolations.length} participant(s) have validation issues. First issue: ${batchRuleViolations[0]}`
+      failSubmit(
+        `Cannot submit — ${batchRuleViolations.length} participant(s) have validation issues. First issue: ${batchRuleViolations[0]}`,
+        { closeModal: true }
       );
-      setShowFinalConfirmModal(false);
       return;
     }
 
@@ -1399,18 +1424,18 @@ export function RegisterPage({
         const holders = seenEventSlots.get(slotKey) ?? [];
         const evName = portalConfig.events.find((e) => e.id === eid)?.name || eid;
         if (holders.length >= 2) {
-          setSubmitError(
-            `Event quota exceeded for ${activePanchayat.name} Sub-Division: ${evName} (Group ${stu.groupCode} · ${stu.gender}) already has 2 qualifiers (${holders.map((h) => h.name).join(' & ')}). Maximum 2 participants (1st & 2nd Position) are permitted per Event per Sub-Division.`
+          failSubmit(
+            `Event quota exceeded for ${activePanchayat.name} Sub-Division: ${evName} (Group ${stu.groupCode} · ${stu.gender}) already has 2 qualifiers (${holders.map((h) => h.name).join(' & ')}). Maximum 2 participants (1st & 2nd Position) are permitted per Event per Sub-Division.`,
+            { closeModal: true }
           );
-          setShowFinalConfirmModal(false);
           return;
         }
         const samePos = holders.find((h) => h.pos && stu.subDivisionPosition && h.pos === stu.subDivisionPosition);
         if (samePos) {
-          setSubmitError(
-            `Duplicate ${stu.subDivisionPosition} Position for ${evName} (Group ${stu.groupCode} · ${stu.gender}): both ${samePos.name} and ${stu.fullName} are marked as ${stu.subDivisionPosition} Position.`
+          failSubmit(
+            `Duplicate ${stu.subDivisionPosition} Position for ${evName} (Group ${stu.groupCode} · ${stu.gender}): both ${samePos.name} and ${stu.fullName} are marked as ${stu.subDivisionPosition} Position.`,
+            { closeModal: true }
           );
-          setShowFinalConfirmModal(false);
           return;
         }
         holders.push({ name: stu.fullName, pos: stu.subDivisionPosition || '' });
@@ -1422,15 +1447,47 @@ export function RegisterPage({
     setSubmitError(null);
 
     try {
+      // Fetch fresh lock state from Firestore before building the atomic batch
+      const subAccRef = doc(db, 'subdivision_accounts', activePanchayat.id);
+      const lockRef = doc(db, 'panchayatLocks', activePanchayat.id);
+      const [freshSubSnap, freshLockSnap] = await Promise.all([getDoc(subAccRef), getDoc(lockRef)]);
+      const freshSubAcc = freshSubSnap.exists()
+        ? (freshSubSnap.data() as SubdivisionAccountRecord)
+        : undefined;
+      const freshLock = freshLockSnap.exists()
+        ? (freshLockSnap.data() as { closed?: boolean; lastRefCode?: string })
+        : undefined;
+
+      if (!hasAdminConsoleAccess && (freshSubAcc?.isLocked || freshLock?.closed)) {
+        failSubmit(
+          `This Sub-Division roster is already locked${freshSubAcc?.lastRefCode || freshLock?.lastRefCode ? ` (Ref: ${freshSubAcc?.lastRefCode || freshLock?.lastRefCode})` : ''}. Refresh the page or ask District Admin to unlock it.`,
+          { closeModal: true, goToStep: 1 }
+        );
+        return;
+      }
+
+      if (!hasAdminConsoleAccess && !freshSubSnap.exists()) {
+        failSubmit(
+          `No active Sub-Division login account record was found for ${activePanchayat.name}. Please sign in with your official Host Circle User ID or contact District Admin.`,
+          { closeModal: false }
+        );
+        return;
+      }
+
       const refCode = generateRefCode(activePanchayat.code);
       const regId = sanitizeDocId(`reg_${refCode}`);
       const convenorName = (
         activePanchayat.convenorName?.trim() ||
+        freshSubAcc?.userId ||
         subdivisionAccount?.userId ||
         (hasAdminConsoleAccess ? `${activePanchayat.name} Admin Desk` : `${activePanchayat.name} Host Circle`)
       ).slice(0, 120);
       const convenorPhone = (activePanchayat.convenorPhone?.trim() || '0000000000').slice(0, 24);
-      const convenorEmail = (activePanchayat.convenorEmail?.trim().toLowerCase() || '').slice(0, 160);
+      const convenorEmail = (
+        cleanConfirmEmail ||
+        activePanchayat.convenorEmail?.trim().toLowerCase() ||
+        ''
+      ).slice(0, 160);
       const writerUid = user?.uid || 'convenor';
       const adminApproverLabel = user?.displayName
         ? `District Admin (${user.displayName})`.slice(0, 120)
@@ -1517,7 +1574,7 @@ export function RegisterPage({
         coordinatorEmail: convenorEmail,
         coordinatorName: convenorName,
         schoolName: teamSummaryLabel,
-        udiseCode: activePanchayat.code.slice(0, 20),
+        udiseCode: (activePanchayat.code || activePanchayat.id).slice(0, 20),
         circleName: portalConfig.circleName.slice(0, 140),
         headTeacherName: convenorName,
         headTeacherPhone: convenorPhone,
@@ -1539,30 +1596,38 @@ export function RegisterPage({
       batch.set(regRef, regPayload);
 
       const lockedByLabel = `${convenorName || 'Co-Ordinator'} (${activePanchayat.name})`.slice(0, 120);
-      const existingSubAcc = activeSubdivisionAccount ?? subdivisionAccount;
 
-      // Lock Sub-Division in both subdivision_accounts (isLocked: true) and panchayatLocks (closed: true) atomically
-      // while strictly preserving userId/uid/active auth metadata created by DPSC Admin!
-      batch.set(doc(db, 'subdivision_accounts', activePanchayat.id), {
-        subdivisionId: activePanchayat.id,
-        subdivisionName: activePanchayat.name,
-        ...(existingSubAcc?.userId ? { userId: existingSubAcc.userId } : {}),
-        ...(existingSubAcc?.uid ? { uid: existingSubAcc.uid } : {}),
-        ...(typeof existingSubAcc?.active === 'boolean' ? { active: existingSubAcc.active } : {}),
-        isLocked: true,
-        filledSlots: subdivisionSlotStats.filledSlots,
-        totalSlots: subdivisionSlotStats.totalSlots,
-        submittedCount: preparedStudents.length,
-        lastRefCode: refCode,
-        lastRegistrationId: regId,
-        lockedBy: lockedByLabel,
-        ...(existingSubAcc?.createdBy ? { createdBy: existingSubAcc.createdBy } : {}),
-        ...(existingSubAcc?.createdAt ? { createdAt: existingSubAcc.createdAt } : {}),
-        submittedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      // Lock Sub-Division in subdivision_accounts using update when the document already exists
+      // so userId/uid/active/createdBy/createdAt auth metadata is strictly preserved untouched.
+      if (freshSubSnap.exists()) {
+        batch.update(subAccRef, {
+          isLocked: true,
+          filledSlots: subdivisionSlotStats.filledSlots,
+          totalSlots: subdivisionSlotStats.totalSlots,
+          submittedCount: preparedStudents.length,
+          lastRefCode: refCode,
+          lastRegistrationId: regId,
+          lockedBy: lockedByLabel,
+          submittedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(subAccRef, {
+          subdivisionId: activePanchayat.id,
+          subdivisionName: activePanchayat.name,
+          isLocked: true,
+          filledSlots: subdivisionSlotStats.filledSlots,
+          totalSlots: subdivisionSlotStats.totalSlots,
+          submittedCount: preparedStudents.length,
+          lastRefCode: refCode,
+          lastRegistrationId: regId,
+          lockedBy: lockedByLabel,
+          submittedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
 
-      batch.set(doc(db, 'panchayatLocks', activePanchayat.id), {
+      batch.set(lockRef, {
         panchayatId: activePanchayat.id,
         panchayatName: activePanchayat.name,
         closed: true,
@@ -1644,7 +1709,7 @@ export function RegisterPage({
         panchayatId: activePanchayat.id,
         panchayatName: activePanchayat.name,
         schoolName: teamSummaryLabel,
-        udiseCode: activePanchayat.code.slice(0, 20),
+        udiseCode: (activePanchayat.code || activePanchayat.id).slice(0, 20),
         headTeacherName: convenorName,
         coordinatorName: convenorName,
         status: 'submitted',
@@ -1726,16 +1791,41 @@ export function RegisterPage({
 
       showToast({
         variant: 'success',
-        title: 'Final Submit Complete — Read-Only Roster Active',
-        message: `All ${submittedStudentsCopy.length} entries for ${activePanchayat.name} Sub-Division updated to status: submitted and locked (Ref: ${refCode}).`,
-        durationMs: 6500,
+        title: `Final Submit Complete — Ref: ${refCode}`,
+        message: `All ${submittedStudentsCopy.length} entries for ${activePanchayat.name} Sub-Division are locked and submitted${convenorEmail ? `. Sending Reference Number & PDFs to ${convenorEmail}.` : '.'}`,
+        durationMs: 7500,
       });
 
-      // Automatically generate & email both PDFs in a single email to the Sub-Division Co-Ordinator's email ID
-      void sendSubmissionPdfEmail(createdReg, submittedStudentsCopy);
+      // Automatically generate & email both PDFs + Reference Number to the recipient email ID
+      void sendSubmissionPdfEmail(createdReg, submittedStudentsCopy, convenorEmail);
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Unable to finalize & lock Sub-Division list.');
-      handleFirestoreError(err, OperationType.WRITE, 'registrations');
+      const errCode =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      const rawMessage = err instanceof Error ? err.message : String(err);
+      console.error(
+        'Final Submit Firestore Error:',
+        JSON.stringify({
+          error: rawMessage,
+          code: errCode,
+          operationType: OperationType.WRITE,
+          path: 'registrations',
+          subdivisionId: activePanchayat?.id,
+          userId: auth.currentUser?.uid,
+          email: auth.currentUser?.email,
+        })
+      );
+
+      let friendlyMessage = rawMessage || 'Unable to finalize & lock Sub-Division list.';
+      if (errCode === 'permission-denied' || /permission/i.test(rawMessage)) {
+        friendlyMessage =
+          'Submission was blocked by security rules (Permission Denied). Ensure you are signed in with the active Sub-Division login for this Sub-Division and that the roster is unlocked, or ask District Admin to check account status.';
+      } else if (errCode === 'unavailable' || /offline|network/i.test(rawMessage)) {
+        friendlyMessage =
+          'Network connection lost while submitting to DPSC. Please check your internet connection and click Confirm Final Submit again.';
+      }
+      failSubmit(friendlyMessage);
     } finally {
       setSubmitting(false);
     }
@@ -2100,16 +2190,27 @@ export function RegisterPage({
                     <p className="text-xs opacity-90">{emailDelivery.message}</p>
                   </div>
                 </div>
-                {emailDelivery.status !== 'sending' && activeRoster.reg.headTeacherEmail && (
-                  <button
-                    type="button"
-                    onClick={() => void sendSubmissionPdfEmail(activeRoster.reg, activeRoster.students)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-current/20 bg-white/80 text-xs font-semibold hover:bg-white cursor-pointer shrink-0"
-                  >
-                    <RefreshCw className="size-3.5" />
-                    {emailDelivery.status === 'sent' ? 'Resend Both PDFs' : 'Retry Email'}
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {emailDelivery.status !== 'sending' && emailDelivery.mailtoHref && (
+                    <a
+                      href={emailDelivery.mailtoHref}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-current/25 bg-white/90 text-xs font-semibold hover:bg-white cursor-pointer shrink-0"
+                    >
+                      <Mail className="size-3.5" />
+                      Open Email Draft
+                    </a>
+                  )}
+                  {emailDelivery.status !== 'sending' && activeRoster.reg.headTeacherEmail && (
+                    <button
+                      type="button"
+                      onClick={() => void sendSubmissionPdfEmail(activeRoster.reg, activeRoster.students)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-current/20 bg-white/80 text-xs font-semibold hover:bg-white cursor-pointer shrink-0"
+                    >
+                      <RefreshCw className="size-3.5" />
+                      {emailDelivery.status === 'sent' ? 'Resend Both PDFs' : 'Retry Email'}
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -2731,7 +2832,7 @@ export function RegisterPage({
                   <button
                     type="button"
                     disabled={students.length === 0 || submitting || savingDraftStudent}
-                    onClick={() => setShowFinalConfirmModal(true)}
+                    onClick={openFinalConfirmModal}
                     className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-bold transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 cursor-pointer ${
                       subdivisionSlotStats.all64Filled
                         ? 'bg-emerald-700 text-white hover:bg-emerald-800 shadow-sm'
@@ -2744,6 +2845,16 @@ export function RegisterPage({
                       : `Final Submit All to DPSC (${subdivisionSlotStats.filledSlots}/64)`}
                   </button>
                 </div>
+
+                {submitError && (
+                  <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs sm:text-sm text-red-900 flex items-start gap-2.5">
+                    <AlertTriangle className="size-4 text-red-700 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5 flex-1">
+                      <p className="font-bold">Could not complete Final Submit</p>
+                      <p>{submitError}</p>
+                    </div>
+                  </div>
+                )}
 
                 <div className="w-full h-2.5 rounded-full bg-surface border border-line overflow-hidden">
                   <div
@@ -3937,7 +4048,7 @@ export function RegisterPage({
                 <button
                   type="button"
                   disabled={submitting || students.length === 0}
-                  onClick={() => setShowFinalConfirmModal(true)}
+                  onClick={openFinalConfirmModal}
                   className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-emerald-700 text-white text-sm font-bold hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
                 >
                   <ShieldCheck className="size-4" />
@@ -4015,6 +4126,40 @@ export function RegisterPage({
                   <p>
                     <strong>Partial Roster Notice:</strong> Only <strong>{subdivisionSlotStats.filledSlots} of 64</strong> official event slots are filled ({subdivisionSlotStats.remainingSlots} slot{subdivisionSlotStats.remainingSlots === 1 ? '' : 's'} left blank). If you proceed now, the remaining empty slots cannot be filled unless District Admin reopens this Sub-Division.
                   </p>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="confirm-recipient-email"
+                  className="block text-xs font-bold text-ochre-deep"
+                >
+                  Email ID for Reference Number &amp; Official PDF Copy
+                </label>
+                <div className="relative">
+                  <Mail className="size-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="confirm-recipient-email"
+                    type="email"
+                    value={confirmRecipientEmail}
+                    onChange={(e) => {
+                      setConfirmRecipientEmail(e.target.value);
+                      if (submitError) setSubmitError(null);
+                    }}
+                    placeholder="e.g. coordinator@school.org"
+                    disabled={submitting}
+                    className="w-full pl-9 pr-3 py-2 rounded-lg border border-line bg-white text-sm text-ink focus:outline-none focus:border-saffron disabled:opacity-60"
+                  />
+                </div>
+                <p className="text-[11px] text-ink-muted">
+                  A unique Reference Number will be generated immediately. Both PDFs (Complete Participants List + Individual Forms with Photos) will be emailed to this address.
+                </p>
+              </div>
+
+              {submitError && (
+                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900 flex items-start gap-2">
+                  <AlertTriangle className="size-4 text-red-700 shrink-0 mt-0.5" />
+                  <span>{submitError}</span>
                 </div>
               )}
 

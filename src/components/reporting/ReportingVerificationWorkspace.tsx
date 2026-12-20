@@ -12,6 +12,7 @@ import {
   Lock,
   PackageCheck,
   Plus,
+  Save,
   Search,
   ShieldCheck,
   Trash2,
@@ -39,6 +40,7 @@ import {
   generateAttendantPassCode,
   getCirclesForSubDivision,
   getCurrentTimeHHMM,
+  normalizePenId,
   REPORTING_DAY_DATE_ISO,
   REPORTING_DAY_LABEL,
 } from '../../data/defaults';
@@ -55,6 +57,42 @@ import type {
 } from '../../types/sports';
 
 type WorkspaceSubTab = 'student_reporting' | 'attendants' | 'verification';
+
+interface UniqueParticipantGroup {
+  key: string;
+  primary: StudentEntry;
+  records: StudentEntry[];
+  studentIds: string[];
+  eventIds: string[];
+  checkin?: StudentCheckinRecord;
+  anyRegistered: boolean;
+  allRegistered: boolean;
+}
+
+interface ReportingRowDraft {
+  arrivalTime: string;
+  roomAllocated: string;
+  sportsKitDistributed: boolean;
+  foodCouponDistributed: boolean;
+  couponSerial: string;
+  roomEntryAllowed: boolean;
+}
+
+interface VerifyRowDraft {
+  nameVerified: boolean;
+  fatherNameVerified: boolean;
+  dobVerified: boolean;
+  verificationStatus: VerificationStatus;
+  verificationRemarks: string;
+}
+
+function getParticipantDedupKey(s: StudentEntry): string {
+  const cleanPen = normalizePenId(s.penId);
+  if (/^\d{14}$/.test(cleanPen)) {
+    return `bsp:${s.panchayatId}:${cleanPen}`;
+  }
+  return `bio:${s.panchayatId}:${s.fullName.trim().toLowerCase()}:${(s.dob || '').trim()}:${(s.schoolName || '').trim().toLowerCase()}`;
+}
 
 interface ReportingVerificationWorkspaceProps {
   mode: 'officer' | 'admin';
@@ -88,7 +126,19 @@ export function ReportingVerificationWorkspace({
   const canEditStudentIdentity = mode === 'admin';
 
   const defaultTab: WorkspaceSubTab = canRegister ? 'student_reporting' : 'verification';
-  const [activeTab, setActiveTab] = useState<WorkspaceSubTab>(defaultTab);
+  const [activeTab, setActiveTab] = useState<WorkspaceSubTab>(() => {
+    try {
+      const requested = window.sessionStorage.getItem('n24p_reporting_initial_tab');
+      if (requested) {
+        window.sessionStorage.removeItem('n24p_reporting_initial_tab');
+        if (requested === 'verification' && canVerify) return 'verification';
+        if (requested === 'student_reporting' && canRegister) return 'student_reporting';
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return defaultTab;
+  });
 
   const subDivisions = useMemo(
     () => (portalConfig.panchayats.length > 0 ? portalConfig.panchayats : DEFAULT_PANCHAYATS),
@@ -106,11 +156,20 @@ export function ReportingVerificationWorkspace({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'registered' | 'room_allowed'>('all');
 
-  // Verification filters
-  const [verifyFilter, setVerifyFilter] = useState<'registered_only' | 'all' | 'verified' | 'discrepancy' | 'pending_verify'>(
-    'registered_only'
+  // Verification filters (default 'all' so selecting a Subdivision auto-populates unique participants immediately)
+  const [verifyFilter, setVerifyFilter] = useState<'all' | 'registered_only' | 'pending_verify' | 'verified' | 'discrepancy'>(
+    'all'
   );
   const [verifySearch, setVerifySearch] = useState('');
+
+  // Inline batch draft states (keyed by UniqueParticipantGroup.key)
+  const [reportingDrafts, setReportingDrafts] = useState<Record<string, ReportingRowDraft>>({});
+  const [savingReportingKey, setSavingReportingKey] = useState<string | null>(null);
+  const [savingAllReporting, setSavingAllReporting] = useState(false);
+
+  const [verifyDrafts, setVerifyDrafts] = useState<Record<string, VerifyRowDraft>>({});
+  const [savingVerifyKey, setSavingVerifyKey] = useState<string | null>(null);
+  const [savingAllVerify, setSavingAllVerify] = useState(false);
 
   // Check-in modal state
   const [checkinModalStudent, setCheckinModalStudent] = useState<StudentEntry | null>(null);
@@ -182,11 +241,81 @@ export function ReportingVerificationWorkspace({
       });
   }, [students, assignedSubDivision]);
 
-  const filteredReportingStudents = useMemo(() => {
+  const eventNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    (portalConfig.events || []).forEach((ev) => map.set(ev.id, ev.name));
+    return map;
+  }, [portalConfig.events]);
+
+  // Deduplicate multi-event students so each unique participant appears ONCE with all linked records & events
+  const uniqueParticipants = useMemo<UniqueParticipantGroup[]>(() => {
+    const grouped = new Map<string, StudentEntry[]>();
+    scopedStudents.forEach((s) => {
+      const key = getParticipantDedupKey(s);
+      const list = grouped.get(key) ?? [];
+      list.push(s);
+      grouped.set(key, list);
+    });
+
+    const out: UniqueParticipantGroup[] = [];
+    grouped.forEach((records, key) => {
+      const eventIdsSet = new Set<string>();
+      records.forEach((r) => (r.eventIds || []).forEach((evId) => eventIdsSet.add(evId)));
+
+      const checkinsForGroup = records
+        .map((r) => checkinMap.get(r.id))
+        .filter((c): c is StudentCheckinRecord => Boolean(c));
+
+      const preferredCheckin =
+        checkinsForGroup.find((c) => c.verificationStatus === 'verified') ||
+        checkinsForGroup.find((c) => c.verificationStatus === 'discrepancy') ||
+        checkinsForGroup.find((c) => c.registered) ||
+        checkinsForGroup[0];
+
+      const primary =
+        records.find((r) => preferredCheckin && r.id === preferredCheckin.studentId) ||
+        records.find((r) => Boolean(r.chestNumber)) ||
+        records[0];
+
+      const registeredCount = records.filter((r) => Boolean(checkinMap.get(r.id)?.registered)).length;
+
+      out.push({
+        key,
+        primary,
+        records,
+        studentIds: records.map((r) => r.id),
+        eventIds: Array.from(eventIdsSet),
+        checkin: preferredCheckin,
+        anyRegistered: registeredCount > 0,
+        allRegistered: registeredCount === records.length && records.length > 0,
+      });
+    });
+
+    return out.sort((a, b) => {
+      const subCmp = a.primary.panchayatName.localeCompare(b.primary.panchayatName);
+      if (subCmp !== 0) return subCmp;
+      const cCmp = (a.primary.circleName || '').localeCompare(b.primary.circleName || '');
+      if (cCmp !== 0) return cCmp;
+      const chCmp = (a.primary.chestNumber || '').localeCompare(b.primary.chestNumber || '');
+      if (chCmp !== 0 && a.primary.chestNumber && b.primary.chestNumber) return chCmp;
+      return a.primary.fullName.localeCompare(b.primary.fullName);
+    });
+  }, [scopedStudents, checkinMap]);
+
+  const groupByStudentId = useMemo(() => {
+    const map = new Map<string, UniqueParticipantGroup>();
+    uniqueParticipants.forEach((g) => {
+      g.records.forEach((r) => map.set(r.id, g));
+    });
+    return map;
+  }, [uniqueParticipants]);
+
+  const filteredReportingGroups = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return scopedStudents.filter((s) => {
+    return uniqueParticipants.filter((g) => {
+      const s = g.primary;
       if (selectedSubDiv !== 'ALL' && s.panchayatId !== selectedSubDiv) return false;
-      const c = checkinMap.get(s.id);
+      const c = g.checkin;
       if (statusFilter === 'pending' && c?.registered) return false;
       if (statusFilter === 'registered' && !c?.registered) return false;
       if (statusFilter === 'room_allowed' && !c?.roomEntryAllowed) return false;
@@ -201,17 +330,18 @@ export function ReportingVerificationWorkspace({
         (c?.roomAllocated || '').toLowerCase().includes(q)
       );
     });
-  }, [scopedStudents, selectedSubDiv, statusFilter, searchQuery, checkinMap]);
+  }, [uniqueParticipants, selectedSubDiv, statusFilter, searchQuery]);
 
-  const filteredVerificationStudents = useMemo(() => {
+  const filteredVerificationGroups = useMemo(() => {
     const q = verifySearch.trim().toLowerCase();
-    return scopedStudents.filter((s) => {
+    return uniqueParticipants.filter((g) => {
+      const s = g.primary;
       if (selectedSubDiv !== 'ALL' && s.panchayatId !== selectedSubDiv) return false;
-      const c = checkinMap.get(s.id);
+      const c = g.checkin;
       if (verifyFilter === 'registered_only' && !c?.registered) return false;
       if (verifyFilter === 'verified' && c?.verificationStatus !== 'verified') return false;
       if (verifyFilter === 'discrepancy' && c?.verificationStatus !== 'discrepancy') return false;
-      if (verifyFilter === 'pending_verify' && (!c?.registered || c.verificationStatus !== 'pending')) return false;
+      if (verifyFilter === 'pending_verify' && c?.verificationStatus && c.verificationStatus !== 'pending') return false;
       if (!q) return true;
       return (
         s.fullName.toLowerCase().includes(q) ||
@@ -219,10 +349,11 @@ export function ReportingVerificationWorkspace({
         s.schoolName.toLowerCase().includes(q) ||
         (s.circleName || '').toLowerCase().includes(q) ||
         (s.chestNumber || '').toLowerCase().includes(q) ||
+        (s.penId || '').toLowerCase().includes(q) ||
         (c?.verifiedByName || '').toLowerCase().includes(q)
       );
     });
-  }, [scopedStudents, selectedSubDiv, verifyFilter, verifySearch, checkinMap]);
+  }, [uniqueParticipants, selectedSubDiv, verifyFilter, verifySearch]);
 
   const filteredAttendants = useMemo(() => {
     const q = attSearch.trim().toLowerCase();
@@ -248,16 +379,18 @@ export function ReportingVerificationWorkspace({
 
   const stats = useMemo(() => {
     const base = selectedSubDiv === 'ALL'
-      ? scopedStudents
-      : scopedStudents.filter((s) => s.panchayatId === selectedSubDiv);
+      ? uniqueParticipants
+      : uniqueParticipants.filter((g) => g.primary.panchayatId === selectedSubDiv);
     let registered = 0;
     let kits = 0;
     let coupons = 0;
     let roomAllowed = 0;
     let verified = 0;
     let discrepancy = 0;
-    base.forEach((s) => {
-      const c = checkinMap.get(s.id);
+    let rawEvents = 0;
+    base.forEach((g) => {
+      rawEvents += g.records.length;
+      const c = g.checkin;
       if (c?.registered) registered += 1;
       if (c?.sportsKitDistributed) kits += 1;
       if (c?.foodCouponDistributed) coupons += 1;
@@ -265,13 +398,356 @@ export function ReportingVerificationWorkspace({
       if (c?.verificationStatus === 'verified') verified += 1;
       if (c?.verificationStatus === 'discrepancy') discrepancy += 1;
     });
-    return { total: base.length, registered, kits, coupons, roomAllowed, verified, discrepancy };
-  }, [scopedStudents, selectedSubDiv, checkinMap]);
+    return { total: base.length, rawEvents, registered, kits, coupons, roomAllowed, verified, discrepancy };
+  }, [uniqueParticipants, selectedSubDiv]);
 
   const roomOptionsForSubDiv = (subDivId: string) => {
     return roomAllocations.filter(
       (r) => r.subDivisionId === 'ALL' || r.subDivisionId === subDivId
     );
+  };
+
+  const getBaseReportingDraft = (g: UniqueParticipantGroup): ReportingRowDraft => ({
+    arrivalTime: g.checkin?.arrivalTime || '',
+    roomAllocated: g.checkin?.roomAllocated || '',
+    sportsKitDistributed: g.checkin ? g.checkin.sportsKitDistributed : false,
+    foodCouponDistributed: g.checkin ? g.checkin.foodCouponDistributed : false,
+    couponSerial: g.checkin?.couponSerial || '',
+    roomEntryAllowed: g.checkin ? g.checkin.roomEntryAllowed : false,
+  });
+
+  const getReportingDraft = (g: UniqueParticipantGroup): ReportingRowDraft =>
+    reportingDrafts[g.key] ?? getBaseReportingDraft(g);
+
+  const updateReportingDraft = (g: UniqueParticipantGroup, patch: Partial<ReportingRowDraft>) => {
+    setReportingDrafts((prev) => ({
+      ...prev,
+      [g.key]: { ...(prev[g.key] ?? getBaseReportingDraft(g)), ...patch },
+    }));
+  };
+
+  const getBaseVerifyDraft = (g: UniqueParticipantGroup): VerifyRowDraft => ({
+    nameVerified: g.checkin ? g.checkin.nameVerified : false,
+    fatherNameVerified: g.checkin ? g.checkin.fatherNameVerified : false,
+    dobVerified: g.checkin ? g.checkin.dobVerified : false,
+    verificationStatus: g.checkin?.verificationStatus || 'pending',
+    verificationRemarks: g.checkin?.verificationRemarks || '',
+  });
+
+  const getVerifyDraft = (g: UniqueParticipantGroup): VerifyRowDraft =>
+    verifyDrafts[g.key] ?? getBaseVerifyDraft(g);
+
+  const updateVerifyDraft = (g: UniqueParticipantGroup, patch: Partial<VerifyRowDraft>) => {
+    setVerifyDrafts((prev) => {
+      const current = prev[g.key] ?? getBaseVerifyDraft(g);
+      const next: VerifyRowDraft = { ...current, ...patch };
+      // If all 3 checkboxes are ticked and status is still pending, auto-suggest 'verified'
+      if (
+        patch.verificationStatus === undefined &&
+        next.nameVerified &&
+        next.fatherNameVerified &&
+        next.dobVerified &&
+        next.verificationStatus === 'pending'
+      ) {
+        next.verificationStatus = 'verified';
+      }
+      return { ...prev, [g.key]: next };
+    });
+  };
+
+  const dirtyReportingGroups = useMemo(
+    () => uniqueParticipants.filter((g) => Boolean(reportingDrafts[g.key])),
+    [uniqueParticipants, reportingDrafts]
+  );
+
+  const dirtyVerifyGroups = useMemo(
+    () => uniqueParticipants.filter((g) => Boolean(verifyDrafts[g.key])),
+    [uniqueParticipants, verifyDrafts]
+  );
+
+  const commitReportingGroups = async (
+    items: Array<{
+      group: UniqueParticipantGroup;
+      draft: ReportingRowDraft;
+      kitDetails?: string;
+      registrationRemarks?: string;
+    }>
+  ) => {
+    const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+    items.forEach(({ group, draft, kitDetails: customKitDetails, registrationRemarks: customRemarks }) => {
+      const finalArrival = (draft.arrivalTime || getCurrentTimeHHMM()).trim().slice(0, 24);
+      const finalRoom = draft.roomAllocated.trim().slice(0, 100);
+      const finalCouponSerial = draft.foodCouponDistributed ? draft.couponSerial.trim().slice(0, 60) : '';
+      group.records.forEach((stu) => {
+        const existing = checkinMap.get(stu.id);
+        const ref = doc(db, 'studentCheckins', stu.id);
+        const finalKitDetails = draft.sportsKitDistributed
+          ? (customKitDetails ?? existing?.kitDetails ?? 'Sports Kit & Participant Tag').trim().slice(0, 120)
+          : '';
+        const finalRemarks = (customRemarks ?? existing?.registrationRemarks ?? '').trim().slice(0, 300);
+        if (existing) {
+          ops.push((batch) =>
+            batch.update(ref, {
+              reportingDate: REPORTING_DAY_DATE_ISO,
+              registered: true,
+              arrivalTime: finalArrival,
+              roomAllocated: finalRoom,
+              sportsKitDistributed: draft.sportsKitDistributed,
+              kitDetails: finalKitDetails,
+              foodCouponDistributed: draft.foodCouponDistributed,
+              couponSerial: finalCouponSerial,
+              roomEntryAllowed: draft.roomEntryAllowed,
+              registrationRemarks: finalRemarks,
+              registeredByUid: actorUid,
+              registeredByName: actorName.trim().slice(0, 120),
+              registeredAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            })
+          );
+        } else {
+          ops.push((batch) =>
+            batch.set(ref, {
+              studentId: stu.id,
+              registrationId: stu.registrationId || 'direct',
+              refCode: stu.refCode || 'N24P',
+              panchayatId: stu.panchayatId,
+              panchayatName: stu.panchayatName,
+              circleName: (stu.circleName || '').slice(0, 100),
+              schoolName: (stu.schoolName || '').slice(0, 160),
+              fullName: stu.fullName.slice(0, 120),
+              fatherName: (stu.fatherName || '').slice(0, 120),
+              dob: (stu.dob || '').slice(0, 20),
+              className: (stu.className || '').slice(0, 32),
+              gender: stu.gender,
+              groupCode: stu.groupCode,
+              chestNumber: (stu.chestNumber || '').slice(0, 24),
+              penId: (stu.penId || '').slice(0, 40),
+              reportingDate: REPORTING_DAY_DATE_ISO,
+              registered: true,
+              arrivalTime: finalArrival,
+              roomAllocated: finalRoom,
+              sportsKitDistributed: draft.sportsKitDistributed,
+              kitDetails: finalKitDetails,
+              foodCouponDistributed: draft.foodCouponDistributed,
+              couponSerial: finalCouponSerial,
+              roomEntryAllowed: draft.roomEntryAllowed,
+              registrationRemarks: finalRemarks,
+              registeredByUid: actorUid,
+              registeredByName: actorName.trim().slice(0, 120),
+              registeredAt: serverTimestamp(),
+              verificationStatus: 'pending',
+              nameVerified: false,
+              fatherNameVerified: false,
+              dobVerified: false,
+              verificationRemarks: '',
+              verifiedByUid: '',
+              verifiedByName: '',
+              adminCorrectionNote: '',
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            })
+          );
+        }
+      });
+    });
+
+    const CHUNK_SIZE = 250;
+    for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      ops.slice(i, i + CHUNK_SIZE).forEach((fn) => fn(batch));
+      await batch.commit();
+    }
+  };
+
+  const handleSaveInlineReportingRow = async (g: UniqueParticipantGroup) => {
+    if (!canRegister) return;
+    const draft = getReportingDraft(g);
+    if (draft.roomEntryAllowed && !draft.roomAllocated.trim()) {
+      onShowToast('error', `Select/enter an allotted room for ${g.primary.fullName} before allowing Room Entry.`);
+      return;
+    }
+    setSavingReportingKey(g.key);
+    try {
+      await commitReportingGroups([{ group: g, draft }]);
+      setReportingDrafts((prev) => {
+        const next = { ...prev };
+        delete next[g.key];
+        return next;
+      });
+      onShowToast(
+        'success',
+        `Saved reporting for ${g.primary.fullName}${g.records.length > 1 ? ` (${g.records.length} event entries synced)` : ''}.`
+      );
+    } catch (err) {
+      onShowToast('error', err instanceof Error ? err.message : 'Unable to save reporting entry.');
+    } finally {
+      setSavingReportingKey(null);
+    }
+  };
+
+  const handleSaveAllReportingRows = async () => {
+    if (!canRegister || dirtyReportingGroups.length === 0) return;
+    const missingRoom = dirtyReportingGroups.find((g) => {
+      const d = getReportingDraft(g);
+      return d.roomEntryAllowed && !d.roomAllocated.trim();
+    });
+    if (missingRoom) {
+      onShowToast('error', `Allotted room required before enabling Room Entry for ${missingRoom.primary.fullName}.`);
+      return;
+    }
+    setSavingAllReporting(true);
+    try {
+      const items = dirtyReportingGroups.map((group) => ({ group, draft: getReportingDraft(group) }));
+      await commitReportingGroups(items);
+      setReportingDrafts({});
+      onShowToast('success', `Saved reporting details for ${items.length} unique participant(s).`);
+    } catch (err) {
+      onShowToast('error', err instanceof Error ? err.message : 'Unable to save batch reporting entries.');
+    } finally {
+      setSavingAllReporting(false);
+    }
+  };
+
+  const commitVerifyGroups = async (
+    items: Array<{ group: UniqueParticipantGroup; draft: VerifyRowDraft }>
+  ) => {
+    const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+    items.forEach(({ group, draft }) => {
+      group.records.forEach((stu) => {
+        const existing = checkinMap.get(stu.id);
+        const ref = doc(db, 'studentCheckins', stu.id);
+        if (existing) {
+          if (!existing.registered && mode !== 'admin') return;
+          ops.push((batch) =>
+            batch.update(ref, {
+              verificationStatus: draft.verificationStatus,
+              nameVerified: draft.nameVerified,
+              fatherNameVerified: draft.fatherNameVerified,
+              dobVerified: draft.dobVerified,
+              verificationRemarks: draft.verificationRemarks.trim().slice(0, 300),
+              verifiedByUid: actorUid,
+              verifiedByName: actorName.trim().slice(0, 120),
+              verifiedAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            })
+          );
+        } else if (mode === 'admin') {
+          ops.push((batch) =>
+            batch.set(ref, {
+              studentId: stu.id,
+              registrationId: stu.registrationId || 'direct',
+              refCode: stu.refCode || 'N24P',
+              panchayatId: stu.panchayatId,
+              panchayatName: stu.panchayatName,
+              circleName: (stu.circleName || '').slice(0, 100),
+              schoolName: (stu.schoolName || '').slice(0, 160),
+              fullName: stu.fullName.slice(0, 120),
+              fatherName: (stu.fatherName || '').slice(0, 120),
+              dob: (stu.dob || '').slice(0, 20),
+              className: (stu.className || '').slice(0, 32),
+              gender: stu.gender,
+              groupCode: stu.groupCode,
+              chestNumber: (stu.chestNumber || '').slice(0, 24),
+              penId: (stu.penId || '').slice(0, 40),
+              reportingDate: REPORTING_DAY_DATE_ISO,
+              registered: true,
+              arrivalTime: getCurrentTimeHHMM(),
+              roomAllocated: '',
+              sportsKitDistributed: false,
+              kitDetails: '',
+              foodCouponDistributed: false,
+              couponSerial: '',
+              roomEntryAllowed: false,
+              registrationRemarks: 'Auto-checked-in during Admin verification',
+              registeredByUid: actorUid,
+              registeredByName: actorName.trim().slice(0, 120),
+              registeredAt: serverTimestamp(),
+              verificationStatus: draft.verificationStatus,
+              nameVerified: draft.nameVerified,
+              fatherNameVerified: draft.fatherNameVerified,
+              dobVerified: draft.dobVerified,
+              verificationRemarks: draft.verificationRemarks.trim().slice(0, 300),
+              verifiedByUid: actorUid,
+              verifiedByName: actorName.trim().slice(0, 120),
+              verifiedAt: serverTimestamp(),
+              adminCorrectionNote: '',
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            })
+          );
+        }
+      });
+    });
+
+    if (ops.length === 0) {
+      throw new Error('Selected participant(s) must complete Reporting Desk check-in before verification.');
+    }
+
+    const CHUNK_SIZE = 250;
+    for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      ops.slice(i, i + CHUNK_SIZE).forEach((fn) => fn(batch));
+      await batch.commit();
+    }
+  };
+
+  const handleSaveInlineVerifyRow = async (g: UniqueParticipantGroup) => {
+    if (!canVerify) return;
+    if (!g.anyRegistered && mode !== 'admin') {
+      onShowToast('error', 'Student must complete Reporting Desk check-in before document verification.');
+      return;
+    }
+    const draft = getVerifyDraft(g);
+    if (draft.verificationStatus === 'verified' && (!draft.nameVerified || !draft.fatherNameVerified || !draft.dobVerified)) {
+      onShowToast(
+        'error',
+        `Check all 3 boxes (Name, Father's Name, DOB) before marking ${g.primary.fullName} Verified.`
+      );
+      return;
+    }
+    setSavingVerifyKey(g.key);
+    try {
+      await commitVerifyGroups([{ group: g, draft }]);
+      setVerifyDrafts((prev) => {
+        const next = { ...prev };
+        delete next[g.key];
+        return next;
+      });
+      onShowToast(
+        'success',
+        `${g.primary.fullName}: ${draft.verificationStatus.toUpperCase()}${g.records.length > 1 ? ` (${g.records.length} event entries synced)` : ''}.`
+      );
+    } catch (err) {
+      onShowToast('error', err instanceof Error ? err.message : 'Unable to save verification.');
+    } finally {
+      setSavingVerifyKey(null);
+    }
+  };
+
+  const handleSaveAllVerifyRows = async () => {
+    if (!canVerify || dirtyVerifyGroups.length === 0) return;
+    const incomplete = dirtyVerifyGroups.find((g) => {
+      const d = getVerifyDraft(g);
+      return d.verificationStatus === 'verified' && (!d.nameVerified || !d.fatherNameVerified || !d.dobVerified);
+    });
+    if (incomplete) {
+      onShowToast(
+        'error',
+        `Complete all 3 checkboxes (Name, Father's Name, DOB) before marking ${incomplete.primary.fullName} Verified.`
+      );
+      return;
+    }
+    setSavingAllVerify(true);
+    try {
+      const items = dirtyVerifyGroups.map((group) => ({ group, draft: getVerifyDraft(group) }));
+      await commitVerifyGroups(items);
+      setVerifyDrafts({});
+      onShowToast('success', `Saved document verification for ${items.length} unique participant(s).`);
+    } catch (err) {
+      onShowToast('error', err instanceof Error ? err.message : 'Unable to save batch verification.');
+    } finally {
+      setSavingAllVerify(false);
+    }
   };
 
   const openCheckinModal = (student: StudentEntry) => {
@@ -309,72 +785,39 @@ export function ReportingVerificationWorkspace({
     setSavingCheckin(true);
     try {
       const student = checkinModalStudent;
-      const existing = checkinMap.get(student.id);
-      const ref = doc(db, 'studentCheckins', student.id);
-
-      if (existing) {
-        await updateDoc(ref, {
-          reportingDate: REPORTING_DAY_DATE_ISO,
-          registered: true,
-          arrivalTime: arrivalTime.trim().slice(0, 24),
-          roomAllocated: roomAllocated.trim().slice(0, 100),
-          sportsKitDistributed,
-          kitDetails: sportsKitDistributed ? kitDetails.trim().slice(0, 120) : '',
-          foodCouponDistributed,
-          couponSerial: foodCouponDistributed ? couponSerial.trim().slice(0, 60) : '',
-          roomEntryAllowed,
-          registrationRemarks: registrationRemarks.trim().slice(0, 300),
-          registeredByUid: actorUid,
-          registeredByName: actorName.trim().slice(0, 120),
-          registeredAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(ref, {
-          studentId: student.id,
-          registrationId: student.registrationId || 'direct',
-          refCode: student.refCode || 'N24P',
-          panchayatId: student.panchayatId,
-          panchayatName: student.panchayatName,
-          circleName: (student.circleName || '').slice(0, 100),
-          schoolName: (student.schoolName || '').slice(0, 160),
-          fullName: student.fullName.slice(0, 120),
-          fatherName: (student.fatherName || '').slice(0, 120),
-          dob: (student.dob || '').slice(0, 20),
-          className: (student.className || '').slice(0, 32),
-          gender: student.gender,
-          groupCode: student.groupCode,
-          chestNumber: (student.chestNumber || '').slice(0, 24),
-          penId: (student.penId || '').slice(0, 40),
-          reportingDate: REPORTING_DAY_DATE_ISO,
-          registered: true,
-          arrivalTime: arrivalTime.trim().slice(0, 24),
-          roomAllocated: roomAllocated.trim().slice(0, 100),
-          sportsKitDistributed,
-          kitDetails: sportsKitDistributed ? kitDetails.trim().slice(0, 120) : '',
-          foodCouponDistributed,
-          couponSerial: foodCouponDistributed ? couponSerial.trim().slice(0, 60) : '',
-          roomEntryAllowed,
-          registrationRemarks: registrationRemarks.trim().slice(0, 300),
-          registeredByUid: actorUid,
-          registeredByName: actorName.trim().slice(0, 120),
-          registeredAt: serverTimestamp(),
-          verificationStatus: 'pending',
-          nameVerified: false,
-          fatherNameVerified: false,
-          dobVerified: false,
-          verificationRemarks: '',
-          verifiedByUid: '',
-          verifiedByName: '',
-          adminCorrectionNote: '',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
+      const group = groupByStudentId.get(student.id) ?? {
+        key: getParticipantDedupKey(student),
+        primary: student,
+        records: [student],
+        studentIds: [student.id],
+        eventIds: student.eventIds || [],
+        checkin: checkinMap.get(student.id),
+        anyRegistered: Boolean(checkinMap.get(student.id)?.registered),
+        allRegistered: Boolean(checkinMap.get(student.id)?.registered),
+      };
+      await commitReportingGroups([
+        {
+          group,
+          draft: {
+            arrivalTime,
+            roomAllocated,
+            sportsKitDistributed,
+            foodCouponDistributed,
+            couponSerial,
+            roomEntryAllowed,
+          },
+          kitDetails,
+          registrationRemarks,
+        },
+      ]);
+      setReportingDrafts((prev) => {
+        const next = { ...prev };
+        delete next[group.key];
+        return next;
+      });
       onShowToast(
         'success',
-        `${student.fullName} registered for ${REPORTING_DAY_LABEL}${roomEntryAllowed ? ' — Room Entry Allowed.' : '.'}`
+        `${student.fullName} registered for ${REPORTING_DAY_LABEL}${roomEntryAllowed ? ' — Room Entry Allowed.' : '.'}${group.records.length > 1 ? ` (${group.records.length} events synced)` : ''}`
       );
       setCheckinModalStudent(null);
     } catch (err) {
@@ -386,7 +829,8 @@ export function ReportingVerificationWorkspace({
   };
 
   const openVerifyModal = (student: StudentEntry) => {
-    const existing = checkinMap.get(student.id);
+    const group = groupByStudentId.get(student.id);
+    const existing = group?.checkin ?? checkinMap.get(student.id);
     setVerifyModalStudent(student);
     setNameVerified(existing ? existing.nameVerified : true);
     setFatherNameVerified(existing ? existing.fatherNameVerified : true);
@@ -406,9 +850,18 @@ export function ReportingVerificationWorkspace({
     e.preventDefault();
     if (!verifyModalStudent || !canVerify) return;
     const student = verifyModalStudent;
-    const existing = checkinMap.get(student.id);
+    const group = groupByStudentId.get(student.id) ?? {
+      key: getParticipantDedupKey(student),
+      primary: student,
+      records: [student],
+      studentIds: [student.id],
+      eventIds: student.eventIds || [],
+      checkin: checkinMap.get(student.id),
+      anyRegistered: Boolean(checkinMap.get(student.id)?.registered),
+      allRegistered: Boolean(checkinMap.get(student.id)?.registered),
+    };
 
-    if (!existing?.registered && mode !== 'admin') {
+    if (!group.anyRegistered && mode !== 'admin') {
       onShowToast('error', 'Student must complete Reporting Desk registration before document verification.');
       return;
     }
@@ -423,68 +876,27 @@ export function ReportingVerificationWorkspace({
 
     setSavingVerify(true);
     try {
-      const ref = doc(db, 'studentCheckins', student.id);
-      if (existing) {
-        await updateDoc(ref, {
-          verificationStatus,
-          nameVerified,
-          fatherNameVerified,
-          dobVerified,
-          verificationRemarks: verificationRemarks.trim().slice(0, 300),
-          verifiedByUid: actorUid,
-          verifiedByName: actorName.trim().slice(0, 120),
-          verifiedAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else if (mode === 'admin') {
-        // Admin can create + verify directly if needed
-        await setDoc(ref, {
-          studentId: student.id,
-          registrationId: student.registrationId || 'direct',
-          refCode: student.refCode || 'N24P',
-          panchayatId: student.panchayatId,
-          panchayatName: student.panchayatName,
-          circleName: (student.circleName || '').slice(0, 100),
-          schoolName: (student.schoolName || '').slice(0, 160),
-          fullName: student.fullName.slice(0, 120),
-          fatherName: (student.fatherName || '').slice(0, 120),
-          dob: (student.dob || '').slice(0, 20),
-          className: (student.className || '').slice(0, 32),
-          gender: student.gender,
-          groupCode: student.groupCode,
-          chestNumber: (student.chestNumber || '').slice(0, 24),
-          penId: (student.penId || '').slice(0, 40),
-          reportingDate: REPORTING_DAY_DATE_ISO,
-          registered: true,
-          arrivalTime: getCurrentTimeHHMM(),
-          roomAllocated: '',
-          sportsKitDistributed: false,
-          kitDetails: '',
-          foodCouponDistributed: false,
-          couponSerial: '',
-          roomEntryAllowed: false,
-          registrationRemarks: 'Auto-checked-in during Admin verification',
-          registeredByUid: actorUid,
-          registeredByName: actorName.trim().slice(0, 120),
-          registeredAt: serverTimestamp(),
-          verificationStatus,
-          nameVerified,
-          fatherNameVerified,
-          dobVerified,
-          verificationRemarks: verificationRemarks.trim().slice(0, 300),
-          verifiedByUid: actorUid,
-          verifiedByName: actorName.trim().slice(0, 120),
-          verifiedAt: serverTimestamp(),
-          adminCorrectionNote: '',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
+      await commitVerifyGroups([
+        {
+          group,
+          draft: {
+            nameVerified,
+            fatherNameVerified,
+            dobVerified,
+            verificationStatus,
+            verificationRemarks,
+          },
+        },
+      ]);
+      setVerifyDrafts((prev) => {
+        const next = { ...prev };
+        delete next[group.key];
+        return next;
+      });
       onShowToast(
         'success',
         verificationStatus === 'verified'
-          ? `${student.fullName} verified by ${actorName}.`
+          ? `${student.fullName} verified by ${actorName}.${group.records.length > 1 ? ` (${group.records.length} events synced)` : ''}`
           : `Discrepancy logged for ${student.fullName} by ${actorName}.`
       );
       setVerifyModalStudent(null);
@@ -672,7 +1084,7 @@ export function ReportingVerificationWorkspace({
             </span>
           </div>
           <p className="text-xs text-ink-muted">
-            Sub-Division student lists auto-load from submitted records. Students enter rooms only after check-in, kit/coupon &amp; room allocation. Verifier identity is auto-stamped from login; only Admin can edit Name, Father’s Name, or DOB.
+            Select a Sub-Division to auto-populate its unique participants (multi-event qualifiers appear once). Set arrival time, kit, coupon, allotted room &amp; verification directly inline or save in batch.
           </p>
         </div>
 
@@ -688,11 +1100,11 @@ export function ReportingVerificationWorkspace({
                   : 'bg-surface border border-line text-ink-muted hover:border-saffron hover:text-saffron'
               }`}
             >
-              All Sub-Divs ({scopedStudents.length})
+              All Sub-Divs ({uniqueParticipants.length})
             </button>
           )}
           {availableSubDivisions.map((sd) => {
-            const count = scopedStudents.filter((s) => s.panchayatId === sd.id).length;
+            const count = uniqueParticipants.filter((g) => g.primary.panchayatId === sd.id).length;
             const active = selectedSubDiv === sd.id;
             return (
               <button
@@ -715,8 +1127,13 @@ export function ReportingVerificationWorkspace({
       {/* Live KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <div className="rounded-2xl border border-line bg-white p-3.5">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">Total Students</p>
-          <p className="font-display text-2xl font-extrabold text-ochre-deep mt-1">{stats.total}</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">Unique Students</p>
+          <p className="font-display text-2xl font-extrabold text-ochre-deep mt-1">
+            {stats.total}
+            {stats.rawEvents > stats.total && (
+              <span className="ml-1 text-xs font-semibold text-ink-muted">({stats.rawEvents} entries)</span>
+            )}
+          </p>
         </div>
         <div className="rounded-2xl border border-line bg-white p-3.5">
           <p className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">Reported (23 Dec)</p>
@@ -813,7 +1230,7 @@ export function ReportingVerificationWorkspace({
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  { id: 'all', label: 'All Students' },
+                  { id: 'all', label: 'All Unique' },
                   { id: 'pending', label: 'Not Reported' },
                   { id: 'registered', label: 'Reported' },
                   { id: 'room_allowed', label: 'Room Allowed' },
@@ -835,148 +1252,247 @@ export function ReportingVerificationWorkspace({
             </div>
           </div>
 
+          {dirtyReportingGroups.length > 0 && (
+            <div className="sticky top-2 z-20 rounded-xl border border-saffron/50 bg-saffron-soft px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+              <p className="text-xs sm:text-sm font-bold text-ochre-deep">
+                {dirtyReportingGroups.length} participant(s) have unsaved arrival / kit / coupon / room updates
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={savingAllReporting}
+                  onClick={() => setReportingDrafts({})}
+                  className="px-3 py-1.5 rounded-lg border border-line bg-white text-xs font-bold text-ink-muted hover:text-ochre-deep cursor-pointer"
+                >
+                  Discard
+                </button>
+                <button
+                  type="button"
+                  disabled={savingAllReporting}
+                  onClick={() => void handleSaveAllReportingRows()}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-saffron text-white text-xs font-bold hover:bg-saffron-hover disabled:opacity-60 cursor-pointer"
+                >
+                  <Save className="size-3.5" />
+                  {savingAllReporting ? 'Saving...' : `Save All (${dirtyReportingGroups.length})`}
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="rounded-2xl border border-line bg-white overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr className="bg-surface border-b border-line text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-                    <th className="py-3 px-3">Student &amp; Photo</th>
+                    <th className="py-3 px-3">Unique Student</th>
                     <th className="py-3 px-3">Sub-Div / Circle</th>
-                    <th className="py-3 px-3">Arrival &amp; Room</th>
-                    <th className="py-3 px-3">Kit &amp; Coupon</th>
+                    <th className="py-3 px-3">Arrival Time</th>
+                    <th className="py-3 px-3">Kit / Coupon Issued</th>
+                    <th className="py-3 px-3">Allotted Room</th>
                     <th className="py-3 px-3">Room Entry</th>
-                    <th className="py-3 px-3">Verification</th>
-                    <th className="py-3 px-3 text-right">Action</th>
+                    <th className="py-3 px-3 text-right">Save / More</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {filteredReportingStudents.length === 0 ? (
+                  {filteredReportingGroups.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-10 text-center text-ink-muted">
-                        No students match your current Sub-Division or search filter.
+                        No unique participants match your current Sub-Division or search filter.
                       </td>
                     </tr>
                   ) : (
-                    filteredReportingStudents.map((s) => {
-                      const c = checkinMap.get(s.id);
+                    filteredReportingGroups.map((g) => {
+                      const s = g.primary;
+                      const c = g.checkin;
+                      const draft = getReportingDraft(g);
+                      const isDirty = Boolean(reportingDrafts[g.key]);
+                      const isSaving = savingReportingKey === g.key || (savingAllReporting && isDirty);
+                      const subRooms = roomOptionsForSubDiv(s.panchayatId);
+                      const eventLabels = g.eventIds
+                        .map((id) => eventNameMap.get(id) || id)
+                        .join(', ');
+                      const roomOptions = subRooms.map((r) => `${r.buildingOrBlock} - Room ${r.roomNumber}`);
+                      const hasCustomRoom = Boolean(draft.roomAllocated) && !roomOptions.includes(draft.roomAllocated);
+
                       return (
-                        <tr key={s.id} className="hover:bg-canvas/70 transition-colors">
+                        <tr
+                          key={g.key}
+                          className={`transition-colors align-top ${
+                            isDirty ? 'bg-saffron-soft/35' : 'hover:bg-canvas/70'
+                          }`}
+                        >
                           <td className="py-3 px-3">
-                            <div className="flex items-center gap-2.5">
+                            <div className="flex items-start gap-2.5">
                               {s.photoDataUrl ? (
                                 <img
                                   src={s.photoDataUrl}
                                   alt={s.fullName}
                                   loading="lazy"
                                   decoding="async"
-                                  className="size-10 rounded-lg object-cover border border-line shrink-0 bg-surface"
+                                  className="size-9 rounded-lg object-cover border border-line shrink-0 bg-surface"
                                 />
                               ) : (
-                                <div className="size-10 rounded-lg bg-saffron-soft text-ochre-deep font-extrabold text-xs flex items-center justify-center shrink-0">
+                                <div className="size-9 rounded-lg bg-saffron-soft text-ochre-deep font-extrabold text-xs flex items-center justify-center shrink-0">
                                   {s.fullName.slice(0, 2).toUpperCase()}
                                 </div>
                               )}
-                              <div className="min-w-0">
-                                <p className="font-bold text-ochre-deep truncate">{s.fullName}</p>
-                                <p className="text-[11px] text-ink-muted truncate">
-                                  F: {s.fatherName || '—'} · DOB: {formatDobSlash(s.dob)}
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="font-bold text-ochre-deep">{s.fullName}</p>
+                                  {g.eventIds.length > 1 && (
+                                    <span
+                                      title={eventLabels}
+                                      className="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold"
+                                    >
+                                      {g.eventIds.length} Events
+                                    </span>
+                                  )}
+                                  {c?.registered && !isDirty && (
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                                      Reported
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-ink-muted truncate max-w-[240px]">
+                                  {s.chestNumber ? `#${s.chestNumber}` : 'No Chest'} · Grp {s.groupCode} ({s.gender}) · {s.schoolName}
                                 </p>
-                                <p className="text-[11px] text-ink-muted truncate">
-                                  {s.chestNumber ? `Chest #${s.chestNumber}` : 'No Chest'} · Grp {s.groupCode} ({s.gender}) · {s.schoolName}
-                                </p>
+                                {eventLabels && (
+                                  <p className="text-[10px] text-ink-muted truncate max-w-[240px]" title={eventLabels}>
+                                    {eventLabels}
+                                  </p>
+                                )}
                               </div>
                             </div>
                           </td>
-                          <td className="py-3 px-3">
-                            <p className="font-semibold text-ink">{s.panchayatName}</p>
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <p className="font-semibold text-ink text-xs">{s.panchayatName}</p>
                             <p className="text-[11px] text-ink-muted">{s.circleName || '—'}</p>
                           </td>
                           <td className="py-3 px-3">
-                            {c?.registered ? (
-                              <div className="space-y-0.5">
-                                <p className="font-bold text-emerald-700 inline-flex items-center gap-1">
-                                  <Clock className="size-3.5" />
-                                  {formatTime24To12(c.arrivalTime)}
-                                </p>
-                                <p className="text-xs text-ochre-deep font-semibold flex items-center gap-1">
-                                  <BedDouble className="size-3.5 text-saffron shrink-0" />
-                                  {c.roomAllocated || 'Room Not Assigned'}
-                                </p>
-                              </div>
-                            ) : (
-                              <span className="text-xs text-ink-muted">Not Reported Yet</span>
-                            )}
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="time"
+                                aria-label={`Arrival time for ${s.fullName}`}
+                                value={draft.arrivalTime}
+                                onChange={(e) => updateReportingDraft(g, { arrivalTime: e.target.value })}
+                                className="px-2 py-1 rounded-lg border border-line bg-white text-xs font-mono w-[112px] focus:outline-none focus:border-saffron"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => updateReportingDraft(g, { arrivalTime: getCurrentTimeHHMM() })}
+                                className="px-2 py-1 rounded-lg bg-saffron-soft text-ochre-deep text-[11px] font-bold hover:bg-saffron hover:text-white cursor-pointer"
+                              >
+                                Now
+                              </button>
+                            </div>
                           </td>
                           <td className="py-3 px-3">
-                            {c?.registered ? (
-                              <div className="flex flex-wrap gap-1">
-                                <span
-                                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
-                                    c.sportsKitDistributed
-                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                      : 'bg-surface text-ink-muted border border-line'
+                            <div className="space-y-1.5">
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => updateReportingDraft(g, { sportsKitDistributed: !draft.sportsKitDistributed })}
+                                  className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                                    draft.sportsKitDistributed
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-surface text-ink-muted border-line hover:border-saffron'
                                   }`}
                                 >
-                                  Kit: {c.sportsKitDistributed ? 'Issued' : 'No'}
-                                </span>
-                                <span
-                                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
-                                    c.foodCouponDistributed
-                                      ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                      : 'bg-surface text-ink-muted border border-line'
+                                  Kit: {draft.sportsKitDistributed ? 'Yes' : 'No'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => updateReportingDraft(g, { foodCouponDistributed: !draft.foodCouponDistributed })}
+                                  className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                                    draft.foodCouponDistributed
+                                      ? 'bg-amber-600 text-white border-amber-600'
+                                      : 'bg-surface text-ink-muted border-line hover:border-saffron'
                                   }`}
                                 >
-                                  Coupon: {c.foodCouponDistributed ? (c.couponSerial || 'Issued') : 'No'}
-                                </span>
+                                  Coupon: {draft.foodCouponDistributed ? 'Yes' : 'No'}
+                                </button>
                               </div>
+                              {draft.foodCouponDistributed && (
+                                <input
+                                  type="text"
+                                  value={draft.couponSerial}
+                                  onChange={(e) => updateReportingDraft(g, { couponSerial: e.target.value })}
+                                  placeholder="Coupon SL (optional)"
+                                  className="w-full min-w-[130px] max-w-[160px] px-2 py-1 rounded-lg border border-line bg-white text-[11px] font-mono focus:outline-none focus:border-saffron"
+                                />
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3">
+                            {subRooms.length > 0 ? (
+                              <select
+                                aria-label={`Allotted room for ${s.fullName}`}
+                                value={draft.roomAllocated}
+                                onChange={(e) => updateReportingDraft(g, { roomAllocated: e.target.value })}
+                                className="px-2 py-1.5 rounded-lg border border-line bg-white text-xs max-w-[190px] w-full focus:outline-none focus:border-saffron"
+                              >
+                                <option value="">Select Room…</option>
+                                {hasCustomRoom && (
+                                  <option value={draft.roomAllocated}>{draft.roomAllocated}</option>
+                                )}
+                                {subRooms.map((r) => {
+                                  const label = `${r.buildingOrBlock} - Room ${r.roomNumber}`;
+                                  return (
+                                    <option key={r.id} value={label}>
+                                      {label} ({r.genderRestriction})
+                                    </option>
+                                  );
+                                })}
+                              </select>
                             ) : (
-                              <span className="text-xs text-ink-muted">—</span>
+                              <input
+                                type="text"
+                                aria-label={`Allotted room for ${s.fullName}`}
+                                value={draft.roomAllocated}
+                                onChange={(e) => updateReportingDraft(g, { roomAllocated: e.target.value })}
+                                placeholder="e.g. Block A - 102"
+                                className="px-2 py-1.5 rounded-lg border border-line bg-white text-xs w-[145px] focus:outline-none focus:border-saffron"
+                              />
                             )}
                           </td>
                           <td className="py-3 px-3">
-                            {c?.roomEntryAllowed ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">
-                                <DoorOpen className="size-3.5" />
-                                Allowed
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface border border-line text-ink-muted text-xs font-semibold">
-                                Pending
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3">
-                            {c?.verificationStatus === 'verified' ? (
-                              <div>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
-                                  <CheckCircle2 className="size-3" /> Verified
-                                </span>
-                                <p className="text-[10px] text-ink-muted mt-0.5">By: {c.verifiedByName}</p>
-                              </div>
-                            ) : c?.verificationStatus === 'discrepancy' ? (
-                              <div>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">
-                                  <AlertTriangle className="size-3" /> Discrepancy
-                                </span>
-                                <p className="text-[10px] text-ink-muted mt-0.5">By: {c.verifiedByName}</p>
-                              </div>
-                            ) : (
-                              <span className="text-xs text-ink-muted">Pending</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 text-right">
                             <button
                               type="button"
-                              onClick={() => openCheckinModal(s)}
-                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                                c?.registered
-                                  ? 'bg-surface border border-line text-ochre-deep hover:border-saffron'
-                                  : 'bg-saffron text-white hover:bg-saffron-hover shadow-sm'
+                              onClick={() => updateReportingDraft(g, { roomEntryAllowed: !draft.roomEntryAllowed })}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors whitespace-nowrap ${
+                                draft.roomEntryAllowed
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                  : 'bg-surface text-ink-muted border-line hover:border-emerald-400'
                               }`}
                             >
-                              <ClipboardCheck className="size-3.5" />
-                              {c?.registered ? 'Update Check-In' : 'Register & Allocate'}
+                              <DoorOpen className="size-3.5" />
+                              {draft.roomEntryAllowed ? 'Allowed' : 'Pending'}
                             </button>
+                          </td>
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isSaving}
+                                onClick={() => void handleSaveInlineReportingRow(g)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                                  isDirty
+                                    ? 'bg-saffron text-white hover:bg-saffron-hover shadow-sm'
+                                    : 'bg-surface border border-line text-ochre-deep hover:border-saffron'
+                                }`}
+                              >
+                                <Save className="size-3.5" />
+                                {isSaving ? 'Saving…' : isDirty ? 'Save' : c?.registered ? 'Saved' : 'Save'}
+                              </button>
+                              <button
+                                type="button"
+                                title="Open detailed check-in modal (kit notes & remarks)"
+                                onClick={() => openCheckinModal(s)}
+                                className="p-1.5 rounded-lg border border-line bg-white text-ink-muted hover:text-ochre-deep hover:border-saffron cursor-pointer"
+                              >
+                                <Edit3 className="size-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1399,11 +1915,11 @@ export function ReportingVerificationWorkspace({
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  { id: 'registered_only', label: 'Reported (Ready to Verify)' },
-                  { id: 'pending_verify', label: 'Pending Verification' },
+                  { id: 'all', label: 'All Unique' },
+                  { id: 'registered_only', label: 'Reported Only' },
+                  { id: 'pending_verify', label: 'Pending' },
                   { id: 'verified', label: 'Verified' },
                   { id: 'discrepancy', label: 'Discrepancy' },
-                  { id: 'all', label: 'All Submitted' },
                 ] as const
               ).map((f) => (
                 <button
@@ -1422,140 +1938,207 @@ export function ReportingVerificationWorkspace({
             </div>
           </div>
 
+          {dirtyVerifyGroups.length > 0 && (
+            <div className="sticky top-2 z-20 rounded-xl border border-emerald-400 bg-emerald-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+              <p className="text-xs sm:text-sm font-bold text-emerald-950">
+                {dirtyVerifyGroups.length} participant(s) have unsaved verification updates
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={savingAllVerify}
+                  onClick={() => setVerifyDrafts({})}
+                  className="px-3 py-1.5 rounded-lg border border-line bg-white text-xs font-bold text-ink-muted hover:text-ochre-deep cursor-pointer"
+                >
+                  Discard
+                </button>
+                <button
+                  type="button"
+                  disabled={savingAllVerify}
+                  onClick={() => void handleSaveAllVerifyRows()}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
+                >
+                  <Save className="size-3.5" />
+                  {savingAllVerify ? 'Saving...' : `Save All (${dirtyVerifyGroups.length})`}
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="rounded-2xl border border-line bg-white overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr className="bg-surface border-b border-line text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-                    <th className="py-3 px-3">Student Name &amp; Photo</th>
-                    <th className="py-3 px-3">Father’s Name</th>
-                    <th className="py-3 px-3">Date of Birth</th>
+                    <th className="py-3 px-3">Unique Student</th>
+                    <th className="py-3 px-3">Father’s Name &amp; DOB</th>
                     <th className="py-3 px-3">Sub-Div / Circle</th>
-                    <th className="py-3 px-3">3-Point Check</th>
-                    <th className="py-3 px-3">Status &amp; Auto Verifier</th>
-                    <th className="py-3 px-3 text-right">Verify</th>
+                    <th className="py-3 px-3">3-Point Inline Check</th>
+                    <th className="py-3 px-3">Status &amp; Remarks</th>
+                    <th className="py-3 px-3 text-right">Save / Edit</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {filteredVerificationStudents.length === 0 ? (
+                  {filteredVerificationGroups.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-10 text-center text-ink-muted">
-                        No students in this verification queue. Students appear automatically after Reporting Desk check-in (or switch filter to "All Submitted").
+                      <td colSpan={6} className="py-10 text-center text-ink-muted">
+                        No unique participants match your current Sub-Division or verification filter.
                       </td>
                     </tr>
                   ) : (
-                    filteredVerificationStudents.map((s) => {
-                      const c = checkinMap.get(s.id);
-                      const isRegistered = Boolean(c?.registered);
+                    filteredVerificationGroups.map((g) => {
+                      const s = g.primary;
+                      const c = g.checkin;
+                      const isRegistered = g.anyRegistered;
+                      const canEditRowInline = isRegistered || mode === 'admin';
+                      const draft = getVerifyDraft(g);
+                      const isDirty = Boolean(verifyDrafts[g.key]);
+                      const isSaving = savingVerifyKey === g.key || (savingAllVerify && isDirty);
+
                       return (
-                        <tr key={s.id} className="hover:bg-canvas/70 transition-colors">
+                        <tr
+                          key={g.key}
+                          className={`transition-colors align-top ${
+                            isDirty ? 'bg-emerald-50/50' : 'hover:bg-canvas/70'
+                          }`}
+                        >
                           <td className="py-3 px-3">
-                            <div className="flex items-center gap-2.5">
+                            <div className="flex items-start gap-2.5">
                               {s.photoDataUrl ? (
                                 <img
                                   src={s.photoDataUrl}
                                   alt={s.fullName}
                                   loading="lazy"
                                   decoding="async"
-                                  className="size-10 rounded-lg object-cover border border-line shrink-0 bg-surface"
+                                  className="size-9 rounded-lg object-cover border border-line shrink-0 bg-surface"
                                 />
                               ) : (
-                                <div className="size-10 rounded-lg bg-emerald-50 text-emerald-800 font-extrabold text-xs flex items-center justify-center shrink-0">
+                                <div className="size-9 rounded-lg bg-emerald-50 text-emerald-800 font-extrabold text-xs flex items-center justify-center shrink-0">
                                   {s.fullName.slice(0, 2).toUpperCase()}
                                 </div>
                               )}
-                              <div>
-                                <p className="font-bold text-ochre-deep">{s.fullName}</p>
+                              <div className="space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="font-bold text-ochre-deep">{s.fullName}</p>
+                                  {g.eventIds.length > 1 && (
+                                    <span className="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold">
+                                      {g.eventIds.length} Events
+                                    </span>
+                                  )}
+                                </div>
                                 <p className="text-[11px] text-ink-muted">
                                   {s.chestNumber ? `Chest #${s.chestNumber}` : 'No Chest'} · Grp {s.groupCode} ({s.gender})
                                 </p>
                               </div>
                             </div>
                           </td>
-                          <td className="py-3 px-3 font-semibold text-ink">{s.fatherName || '—'}</td>
-                          <td className="py-3 px-3 font-mono font-bold text-ochre-deep">
-                            {formatDobSlash(s.dob)}
-                          </td>
                           <td className="py-3 px-3">
-                            <p className="font-semibold text-ink">{s.panchayatName}</p>
+                            <p className="font-semibold text-ink text-xs">{s.fatherName || '—'}</p>
+                            <p className="font-mono font-bold text-ochre-deep text-xs">{formatDobSlash(s.dob)}</p>
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <p className="font-semibold text-ink text-xs">{s.panchayatName}</p>
                             <p className="text-[11px] text-ink-muted">{s.circleName || s.schoolName}</p>
                           </td>
                           <td className="py-3 px-3">
-                            <div className="flex flex-wrap gap-1">
-                              <span
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                  c?.nameVerified
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : 'bg-surface text-ink-muted border border-line'
-                                }`}
-                              >
-                                Name
-                              </span>
-                              <span
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                  c?.fatherNameVerified
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : 'bg-surface text-ink-muted border border-line'
-                                }`}
-                              >
-                                Father
-                              </span>
-                              <span
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                  c?.dobVerified
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : 'bg-surface text-ink-muted border border-line'
-                                }`}
-                              >
-                                DOB
-                              </span>
-                            </div>
-                          </td>
-                          <td className="py-3 px-3">
-                            {c?.verificationStatus === 'verified' ? (
-                              <div>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">
-                                  <CheckCircle2 className="size-3" /> VERIFIED
-                                </span>
-                                <p className="text-[11px] text-emerald-900 font-semibold mt-0.5">
-                                  By: {c.verifiedByName}
-                                </p>
-                              </div>
-                            ) : c?.verificationStatus === 'discrepancy' ? (
-                              <div>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 text-[11px] font-bold">
-                                  <AlertTriangle className="size-3" /> DISCREPANCY
-                                </span>
-                                <p className="text-[11px] text-rose-800 font-semibold mt-0.5">
-                                  By: {c.verifiedByName}
-                                </p>
-                                {c.verificationRemarks && (
-                                  <p className="text-[10px] text-ink-muted max-w-[200px] truncate">
-                                    {c.verificationRemarks}
-                                  </p>
-                                )}
+                            {canEditRowInline ? (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <label className="inline-flex items-center gap-1 text-[11px] font-bold text-ochre-deep cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={draft.nameVerified}
+                                    onChange={(e) => updateVerifyDraft(g, { nameVerified: e.target.checked })}
+                                    className="size-3.5 accent-emerald-600"
+                                  />
+                                  Name
+                                </label>
+                                <label className="inline-flex items-center gap-1 text-[11px] font-bold text-ochre-deep cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={draft.fatherNameVerified}
+                                    onChange={(e) => updateVerifyDraft(g, { fatherNameVerified: e.target.checked })}
+                                    className="size-3.5 accent-emerald-600"
+                                  />
+                                  Father
+                                </label>
+                                <label className="inline-flex items-center gap-1 text-[11px] font-bold text-ochre-deep cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={draft.dobVerified}
+                                    onChange={(e) => updateVerifyDraft(g, { dobVerified: e.target.checked })}
+                                    className="size-3.5 accent-emerald-600"
+                                  />
+                                  DOB
+                                </label>
                               </div>
                             ) : (
-                              <span className="text-xs text-ink-muted">
-                                {isRegistered ? 'Awaiting Verification' : 'Not Reported Yet'}
-                              </span>
-                            )}
-                            {c?.adminCorrectionNote && (
-                              <p className="text-[10px] text-saffron font-semibold mt-0.5 max-w-[200px] truncate">
-                                Admin Edit: {c.adminCorrectionNote}
-                              </p>
+                              <span className="text-[11px] text-ink-muted">Register at Desk first</span>
                             )}
                           </td>
-                          <td className="py-3 px-3 text-right">
-                            <button
-                              type="button"
-                              disabled={!isRegistered && mode !== 'admin'}
-                              onClick={() => openVerifyModal(s)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                            >
-                              <UserCheck className="size-3.5" />
-                              {c?.verificationStatus === 'verified' ? 'Review' : 'Verify Docs'}
-                            </button>
+                          <td className="py-3 px-3">
+                            <div className="space-y-1">
+                              <select
+                                disabled={!canEditRowInline}
+                                aria-label={`Verification status for ${s.fullName}`}
+                                value={draft.verificationStatus}
+                                onChange={(e) =>
+                                  updateVerifyDraft(g, { verificationStatus: e.target.value as VerificationStatus })
+                                }
+                                className={`px-2 py-1 rounded-lg border text-xs font-bold focus:outline-none disabled:opacity-50 ${
+                                  draft.verificationStatus === 'verified'
+                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                                    : draft.verificationStatus === 'discrepancy'
+                                      ? 'bg-rose-50 border-rose-300 text-rose-800'
+                                      : 'bg-white border-line text-ink'
+                                }`}
+                              >
+                                <option value="pending">Pending</option>
+                                <option value="verified">Verified</option>
+                                <option value="discrepancy">Discrepancy</option>
+                              </select>
+                              <input
+                                type="text"
+                                disabled={!canEditRowInline}
+                                value={draft.verificationRemarks}
+                                onChange={(e) => updateVerifyDraft(g, { verificationRemarks: e.target.value })}
+                                placeholder="Remarks (optional)"
+                                className="w-full min-w-[140px] max-w-[190px] px-2 py-1 rounded-lg border border-line bg-white text-[11px] focus:outline-none focus:border-emerald-600 disabled:opacity-50"
+                              />
+                              {c?.verifiedByName && (
+                                <p className="text-[10px] text-ink-muted">By: {c.verifiedByName}</p>
+                              )}
+                              {c?.adminCorrectionNote && (
+                                <p className="text-[10px] text-saffron font-semibold max-w-[190px] truncate">
+                                  Admin Edit: {c.adminCorrectionNote}
+                                </p>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={!canEditRowInline || isSaving}
+                                onClick={() => void handleSaveInlineVerifyRow(g)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                  isDirty
+                                    ? 'bg-emerald-700 text-white hover:bg-emerald-800 shadow-sm'
+                                    : 'bg-surface border border-line text-emerald-800 hover:border-emerald-500'
+                                }`}
+                              >
+                                <Save className="size-3.5" />
+                                {isSaving ? 'Saving…' : isDirty ? 'Save' : c?.verificationStatus === 'verified' ? 'Verified' : 'Save'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!canEditRowInline}
+                                title={canEditStudentIdentity ? 'Open modal to edit Name / Father / DOB' : 'Open full verification modal'}
+                                onClick={() => openVerifyModal(s)}
+                                className="p-1.5 rounded-lg border border-line bg-white text-ink-muted hover:text-emerald-700 hover:border-emerald-500 disabled:opacity-40 cursor-pointer"
+                              >
+                                <UserCheck className="size-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );

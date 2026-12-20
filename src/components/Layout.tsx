@@ -209,6 +209,18 @@ export function Header({
               Field &amp; Desk Portals
             </p>
             <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => go('authorized-login')}
+                className={`col-span-2 px-3 py-2.5 rounded-xl text-xs font-bold text-center transition-colors cursor-pointer border inline-flex items-center justify-center gap-1.5 ${
+                  activeRoute === 'authorized-login'
+                    ? 'bg-ochre-deep text-white border-ochre-deep'
+                    : 'bg-ochre-deep/95 text-gold border-ochre-deep hover:bg-ochre-deep'
+                }`}
+              >
+                <ShieldCheck className="size-3.5 shrink-0" />
+                Authorised Person Only Login
+              </button>
               {isSiOfficial && (
                 <button
                   type="button"
@@ -297,6 +309,7 @@ const ROUTE_LABELS: Record<AppRoute, string> = {
   reporting: '23/12/2026 Reporting & Verification Desk',
   'verify-coupon': 'Food Coupon QR Verification',
   'coupon-sheet-12x18': '12×18" Food Coupon Sheet (25/Sheet)',
+  'authorized-login': 'Authorised Person Only Login',
   admin: 'District Admin Console',
 };
 
@@ -413,6 +426,10 @@ export function Footer({
             </button>
             <button type="button" onClick={() => go('reporting')} className="text-left text-gold hover:text-amber-200 font-semibold transition-colors cursor-pointer">
               23 Dec Reporting &amp; Verifier
+            </button>
+            <button type="button" onClick={() => go('authorized-login')} className="col-span-2 text-left text-gold hover:text-amber-200 font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 pt-1 border-t border-white/10">
+              <ShieldCheck className="size-3.5 shrink-0" />
+              Authorised Person Only Login
             </button>
           </div>
         </div>

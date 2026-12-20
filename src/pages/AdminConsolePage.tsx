@@ -790,6 +790,18 @@ export function AdminConsolePage({
     extraordinaryReason: s.extraordinaryReason || '',
   });
 
+  const buildFieldRosterStudents = (schoolStudents: StudentEntry[]) =>
+    schoolStudents.slice(0, 120).map((s) => ({
+      id: s.id,
+      fullName: s.fullName,
+      schoolName: s.schoolName,
+      className: s.className,
+      gender: s.gender,
+      groupCode: s.groupCode,
+      chestNumber: s.chestNumber || '',
+      eventIds: s.eventIds,
+    }));
+
   const syncRegistrationCountersAndTracking = async (reg: SchoolRegistration, schoolStudents: StudentEntry[]) => {
     const boysCount = schoolStudents.filter((s) => s.gender === 'Boys').length;
     const girlsCount = schoolStudents.filter((s) => s.gender === 'Girls').length;
@@ -851,6 +863,16 @@ export function AdminConsolePage({
       students: schoolStudents.slice(0, 120).map(buildTrackingStudentSummary),
       statusHistory: nextHistory,
       updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'fieldRoster', reg.refCode), {
+      refCode: reg.refCode,
+      panchayatId: reg.panchayatId,
+      panchayatName: reg.panchayatName,
+      schoolName: reg.schoolName,
+      udiseCode: reg.udiseCode,
+      active: true,
+      students: buildFieldRosterStudents(schoolStudents),
+      syncedAt: serverTimestamp(),
     });
     await batch.commit();
   };
@@ -999,6 +1021,18 @@ export function AdminConsolePage({
             students: list.slice(0, 120).map(buildTrackingStudentSummary),
             statusHistory: nextHistory,
             updatedAt: serverTimestamp(),
+          })
+        );
+        ops.push((batch) =>
+          batch.set(doc(db, 'fieldRoster', reg.refCode), {
+            refCode: reg.refCode,
+            panchayatId: reg.panchayatId,
+            panchayatName: reg.panchayatName,
+            schoolName: reg.schoolName,
+            udiseCode: reg.udiseCode,
+            active: true,
+            students: buildFieldRosterStudents(list),
+            syncedAt: serverTimestamp(),
           })
         );
       });
@@ -4578,6 +4612,99 @@ export function AdminConsolePage({
                     ))}
                   </select>
                 </div>
+
+                {(() => {
+                  const [slotEvId, slotGender] = selectedSlotKey.split('__') as [string, Gender];
+                  const slotMeta = OFFICIAL_32_EVENT_SLOTS.find(
+                    (s) => s.eventId === slotEvId && s.gender === slotGender
+                  );
+                  const seen = new Set<string>();
+                  const slotParticipants = students
+                    .filter((stu) => {
+                      if (
+                        stu.gender !== slotGender ||
+                        (slotMeta && stu.groupCode !== slotMeta.groupCode) ||
+                        !(stu.eventIds || []).includes(slotEvId)
+                      ) {
+                        return false;
+                      }
+                      const key = stu.chestNumber
+                        ? `chest:${stu.chestNumber.trim().toUpperCase()}`
+                        : `id:${normalizePenId(stu.penId) || stu.fullName.trim().toLowerCase()}`;
+                      if (seen.has(key)) return false;
+                      seen.add(key);
+                      return true;
+                    })
+                    .sort((a, b) => (a.chestNumber || '').localeCompare(b.chestNumber || '') || a.fullName.localeCompare(b.fullName));
+
+                  const assignPlace = (place: 'firstPlace' | 'secondPlace' | 'thirdPlace', stu: StudentEntry) => {
+                    setResultDraft((prev) => ({
+                      ...prev,
+                      [place]: {
+                        ...prev[place],
+                        chestNumber: stu.chestNumber || '',
+                        studentName: stu.fullName,
+                        schoolName: stu.schoolName,
+                        panchayatName: stu.panchayatName,
+                      },
+                    }));
+                  };
+
+                  return (
+                    <div className="rounded-lg border border-line bg-surface/50 overflow-hidden">
+                      <div className="px-3.5 py-2 border-b border-line flex items-center justify-between gap-2 bg-surface">
+                        <span className="text-xs font-bold text-ochre-deep">
+                          Approved Participants for This Event ({slotParticipants.length})
+                        </span>
+                        <span className="text-[11px] text-ink-muted">Click 1st / 2nd / 3rd to auto-fill</span>
+                      </div>
+                      {slotParticipants.length === 0 ? (
+                        <p className="p-3 text-xs text-ink-muted">
+                          No submitted participants found for this event slot yet.
+                        </p>
+                      ) : (
+                        <div className="max-h-48 overflow-y-auto divide-y divide-line bg-white">
+                          {slotParticipants.map((stu) => (
+                            <div
+                              key={stu.id}
+                              className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-canvas/60"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-semibold text-ink truncate">
+                                  {stu.chestNumber ? (
+                                    <span className="font-mono text-ochre-deep mr-1.5">#{stu.chestNumber}</span>
+                                  ) : null}
+                                  {stu.fullName}
+                                </p>
+                                <p className="text-[11px] text-ink-muted truncate">
+                                  {stu.schoolName} · {stu.panchayatName}
+                                </p>
+                              </div>
+                              <div className="inline-flex items-center gap-1 shrink-0">
+                                {(['firstPlace', 'secondPlace', 'thirdPlace'] as const).map((place, idx) => (
+                                  <button
+                                    key={place}
+                                    type="button"
+                                    onClick={() => assignPlace(place, stu)}
+                                    className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
+                                      idx === 0
+                                        ? 'bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100'
+                                        : idx === 1
+                                          ? 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
+                                          : 'bg-orange-50 border-orange-200 text-orange-900 hover:bg-orange-100'
+                                    }`}
+                                  >
+                                    {idx === 0 ? '1st' : idx === 1 ? '2nd' : '3rd'}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {(
                   [

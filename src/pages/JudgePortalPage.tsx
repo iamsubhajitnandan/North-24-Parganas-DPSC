@@ -93,6 +93,7 @@ export function JudgePortalPage() {
   const [groupFilter, setGroupFilter] = useState<'ALL' | GroupCode>('ALL');
   const [genderFilter, setGenderFilter] = useState<'ALL' | Gender>('ALL');
   const [slotSearch, setSlotSearch] = useState('');
+  const [participantSearch, setParticipantSearch] = useState('');
   const [selectedSlotKey, setSelectedSlotKey] = useState<string>('');
 
   const [firstPlace, setFirstPlace] = useState<PodiumEntry>(emptyPodium());
@@ -236,15 +237,54 @@ export function JudgePortalPage() {
 
   const candidatesForSelectedSlot = useMemo(() => {
     if (!selectedSlot) return [];
-    return allCandidates
-      .filter(
-        (c) =>
-          c.groupCode === selectedSlot.groupCode &&
-          c.gender === selectedSlot.gender &&
-          c.eventIds.includes(selectedSlot.eventId)
-      )
-      .sort((a, b) => a.chestNumber.localeCompare(b.chestNumber) || a.fullName.localeCompare(b.fullName));
+    const seen = new Set<string>();
+    const out: RosterCandidate[] = [];
+    allCandidates.forEach((c) => {
+      if (
+        c.groupCode !== selectedSlot.groupCode ||
+        c.gender !== selectedSlot.gender ||
+        !c.eventIds.includes(selectedSlot.eventId)
+      ) {
+        return;
+      }
+      const dedupKey = c.chestNumber
+        ? `chest:${c.chestNumber.toUpperCase()}`
+        : `name:${c.fullName.trim().toLowerCase()}|${c.schoolName.trim().toLowerCase()}|${c.panchayatName.trim().toLowerCase()}`;
+      if (seen.has(dedupKey)) return;
+      seen.add(dedupKey);
+      out.push(c);
+    });
+    return out.sort(
+      (a, b) => a.chestNumber.localeCompare(b.chestNumber) || a.fullName.localeCompare(b.fullName)
+    );
   }, [allCandidates, selectedSlot]);
+
+  const filteredCandidatesForSelectedSlot = useMemo(() => {
+    const q = participantSearch.trim().toLowerCase();
+    if (!q) return candidatesForSelectedSlot;
+    return candidatesForSelectedSlot.filter(
+      (c) =>
+        c.fullName.toLowerCase().includes(q) ||
+        c.chestNumber.toLowerCase().includes(q) ||
+        c.schoolName.toLowerCase().includes(q) ||
+        c.panchayatName.toLowerCase().includes(q)
+    );
+  }, [candidatesForSelectedSlot, participantSearch]);
+
+  useEffect(() => {
+    setParticipantSearch('');
+  }, [selectedSlotKey]);
+
+  const matchesPodium = (c: RosterCandidate, p: PodiumEntry) => {
+    if (c.chestNumber && p.chestNumber) {
+      return c.chestNumber.trim().toUpperCase() === p.chestNumber.trim().toUpperCase();
+    }
+    return (
+      Boolean(p.studentName.trim()) &&
+      c.fullName.trim().toLowerCase() === p.studentName.trim().toLowerCase() &&
+      c.schoolName.trim().toLowerCase() === (p.schoolName || '').trim().toLowerCase()
+    );
+  };
 
   const candidateByChest = useMemo(() => {
     const map = new Map<string, RosterCandidate>();
@@ -788,6 +828,124 @@ export function JudgePortalPage() {
                   </div>
                 </div>
               )}
+
+              {/* Auto-Populated Approved Participants List */}
+              <div className="p-5 bg-surface/35 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-ochre-deep flex items-center gap-2">
+                      <Award className="size-4 text-saffron" />
+                      Approved Participants List
+                      <span className="px-2 py-0.5 rounded-md bg-saffron-soft text-ochre-deep font-mono text-xs tabular-nums">
+                        {candidatesForSelectedSlot.length}
+                      </span>
+                    </h3>
+                    <p className="text-[11px] text-ink-muted mt-0.5">
+                      Auto-populated for Group {selectedSlot.groupCode} {selectedSlot.gender} — {selectedSlot.eventName}. Click 1st, 2nd, or 3rd to assign a podium slot instantly.
+                    </p>
+                  </div>
+                  {candidatesForSelectedSlot.length > 0 && (
+                    <div className="relative w-full sm:w-56">
+                      <Search className="size-3.5 text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={participantSearch}
+                        onChange={(e) => setParticipantSearch(e.target.value)}
+                        placeholder="Filter chest, name, school…"
+                        className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-line bg-white text-xs focus:outline-none focus:border-saffron"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {candidatesForSelectedSlot.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-line bg-white p-4 text-center text-xs text-ink-muted">
+                    No approved participants synced for this event yet. District Admin sync updates this list automatically when chest numbers or student records are updated — you may also enter winners manually below.
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-line bg-white overflow-hidden">
+                    <div className="max-h-60 overflow-y-auto overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead className="sticky top-0 bg-surface border-b border-line text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                          <tr>
+                            <th className="py-2 px-3">Chest #</th>
+                            <th className="py-2 px-3">Participant</th>
+                            <th className="py-2 px-3">School / Sub-Div</th>
+                            <th className="py-2 px-3 text-right">Assign Podium</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-line">
+                          {filteredCandidatesForSelectedSlot.length === 0 ? (
+                            <tr>
+                              <td colSpan={4} className="py-4 px-3 text-center text-ink-muted">
+                                No participant matches “{participantSearch}”.
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredCandidatesForSelectedSlot.map((c) => {
+                              const is1st = matchesPodium(c, firstPlace);
+                              const is2nd = matchesPodium(c, secondPlace);
+                              const is3rd = matchesPodium(c, thirdPlace);
+                              return (
+                                <tr key={c.id} className="hover:bg-canvas/70">
+                                  <td className="py-2 px-3 font-mono font-bold text-ochre-deep whitespace-nowrap">
+                                    {c.chestNumber ? `#${c.chestNumber}` : '—'}
+                                  </td>
+                                  <td className="py-2 px-3 font-semibold text-ink">{c.fullName}</td>
+                                  <td className="py-2 px-3 text-ink-muted">
+                                    <span className="text-ink font-medium">{c.schoolName}</span>
+                                    <span className="block text-[10px]">{c.panchayatName}</span>
+                                  </td>
+                                  <td className="py-2 px-3 text-right whitespace-nowrap">
+                                    <div className="inline-flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        disabled={isLockedApproved}
+                                        onClick={() => applyCandidateToPlace(setFirstPlace, c.id)}
+                                        className={`px-2 py-1 rounded text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-40 ${
+                                          is1st
+                                            ? 'bg-amber-500 text-white border-amber-500'
+                                            : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
+                                        }`}
+                                      >
+                                        1st
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isLockedApproved}
+                                        onClick={() => applyCandidateToPlace(setSecondPlace, c.id)}
+                                        className={`px-2 py-1 rounded text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-40 ${
+                                          is2nd
+                                            ? 'bg-slate-600 text-white border-slate-600'
+                                            : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
+                                        }`}
+                                      >
+                                        2nd
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isLockedApproved}
+                                        onClick={() => applyCandidateToPlace(setThirdPlace, c.id)}
+                                        className={`px-2 py-1 rounded text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-40 ${
+                                          is3rd
+                                            ? 'bg-orange-600 text-white border-orange-600'
+                                            : 'bg-orange-50 text-orange-900 border-orange-200 hover:bg-orange-100'
+                                        }`}
+                                      >
+                                        3rd
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {/* 1st / 2nd / 3rd Place Entry Blocks */}
               <div className="p-5 space-y-4">

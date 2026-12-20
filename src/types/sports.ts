@@ -19,7 +19,7 @@ export interface StatusMovementEntry {
   at: string;
 }
 
-export type AppRoute = 'home' | 'register' | 'track' | 'schedule' | 'guide' | 'staff' | 'judges' | 'reporting' | 'verify-coupon' | 'coupon-sheet-12x18' | 'admin';
+export type AppRoute = 'home' | 'register' | 'track' | 'schedule' | 'guide' | 'staff' | 'judges' | 'reporting' | 'verify-coupon' | 'coupon-sheet-12x18' | 'authorized-login' | 'admin';
 
 export enum OperationType {
   CREATE = 'create',

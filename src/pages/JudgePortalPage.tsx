@@ -829,126 +829,37 @@ export function JudgePortalPage() {
                 </div>
               )}
 
-              {/* Auto-Populated Approved Participants List */}
-              <div className="p-5 bg-surface/35 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div>
-                    <h3 className="text-sm font-extrabold text-ochre-deep flex items-center gap-2">
-                      <Award className="size-4 text-saffron" />
-                      Approved Participants List
-                      <span className="px-2 py-0.5 rounded-md bg-saffron-soft text-ochre-deep font-mono text-xs tabular-nums">
-                        {candidatesForSelectedSlot.length}
-                      </span>
-                    </h3>
-                    <p className="text-[11px] text-ink-muted mt-0.5">
-                      Auto-populated for Group {selectedSlot.groupCode} {selectedSlot.gender} — {selectedSlot.eventName}. Click 1st, 2nd, or 3rd to assign a podium slot instantly.
-                    </p>
-                  </div>
-                  {candidatesForSelectedSlot.length > 0 && (
+              {/* Select 1st / 2nd / 3rd Place Winners from Event List */}
+              <div className="p-5 space-y-4">
+                {candidatesForSelectedSlot.length > 0 && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-1">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-ochre-deep">
+                        Select 1st, 2nd &amp; 3rd Place Winners
+                      </h3>
+                      <p className="text-xs text-ink-muted">
+                        Choose each position directly from the approved event list ({candidatesForSelectedSlot.length} participants).
+                      </p>
+                    </div>
                     <div className="relative w-full sm:w-56">
                       <Search className="size-3.5 text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="text"
                         value={participantSearch}
                         onChange={(e) => setParticipantSearch(e.target.value)}
-                        placeholder="Filter chest, name, school…"
+                        placeholder="Filter dropdown list…"
                         className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-line bg-white text-xs focus:outline-none focus:border-saffron"
                       />
                     </div>
-                  )}
-                </div>
-
-                {candidatesForSelectedSlot.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-line bg-white p-4 text-center text-xs text-ink-muted">
-                    No approved participants synced for this event yet. District Admin sync updates this list automatically when chest numbers or student records are updated — you may also enter winners manually below.
-                  </div>
-                ) : (
-                  <div className="rounded-lg border border-line bg-white overflow-hidden">
-                    <div className="max-h-60 overflow-y-auto overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead className="sticky top-0 bg-surface border-b border-line text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-                          <tr>
-                            <th className="py-2 px-3">Chest #</th>
-                            <th className="py-2 px-3">Participant</th>
-                            <th className="py-2 px-3">School / Sub-Div</th>
-                            <th className="py-2 px-3 text-right">Assign Podium</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-line">
-                          {filteredCandidatesForSelectedSlot.length === 0 ? (
-                            <tr>
-                              <td colSpan={4} className="py-4 px-3 text-center text-ink-muted">
-                                No participant matches “{participantSearch}”.
-                              </td>
-                            </tr>
-                          ) : (
-                            filteredCandidatesForSelectedSlot.map((c) => {
-                              const is1st = matchesPodium(c, firstPlace);
-                              const is2nd = matchesPodium(c, secondPlace);
-                              const is3rd = matchesPodium(c, thirdPlace);
-                              return (
-                                <tr key={c.id} className="hover:bg-canvas/70">
-                                  <td className="py-2 px-3 font-mono font-bold text-ochre-deep whitespace-nowrap">
-                                    {c.chestNumber ? `#${c.chestNumber}` : '—'}
-                                  </td>
-                                  <td className="py-2 px-3 font-semibold text-ink">{c.fullName}</td>
-                                  <td className="py-2 px-3 text-ink-muted">
-                                    <span className="text-ink font-medium">{c.schoolName}</span>
-                                    <span className="block text-[10px]">{c.panchayatName}</span>
-                                  </td>
-                                  <td className="py-2 px-3 text-right whitespace-nowrap">
-                                    <div className="inline-flex items-center gap-1">
-                                      <button
-                                        type="button"
-                                        disabled={isLockedApproved}
-                                        onClick={() => applyCandidateToPlace(setFirstPlace, c.id)}
-                                        className={`px-2 py-1 rounded text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-40 ${
-                                          is1st
-                                            ? 'bg-amber-500 text-white border-amber-500'
-                                            : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
-                                        }`}
-                                      >
-                                        1st
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={isLockedApproved}
-                                        onClick={() => applyCandidateToPlace(setSecondPlace, c.id)}
-                                        className={`px-2 py-1 rounded text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-40 ${
-                                          is2nd
-                                            ? 'bg-slate-600 text-white border-slate-600'
-                                            : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
-                                        }`}
-                                      >
-                                        2nd
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={isLockedApproved}
-                                        onClick={() => applyCandidateToPlace(setThirdPlace, c.id)}
-                                        className={`px-2 py-1 rounded text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-40 ${
-                                          is3rd
-                                            ? 'bg-orange-600 text-white border-orange-600'
-                                            : 'bg-orange-50 text-orange-900 border-orange-200 hover:bg-orange-100'
-                                        }`}
-                                      >
-                                        3rd
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
                   </div>
                 )}
-              </div>
 
-              {/* 1st / 2nd / 3rd Place Entry Blocks */}
-              <div className="p-5 space-y-4">
+                {candidatesForSelectedSlot.length === 0 && (
+                  <div className="rounded-lg border border-dashed border-line bg-surface/50 p-3.5 text-xs text-ink-muted">
+                    No approved participants synced for this event yet — enter winners manually below.
+                  </div>
+                )}
+
                 {(
                   [
                     {
@@ -973,98 +884,171 @@ export function JudgePortalPage() {
                       required: false,
                     },
                   ] as const
-                ).map(({ rankLabel, accent, value, setter, required }) => (
-                  <div key={rankLabel} className="rounded-lg border border-line bg-white overflow-hidden">
-                    <div className={`px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 ${accent}`}>
-                      <span className="text-xs font-extrabold uppercase tracking-wide">
-                        {rankLabel} {required ? '*' : ''}
-                      </span>
-                      {candidatesForSelectedSlot.length > 0 && !isLockedApproved && (
-                        <select
-                          aria-label={`Select athlete for ${rankLabel}`}
-                          value=""
-                          onChange={(e) => {
-                            if (e.target.value) applyCandidateToPlace(setter, e.target.value);
-                          }}
-                          className="px-2.5 py-1 rounded border border-line bg-white text-xs text-ink font-medium max-w-[260px]"
-                        >
-                          <option value="">Quick-fill from event roster…</option>
-                          {candidatesForSelectedSlot.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.chestNumber ? `[${c.chestNumber}] ` : ''}
-                              {c.fullName} — {c.panchayatName}
-                            </option>
-                          ))}
-                        </select>
-                      )}
+                ).map(({ rankLabel, accent, value, setter, required }) => {
+                  const matchedCandidate =
+                    candidatesForSelectedSlot.find((c) => matchesPodium(c, value)) || null;
+                  const selectValue = matchedCandidate ? matchedCandidate.id : '';
+
+                  return (
+                    <div key={rankLabel} className="rounded-xl border border-line bg-white overflow-hidden">
+                      <div className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${accent}`}>
+                        <span className="text-xs font-extrabold uppercase tracking-wide">
+                          {rankLabel} {required ? '*' : ''}
+                        </span>
+                        {value.studentName && !isLockedApproved && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setter({ chestNumber: '', studentName: '', schoolName: '', panchayatName: '', performance: '' })
+                            }
+                            className="text-[11px] font-bold underline cursor-pointer opacity-80 hover:opacity-100"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="p-4 space-y-3">
+                        {candidatesForSelectedSlot.length > 0 && (
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                            <div className="sm:col-span-8 space-y-1">
+                              <label className="block text-[11px] font-bold text-ochre-deep">
+                                Select Participant {required ? '*' : ''}
+                              </label>
+                              <select
+                                aria-label={`Select athlete for ${rankLabel}`}
+                                disabled={isLockedApproved}
+                                value={selectValue}
+                                onChange={(e) => {
+                                  if (!e.target.value) {
+                                    setter((prev) => ({
+                                      ...prev,
+                                      chestNumber: '',
+                                      studentName: '',
+                                      schoolName: '',
+                                      panchayatName: '',
+                                    }));
+                                  } else {
+                                    applyCandidateToPlace(setter, e.target.value);
+                                  }
+                                }}
+                                className="w-full px-3 py-2 rounded-lg border border-line bg-white text-sm font-semibold text-ochre-deep disabled:bg-surface focus:outline-none focus:border-saffron"
+                              >
+                                <option value="">-- Choose {rankLabel} from list --</option>
+                                {filteredCandidatesForSelectedSlot.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.chestNumber ? `[#${c.chestNumber}] ` : ''}
+                                    {c.fullName} — {c.schoolName} ({c.panchayatName})
+                                  </option>
+                                ))}
+                                {matchedCandidate &&
+                                  !filteredCandidatesForSelectedSlot.some((c) => c.id === matchedCandidate.id) && (
+                                    <option value={matchedCandidate.id}>
+                                      {matchedCandidate.chestNumber ? `[#${matchedCandidate.chestNumber}] ` : ''}
+                                      {matchedCandidate.fullName} — {matchedCandidate.schoolName} ({matchedCandidate.panchayatName})
+                                    </option>
+                                  )}
+                              </select>
+                            </div>
+                            <div className="sm:col-span-4 space-y-1">
+                              <label className="block text-[11px] font-bold text-ochre-deep">Timing / Distance / Score</label>
+                              <input
+                                type="text"
+                                disabled={isLockedApproved}
+                                value={value.performance}
+                                onChange={(e) => setter((prev) => ({ ...prev, performance: e.target.value }))}
+                                placeholder="e.g. 12.40s / 3.85m"
+                                className="w-full px-3 py-2 rounded-lg border border-line text-sm font-mono disabled:bg-surface focus:outline-none focus:border-saffron"
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {candidatesForSelectedSlot.length > 0 && value.studentName && (
+                          <div className="rounded-lg bg-surface/70 border border-line px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="space-y-0.5">
+                              <p className="font-bold text-ochre-deep">
+                                {value.chestNumber ? `#${value.chestNumber} · ` : ''}
+                                {value.studentName}
+                              </p>
+                              <p className="text-ink-muted">
+                                {value.schoolName || 'School N/A'} · {value.panchayatName || 'Sub-Division N/A'}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {candidatesForSelectedSlot.length === 0 && (
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                            <div className="sm:col-span-3 space-y-1">
+                              <label className="block text-[11px] font-semibold text-ink-muted">Chest No.</label>
+                              <input
+                                type="text"
+                                disabled={isLockedApproved}
+                                value={value.chestNumber}
+                                onChange={(e) => handleChestChange(setter, e.target.value)}
+                                placeholder="Auto-fills"
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-line text-sm font-mono uppercase disabled:bg-surface"
+                              />
+                            </div>
+                            <div className="sm:col-span-5 space-y-1">
+                              <label className="block text-[11px] font-semibold text-ink-muted">
+                                Student Full Name {required ? '*' : ''}
+                              </label>
+                              <input
+                                type="text"
+                                required={required}
+                                disabled={isLockedApproved}
+                                value={value.studentName}
+                                onChange={(e) => setter((prev) => ({ ...prev, studentName: e.target.value }))}
+                                placeholder="Competitor full name"
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-line text-sm disabled:bg-surface"
+                              />
+                            </div>
+                            <div className="sm:col-span-4 space-y-1">
+                              <label className="block text-[11px] font-semibold text-ink-muted">Timing / Distance / Score</label>
+                              <input
+                                type="text"
+                                disabled={isLockedApproved}
+                                value={value.performance}
+                                onChange={(e) => setter((prev) => ({ ...prev, performance: e.target.value }))}
+                                placeholder="e.g. 12.40s / 3.85m"
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-line text-sm font-mono disabled:bg-surface"
+                              />
+                            </div>
+                            <div className="sm:col-span-7 space-y-1">
+                              <label className="block text-[11px] font-semibold text-ink-muted">School Name</label>
+                              <input
+                                type="text"
+                                disabled={isLockedApproved}
+                                value={value.schoolName}
+                                onChange={(e) => setter((prev) => ({ ...prev, schoolName: e.target.value }))}
+                                placeholder="Primary School name"
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-line text-sm disabled:bg-surface"
+                              />
+                            </div>
+                            <div className="sm:col-span-5 space-y-1">
+                              <label className="block text-[11px] font-semibold text-ink-muted">Sub-Division</label>
+                              <select
+                                disabled={isLockedApproved}
+                                value={value.panchayatName || ''}
+                                onChange={(e) => setter((prev) => ({ ...prev, panchayatName: e.target.value }))}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-line bg-white text-sm disabled:bg-surface"
+                              >
+                                <option value="">Select Sub-Division…</option>
+                                {NORTH_24_PARGANAS_SUBDIVISIONS.map((sub) => (
+                                  <option key={sub} value={sub}>
+                                    {sub}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    <div className="p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-3">
-                      <div className="sm:col-span-3 space-y-1">
-                        <label className="block text-[11px] font-semibold text-ink-muted">Chest No.</label>
-                        <input
-                          type="text"
-                          disabled={isLockedApproved}
-                          value={value.chestNumber}
-                          onChange={(e) => handleChestChange(setter, e.target.value)}
-                          placeholder="Auto-fills"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-line text-sm font-mono uppercase disabled:bg-surface"
-                        />
-                      </div>
-                      <div className="sm:col-span-5 space-y-1">
-                        <label className="block text-[11px] font-semibold text-ink-muted">
-                          Student Full Name {required ? '*' : ''}
-                        </label>
-                        <input
-                          type="text"
-                          required={required}
-                          disabled={isLockedApproved}
-                          value={value.studentName}
-                          onChange={(e) => setter((prev) => ({ ...prev, studentName: e.target.value }))}
-                          placeholder="Competitor full name"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-line text-sm disabled:bg-surface"
-                        />
-                      </div>
-                      <div className="sm:col-span-4 space-y-1">
-                        <label className="block text-[11px] font-semibold text-ink-muted">Timing / Distance / Score</label>
-                        <input
-                          type="text"
-                          disabled={isLockedApproved}
-                          value={value.performance}
-                          onChange={(e) => setter((prev) => ({ ...prev, performance: e.target.value }))}
-                          placeholder="e.g. 12.40s / 3.85m"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-line text-sm font-mono disabled:bg-surface"
-                        />
-                      </div>
-                      <div className="sm:col-span-7 space-y-1">
-                        <label className="block text-[11px] font-semibold text-ink-muted">School Name</label>
-                        <input
-                          type="text"
-                          disabled={isLockedApproved}
-                          value={value.schoolName}
-                          onChange={(e) => setter((prev) => ({ ...prev, schoolName: e.target.value }))}
-                          placeholder="Primary School name"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-line text-sm disabled:bg-surface"
-                        />
-                      </div>
-                      <div className="sm:col-span-5 space-y-1">
-                        <label className="block text-[11px] font-semibold text-ink-muted">Sub-Division</label>
-                        <select
-                          disabled={isLockedApproved}
-                          value={value.panchayatName || ''}
-                          onChange={(e) => setter((prev) => ({ ...prev, panchayatName: e.target.value }))}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-line bg-white text-sm disabled:bg-surface"
-                        >
-                          <option value="">Select Sub-Division…</option>
-                          {NORTH_24_PARGANAS_SUBDIVISIONS.map((sub) => (
-                            <option key={sub} value={sub}>
-                              {sub}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
 
                 {/* Judge Remarks */}
                 <div className="space-y-1.5">

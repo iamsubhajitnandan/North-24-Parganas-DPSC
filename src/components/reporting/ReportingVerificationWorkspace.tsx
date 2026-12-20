@@ -162,6 +162,10 @@ export function ReportingVerificationWorkspace({
   );
   const [verifySearch, setVerifySearch] = useState('');
 
+  // Selected single-participant keys (show details only after selecting from list)
+  const [selectedReportingKey, setSelectedReportingKey] = useState<string>('');
+  const [selectedVerifyKey, setSelectedVerifyKey] = useState<string>('');
+
   // Inline batch draft states (keyed by UniqueParticipantGroup.key)
   const [reportingDrafts, setReportingDrafts] = useState<Record<string, ReportingRowDraft>>({});
   const [savingReportingKey, setSavingReportingKey] = useState<string | null>(null);
@@ -211,12 +215,14 @@ export function ReportingVerificationWorkspace({
   const [attSchoolOrOrg, setAttSchoolOrOrg] = useState('');
   const [attLinkedStudent, setAttLinkedStudent] = useState('');
   const [attLinkedChest, setAttLinkedChest] = useState('');
+  const [attStudentSearch, setAttStudentSearch] = useState('');
+  const [attTaggedStudentKey, setAttTaggedStudentKey] = useState('');
   const [attArrivalTime, setAttArrivalTime] = useState(getCurrentTimeHHMM());
   const [attRoom, setAttRoom] = useState('');
   const [attFoodCoupon, setAttFoodCoupon] = useState(true);
   const [attCouponSerial, setAttCouponSerial] = useState('');
   const [attKitBadge, setAttKitBadge] = useState(true);
-  const [attRoomEntry, setAttRoomEntry] = useState(true);
+  const [attRoomEntry, setAttRoomEntry] = useState(false);
   const [attRemarks, setAttRemarks] = useState('');
   const [savingAttendant, setSavingAttendant] = useState(false);
   const [attSearch, setAttSearch] = useState('');
@@ -1014,8 +1020,11 @@ export function ReportingVerificationWorkspace({
       setAttSchoolOrOrg('');
       setAttLinkedStudent('');
       setAttLinkedChest('');
+      setAttStudentSearch('');
+      setAttTaggedStudentKey('');
       setAttArrivalTime(getCurrentTimeHHMM());
       setAttCouponSerial('');
+      setAttRoomEntry(false);
       setAttRemarks('');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to register attendant.';
@@ -1062,6 +1071,60 @@ export function ReportingVerificationWorkspace({
     return specific.length > 0 ? specific : [...ALL_OFFICIAL_DPSC_CIRCLES];
   }, [attSubDivId]);
 
+  const isGuardianOrGuide = attType === 'Guardian' || attType === 'Teacher';
+
+  const selectedReportingGroup = useMemo(
+    () => filteredReportingGroups.find((g) => g.key === selectedReportingKey) || null,
+    [filteredReportingGroups, selectedReportingKey]
+  );
+
+  const selectedVerifyGroup = useMemo(
+    () => filteredVerificationGroups.find((g) => g.key === selectedVerifyKey) || null,
+    [filteredVerificationGroups, selectedVerifyKey]
+  );
+
+  const taggableStudentsForAttendant = useMemo(() => {
+    const q = attStudentSearch.trim().toLowerCase();
+    return uniqueParticipants.filter((g) => {
+      if (selectedSubDiv !== 'ALL' && g.primary.panchayatId !== selectedSubDiv) return false;
+      if (!q) return true;
+      const s = g.primary;
+      return (
+        s.fullName.toLowerCase().includes(q) ||
+        (s.chestNumber || '').toLowerCase().includes(q) ||
+        s.schoolName.toLowerCase().includes(q) ||
+        (s.panchayatName || '').toLowerCase().includes(q) ||
+        (s.circleName || '').toLowerCase().includes(q) ||
+        (s.penId || '').toLowerCase().includes(q)
+      );
+    });
+  }, [uniqueParticipants, selectedSubDiv, attStudentSearch]);
+
+  const taggedStudentGroup = useMemo(
+    () => uniqueParticipants.find((g) => g.key === attTaggedStudentKey) || null,
+    [uniqueParticipants, attTaggedStudentKey]
+  );
+
+  const handleSelectTaggedStudent = (key: string) => {
+    setAttTaggedStudentKey(key);
+    if (!key) {
+      setAttLinkedStudent('');
+      setAttLinkedChest('');
+      return;
+    }
+    const found = uniqueParticipants.find((g) => g.key === key);
+    if (!found) return;
+    const s = found.primary;
+    setAttLinkedStudent(s.fullName);
+    setAttLinkedChest(s.chestNumber || '');
+    setAttSubDivId(s.panchayatId);
+    if (s.circleName) setAttCircle(s.circleName);
+    if (s.schoolName) setAttSchoolOrOrg(s.schoolName);
+    if (found.checkin?.roomAllocated && !attRoom.trim()) {
+      setAttRoom(found.checkin.roomAllocated);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Live Reporting Day Header Banner & Role Identity */}
@@ -1084,7 +1147,7 @@ export function ReportingVerificationWorkspace({
             </span>
           </div>
           <p className="text-xs text-ink-muted">
-            Select a Sub-Division to auto-populate its unique participants (multi-event qualifiers appear once). Set arrival time, kit, coupon, allotted room &amp; verification directly inline or save in batch.
+            Select a Sub-Division and pick a participant name from the list to view details and record arrival time, kit, coupon, room &amp; verification.
           </p>
         </div>
 
@@ -1215,293 +1278,314 @@ export function ReportingVerificationWorkspace({
       {/* TAB 1: STUDENT REPORTING & ROOM ENTRY (23/12/2026) */}
       {activeTab === 'student_reporting' && canRegister && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-            <div className="relative flex-1 max-w-md">
-              <Search className="size-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search student, father, chest no, circle, school, or room..."
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-line bg-white text-sm focus:outline-none focus:border-saffron"
-              />
+          {/* Participant Selector Panel */}
+          <div className="rounded-2xl border border-line bg-white p-4 sm:p-5 space-y-4 shadow-sm">
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+              <div>
+                <h3 className="font-display text-base font-extrabold text-ochre-deep">
+                  Select Participant
+                </h3>
+                <p className="text-xs text-ink-muted">
+                  Choose a participant from the list below to view details and update arrival time, kit, coupon &amp; room.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: `All (${stats.total})` },
+                    { id: 'pending', label: 'Not Reported' },
+                    { id: 'registered', label: 'Reported' },
+                    { id: 'room_allowed', label: 'Room Allowed' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setStatusFilter(f.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                      statusFilter === f.id
+                        ? 'bg-saffron text-white'
+                        : 'bg-surface border border-line text-ink-muted hover:text-ochre-deep'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  { id: 'all', label: 'All Unique' },
-                  { id: 'pending', label: 'Not Reported' },
-                  { id: 'registered', label: 'Reported' },
-                  { id: 'room_allowed', label: 'Room Allowed' },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setStatusFilter(f.id)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
-                    statusFilter === f.id
-                      ? 'bg-saffron text-white'
-                      : 'bg-white border border-line text-ink-muted hover:text-ochre-deep'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </div>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+              <div className="md:col-span-5">
+                <label className="block text-xs font-bold text-ochre-deep mb-1">
+                  Search List (Optional)
+                </label>
+                <div className="relative">
+                  <Search className="size-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Type name, chest no, school, or BSP ID…"
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
+                  />
+                </div>
+              </div>
 
-          {dirtyReportingGroups.length > 0 && (
-            <div className="sticky top-2 z-20 rounded-xl border border-saffron/50 bg-saffron-soft px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
-              <p className="text-xs sm:text-sm font-bold text-ochre-deep">
-                {dirtyReportingGroups.length} participant(s) have unsaved arrival / kit / coupon / room updates
-              </p>
-              <div className="flex items-center gap-2">
+              <div className="md:col-span-6">
+                <label htmlFor="reporting-participant-select" className="block text-xs font-bold text-ochre-deep mb-1">
+                  Participant Name ({filteredReportingGroups.length} available)
+                </label>
+                <select
+                  id="reporting-participant-select"
+                  value={selectedReportingGroup ? selectedReportingGroup.key : ''}
+                  onChange={(e) => setSelectedReportingKey(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-line bg-white text-sm font-semibold text-ochre-deep focus:outline-none focus:border-saffron"
+                >
+                  <option value="">-- Select a participant name --</option>
+                  {filteredReportingGroups.map((g) => {
+                    const s = g.primary;
+                    const c = g.checkin;
+                    return (
+                      <option key={g.key} value={g.key}>
+                        {s.chestNumber ? `[#${s.chestNumber}] ` : ''}
+                        {s.fullName} — {s.schoolName} ({s.panchayatName})
+                        {c?.registered ? ' · Reported' : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div className="md:col-span-1 flex justify-end">
                 <button
                   type="button"
-                  disabled={savingAllReporting}
-                  onClick={() => setReportingDrafts({})}
-                  className="px-3 py-1.5 rounded-lg border border-line bg-white text-xs font-bold text-ink-muted hover:text-ochre-deep cursor-pointer"
+                  disabled={!selectedReportingKey && !searchQuery}
+                  onClick={() => {
+                    setSelectedReportingKey('');
+                    setSearchQuery('');
+                  }}
+                  className="w-full md:w-auto px-3 py-2.5 rounded-xl border border-line bg-surface text-xs font-bold text-ink-muted hover:text-ochre-deep disabled:opacity-40 cursor-pointer"
                 >
-                  Discard
-                </button>
-                <button
-                  type="button"
-                  disabled={savingAllReporting}
-                  onClick={() => void handleSaveAllReportingRows()}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-saffron text-white text-xs font-bold hover:bg-saffron-hover disabled:opacity-60 cursor-pointer"
-                >
-                  <Save className="size-3.5" />
-                  {savingAllReporting ? 'Saving...' : `Save All (${dirtyReportingGroups.length})`}
+                  Clear
                 </button>
               </div>
             </div>
-          )}
-
-          <div className="rounded-2xl border border-line bg-white overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                <thead>
-                  <tr className="bg-surface border-b border-line text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-                    <th className="py-3 px-3">Unique Student</th>
-                    <th className="py-3 px-3">Sub-Div / Circle</th>
-                    <th className="py-3 px-3">Arrival Time</th>
-                    <th className="py-3 px-3">Kit / Coupon Issued</th>
-                    <th className="py-3 px-3">Allotted Room</th>
-                    <th className="py-3 px-3">Room Entry</th>
-                    <th className="py-3 px-3 text-right">Save / More</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {filteredReportingGroups.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="py-10 text-center text-ink-muted">
-                        No unique participants match your current Sub-Division or search filter.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredReportingGroups.map((g) => {
-                      const s = g.primary;
-                      const c = g.checkin;
-                      const draft = getReportingDraft(g);
-                      const isDirty = Boolean(reportingDrafts[g.key]);
-                      const isSaving = savingReportingKey === g.key || (savingAllReporting && isDirty);
-                      const subRooms = roomOptionsForSubDiv(s.panchayatId);
-                      const eventLabels = g.eventIds
-                        .map((id) => eventNameMap.get(id) || id)
-                        .join(', ');
-                      const roomOptions = subRooms.map((r) => `${r.buildingOrBlock} - Room ${r.roomNumber}`);
-                      const hasCustomRoom = Boolean(draft.roomAllocated) && !roomOptions.includes(draft.roomAllocated);
-
-                      return (
-                        <tr
-                          key={g.key}
-                          className={`transition-colors align-top ${
-                            isDirty ? 'bg-saffron-soft/35' : 'hover:bg-canvas/70'
-                          }`}
-                        >
-                          <td className="py-3 px-3">
-                            <div className="flex items-start gap-2.5">
-                              {s.photoDataUrl ? (
-                                <img
-                                  src={s.photoDataUrl}
-                                  alt={s.fullName}
-                                  loading="lazy"
-                                  decoding="async"
-                                  className="size-9 rounded-lg object-cover border border-line shrink-0 bg-surface"
-                                />
-                              ) : (
-                                <div className="size-9 rounded-lg bg-saffron-soft text-ochre-deep font-extrabold text-xs flex items-center justify-center shrink-0">
-                                  {s.fullName.slice(0, 2).toUpperCase()}
-                                </div>
-                              )}
-                              <div className="min-w-0 space-y-0.5">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <p className="font-bold text-ochre-deep">{s.fullName}</p>
-                                  {g.eventIds.length > 1 && (
-                                    <span
-                                      title={eventLabels}
-                                      className="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold"
-                                    >
-                                      {g.eventIds.length} Events
-                                    </span>
-                                  )}
-                                  {c?.registered && !isDirty && (
-                                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
-                                      Reported
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-[11px] text-ink-muted truncate max-w-[240px]">
-                                  {s.chestNumber ? `#${s.chestNumber}` : 'No Chest'} · Grp {s.groupCode} ({s.gender}) · {s.schoolName}
-                                </p>
-                                {eventLabels && (
-                                  <p className="text-[10px] text-ink-muted truncate max-w-[240px]" title={eventLabels}>
-                                    {eventLabels}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            <p className="font-semibold text-ink text-xs">{s.panchayatName}</p>
-                            <p className="text-[11px] text-ink-muted">{s.circleName || '—'}</p>
-                          </td>
-                          <td className="py-3 px-3">
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="time"
-                                aria-label={`Arrival time for ${s.fullName}`}
-                                value={draft.arrivalTime}
-                                onChange={(e) => updateReportingDraft(g, { arrivalTime: e.target.value })}
-                                className="px-2 py-1 rounded-lg border border-line bg-white text-xs font-mono w-[112px] focus:outline-none focus:border-saffron"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => updateReportingDraft(g, { arrivalTime: getCurrentTimeHHMM() })}
-                                className="px-2 py-1 rounded-lg bg-saffron-soft text-ochre-deep text-[11px] font-bold hover:bg-saffron hover:text-white cursor-pointer"
-                              >
-                                Now
-                              </button>
-                            </div>
-                          </td>
-                          <td className="py-3 px-3">
-                            <div className="space-y-1.5">
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => updateReportingDraft(g, { sportsKitDistributed: !draft.sportsKitDistributed })}
-                                  className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
-                                    draft.sportsKitDistributed
-                                      ? 'bg-emerald-600 text-white border-emerald-600'
-                                      : 'bg-surface text-ink-muted border-line hover:border-saffron'
-                                  }`}
-                                >
-                                  Kit: {draft.sportsKitDistributed ? 'Yes' : 'No'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => updateReportingDraft(g, { foodCouponDistributed: !draft.foodCouponDistributed })}
-                                  className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
-                                    draft.foodCouponDistributed
-                                      ? 'bg-amber-600 text-white border-amber-600'
-                                      : 'bg-surface text-ink-muted border-line hover:border-saffron'
-                                  }`}
-                                >
-                                  Coupon: {draft.foodCouponDistributed ? 'Yes' : 'No'}
-                                </button>
-                              </div>
-                              {draft.foodCouponDistributed && (
-                                <input
-                                  type="text"
-                                  value={draft.couponSerial}
-                                  onChange={(e) => updateReportingDraft(g, { couponSerial: e.target.value })}
-                                  placeholder="Coupon SL (optional)"
-                                  className="w-full min-w-[130px] max-w-[160px] px-2 py-1 rounded-lg border border-line bg-white text-[11px] font-mono focus:outline-none focus:border-saffron"
-                                />
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-3 px-3">
-                            {subRooms.length > 0 ? (
-                              <select
-                                aria-label={`Allotted room for ${s.fullName}`}
-                                value={draft.roomAllocated}
-                                onChange={(e) => updateReportingDraft(g, { roomAllocated: e.target.value })}
-                                className="px-2 py-1.5 rounded-lg border border-line bg-white text-xs max-w-[190px] w-full focus:outline-none focus:border-saffron"
-                              >
-                                <option value="">Select Room…</option>
-                                {hasCustomRoom && (
-                                  <option value={draft.roomAllocated}>{draft.roomAllocated}</option>
-                                )}
-                                {subRooms.map((r) => {
-                                  const label = `${r.buildingOrBlock} - Room ${r.roomNumber}`;
-                                  return (
-                                    <option key={r.id} value={label}>
-                                      {label} ({r.genderRestriction})
-                                    </option>
-                                  );
-                                })}
-                              </select>
-                            ) : (
-                              <input
-                                type="text"
-                                aria-label={`Allotted room for ${s.fullName}`}
-                                value={draft.roomAllocated}
-                                onChange={(e) => updateReportingDraft(g, { roomAllocated: e.target.value })}
-                                placeholder="e.g. Block A - 102"
-                                className="px-2 py-1.5 rounded-lg border border-line bg-white text-xs w-[145px] focus:outline-none focus:border-saffron"
-                              />
-                            )}
-                          </td>
-                          <td className="py-3 px-3">
-                            <button
-                              type="button"
-                              onClick={() => updateReportingDraft(g, { roomEntryAllowed: !draft.roomEntryAllowed })}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors whitespace-nowrap ${
-                                draft.roomEntryAllowed
-                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                  : 'bg-surface text-ink-muted border-line hover:border-emerald-400'
-                              }`}
-                            >
-                              <DoorOpen className="size-3.5" />
-                              {draft.roomEntryAllowed ? 'Allowed' : 'Pending'}
-                            </button>
-                          </td>
-                          <td className="py-3 px-3 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={isSaving}
-                                onClick={() => void handleSaveInlineReportingRow(g)}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
-                                  isDirty
-                                    ? 'bg-saffron text-white hover:bg-saffron-hover shadow-sm'
-                                    : 'bg-surface border border-line text-ochre-deep hover:border-saffron'
-                                }`}
-                              >
-                                <Save className="size-3.5" />
-                                {isSaving ? 'Saving…' : isDirty ? 'Save' : c?.registered ? 'Saved' : 'Save'}
-                              </button>
-                              <button
-                                type="button"
-                                title="Open detailed check-in modal (kit notes & remarks)"
-                                onClick={() => openCheckinModal(s)}
-                                className="p-1.5 rounded-lg border border-line bg-white text-ink-muted hover:text-ochre-deep hover:border-saffron cursor-pointer"
-                              >
-                                <Edit3 className="size-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
           </div>
+
+          {!selectedReportingGroup ? (
+            <div className="rounded-2xl border border-dashed border-line bg-white p-10 text-center space-y-2">
+              <ClipboardCheck className="size-8 text-ink-muted mx-auto" />
+              <p className="text-sm font-bold text-ochre-deep">No Participant Selected</p>
+              <p className="text-xs text-ink-muted max-w-md mx-auto">
+                Pick a participant name from the dropdown above to view their full profile and record arrival time, kit, coupon, and room allotment.
+              </p>
+            </div>
+          ) : (() => {
+            const g = selectedReportingGroup;
+            const s = g.primary;
+            const c = g.checkin;
+            const draft = getReportingDraft(g);
+            const isDirty = Boolean(reportingDrafts[g.key]);
+            const isSaving = savingReportingKey === g.key;
+            const subRooms = roomOptionsForSubDiv(s.panchayatId);
+            const eventLabels = g.eventIds.map((id) => eventNameMap.get(id) || id).join(', ');
+            const roomOptions = subRooms.map((r) => `${r.buildingOrBlock} - Room ${r.roomNumber}`);
+            const hasCustomRoom = Boolean(draft.roomAllocated) && !roomOptions.includes(draft.roomAllocated);
+
+            return (
+              <div className="rounded-2xl border border-line bg-white overflow-hidden shadow-sm">
+                {/* Selected Participant Details Header */}
+                <div className="p-5 bg-surface/60 border-b border-line flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    {s.photoDataUrl ? (
+                      <img
+                        src={s.photoDataUrl}
+                        alt={s.fullName}
+                        className="size-16 rounded-xl object-cover border border-line shrink-0 bg-white"
+                      />
+                    ) : (
+                      <div className="size-16 rounded-xl bg-saffron-soft text-ochre-deep font-extrabold text-lg flex items-center justify-center shrink-0">
+                        {s.fullName.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0 space-y-1">
+                      <h4 className="font-display text-lg font-extrabold text-ochre-deep">
+                        {s.fullName}
+                      </h4>
+                      <p className="text-xs text-ink-muted">
+                        {s.chestNumber ? `Chest #${s.chestNumber}` : 'No Chest Assigned'} · Group {s.groupCode} ({s.gender}) · {s.panchayatName}
+                        {s.circleName ? ` · ${s.circleName}` : ''}
+                      </p>
+                      <p className="text-xs text-ink">
+                        <span className="text-ink-muted">School:</span> <span className="font-semibold">{s.schoolName}</span>
+                      </p>
+                      <p className="text-xs text-ink-muted">
+                        Father: <span className="text-ink font-medium">{s.fatherName || '—'}</span> · DOB: <span className="font-mono text-ink font-semibold">{formatDobSlash(s.dob)}</span>
+                        {s.penId ? ` · BSP: ${s.penId}` : ''}
+                      </p>
+                      {eventLabels && (
+                        <p className="text-xs text-ink-muted">
+                          Events ({g.eventIds.length}): <span className="text-ochre-deep font-semibold">{eventLabels}</span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-xs sm:text-right space-y-1 shrink-0">
+                    <p className="font-bold text-ochre-deep">
+                      {c?.registered ? 'Reported on 23 Dec' : 'Not Yet Reported'}
+                    </p>
+                    {c?.arrivalTime && (
+                      <p className="text-emerald-700 font-mono font-semibold">
+                        Arrived: {formatTime24To12(c.arrivalTime)}
+                      </p>
+                    )}
+                    {c?.registeredByName && (
+                      <p className="text-[11px] text-ink-muted">By: {c.registeredByName}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Formalities Form */}
+                <div className="p-5 space-y-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-ochre-deep mb-1">Arrival Time</label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="time"
+                          aria-label={`Arrival time for ${s.fullName}`}
+                          value={draft.arrivalTime}
+                          onChange={(e) => updateReportingDraft(g, { arrivalTime: e.target.value })}
+                          className="flex-1 px-3 py-2 rounded-xl border border-line bg-white text-sm font-mono focus:outline-none focus:border-saffron"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => updateReportingDraft(g, { arrivalTime: getCurrentTimeHHMM() })}
+                          className="px-3 py-2 rounded-xl bg-saffron-soft text-ochre-deep text-xs font-bold hover:bg-saffron hover:text-white cursor-pointer whitespace-nowrap"
+                        >
+                          Now
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-ochre-deep mb-1">Allotted Room</label>
+                      {subRooms.length > 0 ? (
+                        <select
+                          aria-label={`Allotted room for ${s.fullName}`}
+                          value={draft.roomAllocated}
+                          onChange={(e) => updateReportingDraft(g, { roomAllocated: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-line bg-white text-sm focus:outline-none focus:border-saffron"
+                        >
+                          <option value="">Select Room…</option>
+                          {hasCustomRoom && (
+                            <option value={draft.roomAllocated}>{draft.roomAllocated}</option>
+                          )}
+                          {subRooms.map((r) => {
+                            const label = `${r.buildingOrBlock} - Room ${r.roomNumber}`;
+                            return (
+                              <option key={r.id} value={label}>
+                                {label} ({r.genderRestriction})
+                              </option>
+                            );
+                          })}
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          aria-label={`Allotted room for ${s.fullName}`}
+                          value={draft.roomAllocated}
+                          onChange={(e) => updateReportingDraft(g, { roomAllocated: e.target.value })}
+                          placeholder="e.g. Block A - 102"
+                          className="w-full px-3 py-2 rounded-xl border border-line bg-white text-sm focus:outline-none focus:border-saffron"
+                        />
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-ochre-deep mb-1">Room Entry Permission</label>
+                      <button
+                        type="button"
+                        onClick={() => updateReportingDraft(g, { roomEntryAllowed: !draft.roomEntryAllowed })}
+                        className={`w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-sm font-bold border cursor-pointer transition-colors ${
+                          draft.roomEntryAllowed
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-surface text-ink-muted border-line hover:border-emerald-400'
+                        }`}
+                      >
+                        <DoorOpen className="size-4" />
+                        {draft.roomEntryAllowed ? 'Room Entry Allowed' : 'Pending Approval'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-surface/70 border border-line p-4 space-y-3">
+                    <p className="text-xs font-bold text-ochre-deep">Kit &amp; Coupon Distribution</p>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => updateReportingDraft(g, { sportsKitDistributed: !draft.sportsKitDistributed })}
+                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                          draft.sportsKitDistributed
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white text-ink-muted border-line hover:border-saffron'
+                        }`}
+                      >
+                        <PackageCheck className="size-4" />
+                        Sports Kit: {draft.sportsKitDistributed ? 'Issued (Yes)' : 'Not Issued (No)'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateReportingDraft(g, { foodCouponDistributed: !draft.foodCouponDistributed })}
+                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                          draft.foodCouponDistributed
+                            ? 'bg-amber-600 text-white border-amber-600'
+                            : 'bg-white text-ink-muted border-line hover:border-saffron'
+                        }`}
+                      >
+                        <Utensils className="size-4" />
+                        Food Coupon: {draft.foodCouponDistributed ? 'Issued (Yes)' : 'Not Issued (No)'}
+                      </button>
+                    </div>
+                    {draft.foodCouponDistributed && (
+                      <div className="max-w-xs">
+                        <label className="block text-[11px] font-bold text-ink-muted mb-1">
+                          Coupon Serial No. (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={draft.couponSerial}
+                          onChange={(e) => updateReportingDraft(g, { couponSerial: e.target.value })}
+                          placeholder="e.g. FC-23-045"
+                          className="w-full px-3 py-2 rounded-xl border border-line bg-white text-xs font-mono focus:outline-none focus:border-saffron"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-line">
+                    <button
+                      type="button"
+                      onClick={() => openCheckinModal(s)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-line bg-white text-xs font-bold text-ochre-deep hover:border-saffron cursor-pointer"
+                    >
+                      <Edit3 className="size-3.5" />
+                      Add Kit Notes / Remarks
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => void handleSaveInlineReportingRow(g)}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-saffron text-white text-sm font-bold hover:bg-saffron-hover disabled:opacity-60 cursor-pointer"
+                    >
+                      <Save className="size-4" />
+                      {isSaving ? 'Saving…' : isDirty || !c?.registered ? 'Save Reporting Details' : 'Update Reporting Details'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -1529,7 +1613,7 @@ export function ReportingVerificationWorkspace({
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {(
-                ['Teacher', 'Guardian', 'Guest', 'Volunteer', 'Judge', 'Committee Member', 'Official', 'Other'] as const
+                ['Guardian', 'Teacher', 'Guest', 'Volunteer', 'Judge', 'Committee Member', 'Official', 'Other'] as const
               ).map((t) => (
                 <button
                   key={t}
@@ -1541,147 +1625,254 @@ export function ReportingVerificationWorkspace({
                       : 'bg-surface text-ochre-deep border-line hover:border-saffron'
                   }`}
                 >
-                  {t === 'Teacher' ? 'Teacher' : t === 'Committee Member' ? 'Member' : t}
+                  {t === 'Teacher' ? 'Guide / Teacher' : t === 'Committee Member' ? 'Member' : t}
                 </button>
               ))}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-ochre-deep mb-1">Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={attFullName}
-                  onChange={(e) => setAttFullName(e.target.value)}
-                  placeholder="Enter full name"
-                  className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
-                />
-              </div>
+            {isGuardianOrGuide ? (
+              <div className="space-y-3">
+                {/* Step 1: Name & Mobile */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-ochre-deep mb-1">
+                      {attType === 'Guardian' ? 'Guardian Name *' : 'Guide / Teacher Name *'}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={attFullName}
+                      onChange={(e) => setAttFullName(e.target.value)}
+                      placeholder="Enter full name"
+                      className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-ochre-deep mb-1">Mobile Number *</label>
+                    <input
+                      type="tel"
+                      required
+                      value={attPhone}
+                      onChange={(e) => setAttPhone(e.target.value)}
+                      placeholder="10-digit mobile number"
+                      className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
+                    />
+                  </div>
+                </div>
 
-              <div>
-                <label className="block text-xs font-bold text-ochre-deep mb-1">Phone Number</label>
-                <input
-                  type="tel"
-                  value={attPhone}
-                  onChange={(e) => setAttPhone(e.target.value)}
-                  placeholder="10-digit mobile"
-                  className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-ochre-deep mb-1">Arrival Time *</label>
-                <div className="flex gap-1.5">
-                  <input
-                    type="time"
-                    required
-                    value={attArrivalTime}
-                    onChange={(e) => setAttArrivalTime(e.target.value)}
-                    className="flex-1 px-2.5 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setAttArrivalTime(getCurrentTimeHHMM())}
-                    className="px-2.5 py-2 rounded-xl bg-saffron-soft text-ochre-deep text-xs font-bold hover:bg-saffron hover:text-white cursor-pointer"
+                {/* Step 2: Tag Concerned Student */}
+                <div className="rounded-xl bg-surface/70 border border-line p-3 space-y-2.5">
+                  <label className="block text-xs font-bold text-ochre-deep">
+                    Tag Concerned Student *
+                  </label>
+                  <div className="relative">
+                    <Search className="size-3.5 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={attStudentSearch}
+                      onChange={(e) => setAttStudentSearch(e.target.value)}
+                      placeholder="Search student name, chest no, or school…"
+                      className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-line bg-white text-xs focus:outline-none focus:border-saffron"
+                    />
+                  </div>
+                  <select
+                    value={attTaggedStudentKey}
+                    onChange={(e) => handleSelectTaggedStudent(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-line bg-white text-xs font-semibold text-ochre-deep focus:outline-none focus:border-saffron"
                   >
-                    Now
-                  </button>
+                    <option value="">-- Select concerned student ({taggableStudentsForAttendant.length}) --</option>
+                    {taggableStudentsForAttendant.map((g) => (
+                      <option key={g.key} value={g.key}>
+                        {g.primary.chestNumber ? `[#${g.primary.chestNumber}] ` : ''}
+                        {g.primary.fullName} — {g.primary.schoolName} ({g.primary.panchayatName})
+                      </option>
+                    ))}
+                  </select>
+                  {taggedStudentGroup ? (
+                    <div className="flex items-center justify-between gap-2 text-xs pt-1 border-t border-line">
+                      <div className="min-w-0">
+                        <p className="font-bold text-ochre-deep truncate">
+                          {taggedStudentGroup.primary.fullName}
+                          {taggedStudentGroup.primary.chestNumber ? ` · #${taggedStudentGroup.primary.chestNumber}` : ''}
+                        </p>
+                        <p className="text-[11px] text-ink-muted truncate">
+                          {taggedStudentGroup.primary.schoolName} · {taggedStudentGroup.primary.panchayatName}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTaggedStudent('')}
+                        className="text-[11px] font-bold text-saffron hover:underline shrink-0 cursor-pointer"
+                      >
+                        Change
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-ink-muted">
+                      Selecting a student automatically tags their Sub-Division, School, Chest No. &amp; Room.
+                    </p>
+                  )}
+                </div>
+
+                {/* Step 3: Time & Room */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-ochre-deep mb-1">Arrival Time *</label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="time"
+                        required
+                        value={attArrivalTime}
+                        onChange={(e) => setAttArrivalTime(e.target.value)}
+                        className="flex-1 px-2.5 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setAttArrivalTime(getCurrentTimeHHMM())}
+                        className="px-2.5 py-2 rounded-xl bg-saffron-soft text-ochre-deep text-xs font-bold hover:bg-saffron hover:text-white cursor-pointer"
+                      >
+                        Now
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-ochre-deep mb-1">Room Allocation (Optional)</label>
+                    <input
+                      type="text"
+                      value={attRoom}
+                      onChange={(e) => setAttRoom(e.target.value)}
+                      placeholder="Auto-fills from student or type"
+                      list="attendant-room-suggestions"
+                      className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
+                    />
+                    <datalist id="attendant-room-suggestions">
+                      {roomOptionsForSubDiv(attSubDivId).map((r) => (
+                        <option
+                          key={r.id}
+                          value={`${r.buildingOrBlock} - Room ${r.roomNumber} (${r.subDivisionName})`}
+                        />
+                      ))}
+                    </datalist>
+                  </div>
                 </div>
               </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-ochre-deep mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={attFullName}
+                    onChange={(e) => setAttFullName(e.target.value)}
+                    placeholder="Enter full name"
+                    className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-xs font-bold text-ochre-deep mb-1">Sub-Division</label>
-                <select
-                  value={attSubDivId}
-                  onChange={(e) => {
-                    setAttSubDivId(e.target.value);
-                    setAttCircle('');
-                  }}
-                  className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
-                >
-                  {assignedSubDivision === 'ALL' && <option value="ALL">District / All Sub-Divisions</option>}
-                  {availableSubDivisions.map((sd) => (
-                    <option key={sd.id} value={sd.id}>
-                      {sd.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                <div>
+                  <label className="block text-xs font-bold text-ochre-deep mb-1">Phone Number</label>
+                  <input
+                    type="tel"
+                    value={attPhone}
+                    onChange={(e) => setAttPhone(e.target.value)}
+                    placeholder="10-digit mobile"
+                    className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-xs font-bold text-ochre-deep mb-1">Circle (Optional)</label>
-                <select
-                  value={attCircle}
-                  onChange={(e) => setAttCircle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
-                >
-                  <option value="">-- Select Circle --</option>
-                  {attendantCircles.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-ochre-deep mb-1">
-                  School / Organisation / Designation
-                </label>
-                <input
-                  type="text"
-                  value={attSchoolOrOrg}
-                  onChange={(e) => setAttSchoolOrOrg(e.target.value)}
-                  placeholder="e.g. Escort Teacher - ABC Primary School, or Invited Guest"
-                  className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-ochre-deep mb-1">Linked Student (Optional)</label>
-                <input
-                  type="text"
-                  value={attLinkedStudent}
-                  onChange={(e) => setAttLinkedStudent(e.target.value)}
-                  placeholder="Student name"
-                  className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-ochre-deep mb-1">Student Chest No.</label>
-                <input
-                  type="text"
-                  value={attLinkedChest}
-                  onChange={(e) => setAttLinkedChest(e.target.value)}
-                  placeholder="e.g. 104"
-                  className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-ochre-deep mb-1">Room Allocation</label>
-                <input
-                  type="text"
-                  value={attRoom}
-                  onChange={(e) => setAttRoom(e.target.value)}
-                  placeholder="e.g. Main Building - Room 105"
-                  list="attendant-room-suggestions"
-                  className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
-                />
-                <datalist id="attendant-room-suggestions">
-                  {roomOptionsForSubDiv(attSubDivId).map((r) => (
-                    <option
-                      key={r.id}
-                      value={`${r.buildingOrBlock} - Room ${r.roomNumber} (${r.subDivisionName})`}
+                <div>
+                  <label className="block text-xs font-bold text-ochre-deep mb-1">Arrival Time *</label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="time"
+                      required
+                      value={attArrivalTime}
+                      onChange={(e) => setAttArrivalTime(e.target.value)}
+                      className="flex-1 px-2.5 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
                     />
-                  ))}
-                </datalist>
+                    <button
+                      type="button"
+                      onClick={() => setAttArrivalTime(getCurrentTimeHHMM())}
+                      className="px-2.5 py-2 rounded-xl bg-saffron-soft text-ochre-deep text-xs font-bold hover:bg-saffron hover:text-white cursor-pointer"
+                    >
+                      Now
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-ochre-deep mb-1">Sub-Division</label>
+                  <select
+                    value={attSubDivId}
+                    onChange={(e) => {
+                      setAttSubDivId(e.target.value);
+                      setAttCircle('');
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
+                  >
+                    {assignedSubDivision === 'ALL' && <option value="ALL">District / All Sub-Divisions</option>}
+                    {availableSubDivisions.map((sd) => (
+                      <option key={sd.id} value={sd.id}>
+                        {sd.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-ochre-deep mb-1">Circle (Optional)</label>
+                  <select
+                    value={attCircle}
+                    onChange={(e) => setAttCircle(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
+                  >
+                    <option value="">-- Select Circle --</option>
+                    {attendantCircles.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-ochre-deep mb-1">
+                    School / Organisation / Designation
+                  </label>
+                  <input
+                    type="text"
+                    value={attSchoolOrOrg}
+                    onChange={(e) => setAttSchoolOrOrg(e.target.value)}
+                    placeholder="e.g. Invited Guest / District Official"
+                    className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-ochre-deep mb-1">Room Allocation</label>
+                  <input
+                    type="text"
+                    value={attRoom}
+                    onChange={(e) => setAttRoom(e.target.value)}
+                    placeholder="e.g. Main Building - Room 105"
+                    list="attendant-room-suggestions"
+                    className="w-full px-3 py-2 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-saffron"
+                  />
+                  <datalist id="attendant-room-suggestions">
+                    {roomOptionsForSubDiv(attSubDivId).map((r) => (
+                      <option
+                        key={r.id}
+                        value={`${r.buildingOrBlock} - Room ${r.roomNumber} (${r.subDivisionName})`}
+                      />
+                    ))}
+                  </datalist>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="rounded-xl bg-surface border border-line p-3 space-y-2.5">
+              <p className="text-[11px] font-bold text-ink-muted">Formalities (Kit, Coupon &amp; Entry)</p>
               <div className="flex flex-wrap items-center gap-4">
                 <label className="inline-flex items-center gap-2 text-xs font-bold text-ochre-deep cursor-pointer">
                   <input
@@ -1735,7 +1926,9 @@ export function ReportingVerificationWorkspace({
               className="w-full py-2.5 px-4 rounded-xl bg-saffron text-white font-bold text-sm hover:bg-saffron-hover disabled:opacity-60 transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <Plus className="size-4" />
-              {savingAttendant ? 'Saving Registration...' : `Register ${attType} for ${REPORTING_DAY_LABEL}`}
+              {savingAttendant
+                ? 'Saving Registration...'
+                : `Register ${attType === 'Teacher' ? 'Guide / Teacher' : attType} for ${REPORTING_DAY_LABEL}`}
             </button>
           </form>
 
@@ -1900,254 +2093,291 @@ export function ReportingVerificationWorkspace({
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-            <div className="relative flex-1 max-w-md">
-              <Search className="size-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={verifySearch}
-                onChange={(e) => setVerifySearch(e.target.value)}
-                placeholder="Search student name, father's name, chest no, school, or verifier..."
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-line bg-white text-sm focus:outline-none focus:border-emerald-600"
-              />
+          {/* Participant Selector Panel */}
+          <div className="rounded-2xl border border-line bg-white p-4 sm:p-5 space-y-4 shadow-sm">
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+              <div>
+                <h3 className="font-display text-base font-extrabold text-ochre-deep">
+                  Select Participant to Verify
+                </h3>
+                <p className="text-xs text-ink-muted">
+                  Choose a participant name from the list to view their Father’s Name, DOB &amp; complete 3-point document verification.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: `All (${stats.total})` },
+                    { id: 'registered_only', label: 'Reported Only' },
+                    { id: 'pending_verify', label: 'Pending' },
+                    { id: 'verified', label: 'Verified' },
+                    { id: 'discrepancy', label: 'Discrepancy' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setVerifyFilter(f.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap ${
+                      verifyFilter === f.id
+                        ? 'bg-emerald-700 text-white'
+                        : 'bg-surface border border-line text-ink-muted hover:text-ochre-deep'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  { id: 'all', label: 'All Unique' },
-                  { id: 'registered_only', label: 'Reported Only' },
-                  { id: 'pending_verify', label: 'Pending' },
-                  { id: 'verified', label: 'Verified' },
-                  { id: 'discrepancy', label: 'Discrepancy' },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setVerifyFilter(f.id)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                    verifyFilter === f.id
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-white border border-line text-ink-muted hover:text-ochre-deep'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </div>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+              <div className="md:col-span-5">
+                <label className="block text-xs font-bold text-ochre-deep mb-1">
+                  Search List (Optional)
+                </label>
+                <div className="relative">
+                  <Search className="size-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={verifySearch}
+                    onChange={(e) => setVerifySearch(e.target.value)}
+                    placeholder="Type student name, father's name, chest no…"
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-line bg-canvas/40 text-sm focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+              </div>
 
-          {dirtyVerifyGroups.length > 0 && (
-            <div className="sticky top-2 z-20 rounded-xl border border-emerald-400 bg-emerald-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
-              <p className="text-xs sm:text-sm font-bold text-emerald-950">
-                {dirtyVerifyGroups.length} participant(s) have unsaved verification updates
-              </p>
-              <div className="flex items-center gap-2">
+              <div className="md:col-span-6">
+                <label htmlFor="verify-participant-select" className="block text-xs font-bold text-ochre-deep mb-1">
+                  Participant Name ({filteredVerificationGroups.length} available)
+                </label>
+                <select
+                  id="verify-participant-select"
+                  value={selectedVerifyGroup ? selectedVerifyGroup.key : ''}
+                  onChange={(e) => setSelectedVerifyKey(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-line bg-white text-sm font-semibold text-ochre-deep focus:outline-none focus:border-emerald-600"
+                >
+                  <option value="">-- Select a participant name --</option>
+                  {filteredVerificationGroups.map((g) => {
+                    const s = g.primary;
+                    const c = g.checkin;
+                    const statusLabel =
+                      c?.verificationStatus === 'verified'
+                        ? ' · Verified'
+                        : c?.verificationStatus === 'discrepancy'
+                          ? ' · Discrepancy'
+                          : '';
+                    return (
+                      <option key={g.key} value={g.key}>
+                        {s.chestNumber ? `[#${s.chestNumber}] ` : ''}
+                        {s.fullName} — {s.schoolName} ({s.panchayatName}){statusLabel}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div className="md:col-span-1 flex justify-end">
                 <button
                   type="button"
-                  disabled={savingAllVerify}
-                  onClick={() => setVerifyDrafts({})}
-                  className="px-3 py-1.5 rounded-lg border border-line bg-white text-xs font-bold text-ink-muted hover:text-ochre-deep cursor-pointer"
+                  disabled={!selectedVerifyKey && !verifySearch}
+                  onClick={() => {
+                    setSelectedVerifyKey('');
+                    setVerifySearch('');
+                  }}
+                  className="w-full md:w-auto px-3 py-2.5 rounded-xl border border-line bg-surface text-xs font-bold text-ink-muted hover:text-ochre-deep disabled:opacity-40 cursor-pointer"
                 >
-                  Discard
-                </button>
-                <button
-                  type="button"
-                  disabled={savingAllVerify}
-                  onClick={() => void handleSaveAllVerifyRows()}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
-                >
-                  <Save className="size-3.5" />
-                  {savingAllVerify ? 'Saving...' : `Save All (${dirtyVerifyGroups.length})`}
+                  Clear
                 </button>
               </div>
             </div>
-          )}
-
-          <div className="rounded-2xl border border-line bg-white overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                <thead>
-                  <tr className="bg-surface border-b border-line text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-                    <th className="py-3 px-3">Unique Student</th>
-                    <th className="py-3 px-3">Father’s Name &amp; DOB</th>
-                    <th className="py-3 px-3">Sub-Div / Circle</th>
-                    <th className="py-3 px-3">3-Point Inline Check</th>
-                    <th className="py-3 px-3">Status &amp; Remarks</th>
-                    <th className="py-3 px-3 text-right">Save / Edit</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {filteredVerificationGroups.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="py-10 text-center text-ink-muted">
-                        No unique participants match your current Sub-Division or verification filter.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredVerificationGroups.map((g) => {
-                      const s = g.primary;
-                      const c = g.checkin;
-                      const isRegistered = g.anyRegistered;
-                      const canEditRowInline = isRegistered || mode === 'admin';
-                      const draft = getVerifyDraft(g);
-                      const isDirty = Boolean(verifyDrafts[g.key]);
-                      const isSaving = savingVerifyKey === g.key || (savingAllVerify && isDirty);
-
-                      return (
-                        <tr
-                          key={g.key}
-                          className={`transition-colors align-top ${
-                            isDirty ? 'bg-emerald-50/50' : 'hover:bg-canvas/70'
-                          }`}
-                        >
-                          <td className="py-3 px-3">
-                            <div className="flex items-start gap-2.5">
-                              {s.photoDataUrl ? (
-                                <img
-                                  src={s.photoDataUrl}
-                                  alt={s.fullName}
-                                  loading="lazy"
-                                  decoding="async"
-                                  className="size-9 rounded-lg object-cover border border-line shrink-0 bg-surface"
-                                />
-                              ) : (
-                                <div className="size-9 rounded-lg bg-emerald-50 text-emerald-800 font-extrabold text-xs flex items-center justify-center shrink-0">
-                                  {s.fullName.slice(0, 2).toUpperCase()}
-                                </div>
-                              )}
-                              <div className="space-y-0.5">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <p className="font-bold text-ochre-deep">{s.fullName}</p>
-                                  {g.eventIds.length > 1 && (
-                                    <span className="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold">
-                                      {g.eventIds.length} Events
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-[11px] text-ink-muted">
-                                  {s.chestNumber ? `Chest #${s.chestNumber}` : 'No Chest'} · Grp {s.groupCode} ({s.gender})
-                                </p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="py-3 px-3">
-                            <p className="font-semibold text-ink text-xs">{s.fatherName || '—'}</p>
-                            <p className="font-mono font-bold text-ochre-deep text-xs">{formatDobSlash(s.dob)}</p>
-                          </td>
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            <p className="font-semibold text-ink text-xs">{s.panchayatName}</p>
-                            <p className="text-[11px] text-ink-muted">{s.circleName || s.schoolName}</p>
-                          </td>
-                          <td className="py-3 px-3">
-                            {canEditRowInline ? (
-                              <div className="flex flex-wrap items-center gap-2">
-                                <label className="inline-flex items-center gap-1 text-[11px] font-bold text-ochre-deep cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={draft.nameVerified}
-                                    onChange={(e) => updateVerifyDraft(g, { nameVerified: e.target.checked })}
-                                    className="size-3.5 accent-emerald-600"
-                                  />
-                                  Name
-                                </label>
-                                <label className="inline-flex items-center gap-1 text-[11px] font-bold text-ochre-deep cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={draft.fatherNameVerified}
-                                    onChange={(e) => updateVerifyDraft(g, { fatherNameVerified: e.target.checked })}
-                                    className="size-3.5 accent-emerald-600"
-                                  />
-                                  Father
-                                </label>
-                                <label className="inline-flex items-center gap-1 text-[11px] font-bold text-ochre-deep cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={draft.dobVerified}
-                                    onChange={(e) => updateVerifyDraft(g, { dobVerified: e.target.checked })}
-                                    className="size-3.5 accent-emerald-600"
-                                  />
-                                  DOB
-                                </label>
-                              </div>
-                            ) : (
-                              <span className="text-[11px] text-ink-muted">Register at Desk first</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3">
-                            <div className="space-y-1">
-                              <select
-                                disabled={!canEditRowInline}
-                                aria-label={`Verification status for ${s.fullName}`}
-                                value={draft.verificationStatus}
-                                onChange={(e) =>
-                                  updateVerifyDraft(g, { verificationStatus: e.target.value as VerificationStatus })
-                                }
-                                className={`px-2 py-1 rounded-lg border text-xs font-bold focus:outline-none disabled:opacity-50 ${
-                                  draft.verificationStatus === 'verified'
-                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                                    : draft.verificationStatus === 'discrepancy'
-                                      ? 'bg-rose-50 border-rose-300 text-rose-800'
-                                      : 'bg-white border-line text-ink'
-                                }`}
-                              >
-                                <option value="pending">Pending</option>
-                                <option value="verified">Verified</option>
-                                <option value="discrepancy">Discrepancy</option>
-                              </select>
-                              <input
-                                type="text"
-                                disabled={!canEditRowInline}
-                                value={draft.verificationRemarks}
-                                onChange={(e) => updateVerifyDraft(g, { verificationRemarks: e.target.value })}
-                                placeholder="Remarks (optional)"
-                                className="w-full min-w-[140px] max-w-[190px] px-2 py-1 rounded-lg border border-line bg-white text-[11px] focus:outline-none focus:border-emerald-600 disabled:opacity-50"
-                              />
-                              {c?.verifiedByName && (
-                                <p className="text-[10px] text-ink-muted">By: {c.verifiedByName}</p>
-                              )}
-                              {c?.adminCorrectionNote && (
-                                <p className="text-[10px] text-saffron font-semibold max-w-[190px] truncate">
-                                  Admin Edit: {c.adminCorrectionNote}
-                                </p>
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-3 px-3 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={!canEditRowInline || isSaving}
-                                onClick={() => void handleSaveInlineVerifyRow(g)}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                                  isDirty
-                                    ? 'bg-emerald-700 text-white hover:bg-emerald-800 shadow-sm'
-                                    : 'bg-surface border border-line text-emerald-800 hover:border-emerald-500'
-                                }`}
-                              >
-                                <Save className="size-3.5" />
-                                {isSaving ? 'Saving…' : isDirty ? 'Save' : c?.verificationStatus === 'verified' ? 'Verified' : 'Save'}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={!canEditRowInline}
-                                title={canEditStudentIdentity ? 'Open modal to edit Name / Father / DOB' : 'Open full verification modal'}
-                                onClick={() => openVerifyModal(s)}
-                                className="p-1.5 rounded-lg border border-line bg-white text-ink-muted hover:text-emerald-700 hover:border-emerald-500 disabled:opacity-40 cursor-pointer"
-                              >
-                                <UserCheck className="size-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
           </div>
+
+          {!selectedVerifyGroup ? (
+            <div className="rounded-2xl border border-dashed border-line bg-white p-10 text-center space-y-2">
+              <BadgeCheck className="size-8 text-ink-muted mx-auto" />
+              <p className="text-sm font-bold text-ochre-deep">No Participant Selected</p>
+              <p className="text-xs text-ink-muted max-w-md mx-auto">
+                Pick a participant name from the dropdown above to inspect Name, Father’s Name &amp; Date of Birth and save verification.
+              </p>
+            </div>
+          ) : (() => {
+            const g = selectedVerifyGroup;
+            const s = g.primary;
+            const c = g.checkin;
+            const isRegistered = g.anyRegistered;
+            const canEditRowInline = isRegistered || mode === 'admin';
+            const draft = getVerifyDraft(g);
+            const isDirty = Boolean(verifyDrafts[g.key]);
+            const isSaving = savingVerifyKey === g.key;
+
+            return (
+              <div className="rounded-2xl border border-line bg-white overflow-hidden shadow-sm">
+                {/* Identity Summary */}
+                <div className="p-5 bg-surface/60 border-b border-line flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    {s.photoDataUrl ? (
+                      <img
+                        src={s.photoDataUrl}
+                        alt={s.fullName}
+                        className="size-16 rounded-xl object-cover border border-line shrink-0 bg-white"
+                      />
+                    ) : (
+                      <div className="size-16 rounded-xl bg-emerald-50 text-emerald-800 font-extrabold text-lg flex items-center justify-center shrink-0">
+                        {s.fullName.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="space-y-1 min-w-0">
+                      <h4 className="font-display text-lg font-extrabold text-ochre-deep">{s.fullName}</h4>
+                      <p className="text-xs text-ink-muted">
+                        {s.chestNumber ? `Chest #${s.chestNumber}` : 'No Chest'} · Group {s.groupCode} ({s.gender}) · {s.panchayatName}
+                        {s.circleName ? ` · ${s.circleName}` : ''}
+                      </p>
+                      <p className="text-xs text-ink">
+                        <span className="text-ink-muted">School:</span> <span className="font-semibold">{s.schoolName}</span>
+                      </p>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-xs">
+                        <span>
+                          <span className="text-ink-muted">Father’s Name:</span>{' '}
+                          <strong className="text-ochre-deep">{s.fatherName || '—'}</strong>
+                        </span>
+                        <span>
+                          <span className="text-ink-muted">Date of Birth:</span>{' '}
+                          <strong className="font-mono text-ochre-deep">{formatDobSlash(s.dob)}</strong>
+                        </span>
+                        {s.penId && (
+                          <span>
+                            <span className="text-ink-muted">BSP ID:</span>{' '}
+                            <strong className="font-mono text-ink">{s.penId}</strong>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-xs sm:text-right space-y-1 shrink-0">
+                    <p className="font-bold text-emerald-800">
+                      {c?.verificationStatus === 'verified'
+                        ? 'Document Verified'
+                        : c?.verificationStatus === 'discrepancy'
+                          ? 'Discrepancy Flagged'
+                          : 'Verification Pending'}
+                    </p>
+                    <p className="text-[11px] text-ink-muted">
+                      {isRegistered ? 'Reported at Desk' : 'Not Reported Yet'}
+                    </p>
+                    {c?.verifiedByName && (
+                      <p className="text-[11px] text-ink-muted">Verified by: {c.verifiedByName}</p>
+                    )}
+                    {c?.adminCorrectionNote && (
+                      <p className="text-[11px] text-saffron font-semibold">
+                        Admin Edit: {c.adminCorrectionNote}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* 3-Point Verification Form */}
+                <div className="p-5 space-y-4">
+                  {!canEditRowInline ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                      This participant must be marked as Reported at the Registration Desk first before non-admin verifiers can save verification.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="rounded-xl bg-surface/70 border border-line p-4 space-y-3">
+                        <p className="text-xs font-bold text-ochre-deep">3-Point Original Document Check</p>
+                        <div className="flex flex-wrap gap-5">
+                          <label className="inline-flex items-center gap-2 text-sm font-semibold text-ochre-deep cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={draft.nameVerified}
+                              onChange={(e) => updateVerifyDraft(g, { nameVerified: e.target.checked })}
+                              className="size-4 accent-emerald-600"
+                            />
+                            Name Verified ({s.fullName})
+                          </label>
+                          <label className="inline-flex items-center gap-2 text-sm font-semibold text-ochre-deep cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={draft.fatherNameVerified}
+                              onChange={(e) => updateVerifyDraft(g, { fatherNameVerified: e.target.checked })}
+                              className="size-4 accent-emerald-600"
+                            />
+                            Father’s Name Verified ({s.fatherName || '—'})
+                          </label>
+                          <label className="inline-flex items-center gap-2 text-sm font-semibold text-ochre-deep cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={draft.dobVerified}
+                              onChange={(e) => updateVerifyDraft(g, { dobVerified: e.target.checked })}
+                              className="size-4 accent-emerald-600"
+                            />
+                            DOB Verified ({formatDobSlash(s.dob)})
+                          </label>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
+                        <div className="sm:col-span-4">
+                          <label className="block text-xs font-bold text-ochre-deep mb-1">Verification Status</label>
+                          <select
+                            aria-label={`Verification status for ${s.fullName}`}
+                            value={draft.verificationStatus}
+                            onChange={(e) =>
+                              updateVerifyDraft(g, { verificationStatus: e.target.value as VerificationStatus })
+                            }
+                            className={`w-full px-3 py-2 rounded-xl border text-sm font-bold focus:outline-none ${
+                              draft.verificationStatus === 'verified'
+                                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                                : draft.verificationStatus === 'discrepancy'
+                                  ? 'bg-rose-50 border-rose-300 text-rose-800'
+                                  : 'bg-white border-line text-ink'
+                            }`}
+                          >
+                            <option value="pending">Pending</option>
+                            <option value="verified">Verified</option>
+                            <option value="discrepancy">Discrepancy</option>
+                          </select>
+                        </div>
+                        <div className="sm:col-span-8">
+                          <label className="block text-xs font-bold text-ochre-deep mb-1">Remarks (Optional)</label>
+                          <input
+                            type="text"
+                            value={draft.verificationRemarks}
+                            onChange={(e) => updateVerifyDraft(g, { verificationRemarks: e.target.value })}
+                            placeholder="Note any mismatch or document confirmation…"
+                            className="w-full px-3 py-2 rounded-xl border border-line bg-white text-sm focus:outline-none focus:border-emerald-600"
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-line">
+                    <button
+                      type="button"
+                      disabled={!canEditRowInline}
+                      onClick={() => openVerifyModal(s)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-line bg-white text-xs font-bold text-ochre-deep hover:border-emerald-500 disabled:opacity-40 cursor-pointer"
+                    >
+                      <UserCheck className="size-3.5" />
+                      {canEditStudentIdentity ? 'Edit Name / Father / DOB' : 'Open Full Verification View'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canEditRowInline || isSaving}
+                      onClick={() => void handleSaveInlineVerifyRow(g)}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 text-white text-sm font-bold hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Save className="size-4" />
+                      {isSaving ? 'Saving…' : isDirty || c?.verificationStatus !== 'verified' ? 'Save Verification' : 'Update Verification'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 

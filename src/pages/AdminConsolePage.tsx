@@ -4637,7 +4637,22 @@ export function AdminConsolePage({
                     })
                     .sort((a, b) => (a.chestNumber || '').localeCompare(b.chestNumber || '') || a.fullName.localeCompare(b.fullName));
 
-                  const assignPlace = (place: 'firstPlace' | 'secondPlace' | 'thirdPlace', stu: StudentEntry) => {
+                  const assignPlace = (place: 'firstPlace' | 'secondPlace' | 'thirdPlace', stuId: string) => {
+                    if (!stuId) {
+                      setResultDraft((prev) => ({
+                        ...prev,
+                        [place]: {
+                          ...prev[place],
+                          chestNumber: '',
+                          studentName: '',
+                          schoolName: '',
+                          panchayatName: '',
+                        },
+                      }));
+                      return;
+                    }
+                    const stu = slotParticipants.find((item) => item.id === stuId);
+                    if (!stu) return;
                     setResultDraft((prev) => ({
                       ...prev,
                       [place]: {
@@ -4651,55 +4666,52 @@ export function AdminConsolePage({
                   };
 
                   return (
-                    <div className="rounded-lg border border-line bg-surface/50 overflow-hidden">
-                      <div className="px-3.5 py-2 border-b border-line flex items-center justify-between gap-2 bg-surface">
+                    <div className="rounded-lg border border-line bg-surface/50 p-3.5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-bold text-ochre-deep">
-                          Approved Participants for This Event ({slotParticipants.length})
+                          Quick Select Winners from Event List ({slotParticipants.length} participants)
                         </span>
-                        <span className="text-[11px] text-ink-muted">Click 1st / 2nd / 3rd to auto-fill</span>
+                        <span className="text-[11px] text-ink-muted">Select 1st, 2nd &amp; 3rd to auto-fill details below</span>
                       </div>
                       {slotParticipants.length === 0 ? (
-                        <p className="p-3 text-xs text-ink-muted">
-                          No submitted participants found for this event slot yet.
+                        <p className="text-xs text-ink-muted">
+                          No submitted participants found for this event slot yet — enter winners manually below.
                         </p>
                       ) : (
-                        <div className="max-h-48 overflow-y-auto divide-y divide-line bg-white">
-                          {slotParticipants.map((stu) => (
-                            <div
-                              key={stu.id}
-                              className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-canvas/60"
-                            >
-                              <div className="min-w-0">
-                                <p className="font-semibold text-ink truncate">
-                                  {stu.chestNumber ? (
-                                    <span className="font-mono text-ochre-deep mr-1.5">#{stu.chestNumber}</span>
-                                  ) : null}
-                                  {stu.fullName}
-                                </p>
-                                <p className="text-[11px] text-ink-muted truncate">
-                                  {stu.schoolName} · {stu.panchayatName}
-                                </p>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                          {(
+                            [
+                              { place: 'firstPlace', label: '1st Place (Gold)' },
+                              { place: 'secondPlace', label: '2nd Place (Silver)' },
+                              { place: 'thirdPlace', label: '3rd Place (Bronze)' },
+                            ] as const
+                          ).map(({ place, label }) => {
+                            const current = resultDraft[place];
+                            const matched = slotParticipants.find((stu) =>
+                              stu.chestNumber && current.chestNumber
+                                ? stu.chestNumber.trim().toUpperCase() === current.chestNumber.trim().toUpperCase()
+                                : Boolean(current.studentName) &&
+                                  stu.fullName.trim().toLowerCase() === current.studentName.trim().toLowerCase()
+                            );
+                            return (
+                              <div key={place} className="space-y-1">
+                                <label className="block text-[11px] font-bold text-ochre-deep">{label}</label>
+                                <select
+                                  value={matched ? matched.id : ''}
+                                  onChange={(e) => assignPlace(place, e.target.value)}
+                                  className="w-full px-2.5 py-2 rounded-lg border border-line bg-white text-xs font-semibold text-ochre-deep focus:outline-none focus:border-saffron"
+                                >
+                                  <option value="">-- Select {label} --</option>
+                                  {slotParticipants.map((stu) => (
+                                    <option key={stu.id} value={stu.id}>
+                                      {stu.chestNumber ? `[#${stu.chestNumber}] ` : ''}
+                                      {stu.fullName} — {stu.panchayatName}
+                                    </option>
+                                  ))}
+                                </select>
                               </div>
-                              <div className="inline-flex items-center gap-1 shrink-0">
-                                {(['firstPlace', 'secondPlace', 'thirdPlace'] as const).map((place, idx) => (
-                                  <button
-                                    key={place}
-                                    type="button"
-                                    onClick={() => assignPlace(place, stu)}
-                                    className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
-                                      idx === 0
-                                        ? 'bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100'
-                                        : idx === 1
-                                          ? 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
-                                          : 'bg-orange-50 border-orange-200 text-orange-900 hover:bg-orange-100'
-                                    }`}
-                                  >
-                                    {idx === 0 ? '1st' : idx === 1 ? '2nd' : '3rd'}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </div>

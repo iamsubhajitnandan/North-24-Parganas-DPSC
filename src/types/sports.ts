@@ -831,3 +831,19 @@ export interface FoodCouponRecord {
   redeemedNote?: string;
 }
 
+export type OfficialNoticeCategory = 'Notice' | 'Circular' | 'Sports' | 'General';
+
+export interface OfficialNoticeRecord {
+  id: string;
+  title: string;
+  date: string;
+  category: OfficialNoticeCategory;
+  description?: string;
+  referenceNo?: string;
+  pdfUrl?: string;
+  isPinned?: boolean;
+  isActive: boolean;
+  updatedBy?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}

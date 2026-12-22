@@ -63,6 +63,7 @@ import {
   type LiveNotice,
   type LiveTickerNotice,
   type NowPlayingMatchRecord,
+  type OfficialNoticeRecord,
   type PanchayatId,
   type PanchayatLockRecord,
   type PortalConfig,
@@ -117,6 +118,7 @@ interface FirebaseContextValue {
   configLoadedFromDb: boolean;
   publishedResults: EventResultRecord[];
   liveNotices: LiveNotice[];
+  dpscNotices: OfficialNoticeRecord[];
   liveTickerNotices: LiveTickerNotice[];
   guestWelcome: GuestWelcomeConfig | null;
   callingDeskAlerts: CallingDeskAlertRecord[];
@@ -156,6 +158,16 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const [configLoadedFromDb, setConfigLoadedFromDb] = useState(false);
   const [publishedResults, setPublishedResults] = useState<EventResultRecord[]>(() => loadCachedPublishedResults());
   const [liveNotices, setLiveNotices] = useState<LiveNotice[]>(() => loadCachedLiveNotices());
+  const [dpscNotices, setDpscNotices] = useState<OfficialNoticeRecord[]>(() => {
+    try {
+      const raw = localStorage.getItem('n24p_dpsc_notices_cache_v1');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as OfficialNoticeRecord[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [liveTickerNotices, setLiveTickerNotices] = useState<LiveTickerNotice[]>(() => loadCachedLiveTickerNotices());
   const [guestWelcome, setGuestWelcome] = useState<GuestWelcomeConfig | null>(() => loadCachedGuestWelcome());
   const [callingDeskAlerts, setCallingDeskAlerts] = useState<CallingDeskAlertRecord[]>(() =>
@@ -550,6 +562,37 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       },
       (err) => {
         console.warn('live_notices listener offline/error (serving cached ticker):', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const q = query(collection(db, 'dpscNotices'), where('isActive', '==', true), limit(100));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<OfficialNoticeRecord, 'id'>) }))
+          .sort((a, b) => {
+            if (Boolean(a.isPinned) !== Boolean(b.isPinned)) {
+              return a.isPinned ? -1 : 1;
+            }
+            const dateDiff = (b.date || '').localeCompare(a.date || '');
+            if (dateDiff !== 0) return dateDiff;
+            const aSec = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+            const bSec = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+            return bSec - aSec;
+          });
+        setDpscNotices(list);
+        try {
+          localStorage.setItem('n24p_dpsc_notices_cache_v1', JSON.stringify(list));
+        } catch {
+          // ignore quota/storage errors
+        }
+      },
+      (err) => {
+        console.warn('dpscNotices listener offline/error (serving cached notices):', err);
       }
     );
     return () => unsub();
@@ -1109,6 +1152,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         configLoadedFromDb,
         publishedResults,
         liveNotices,
+        dpscNotices,
         liveTickerNotices,
         guestWelcome,
         callingDeskAlerts,

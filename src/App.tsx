@@ -118,8 +118,77 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
   return { route: 'home', loginMode: 'admin', scheduleTab: 'schedule' };
 }
 
+function RestrictedSportsNotice({
+  title,
+  onNavigate,
+}: {
+  title: string;
+  onNavigate: (
+    route: AppRoute,
+    refCode?: string,
+    panchayatId?: PanchayatId,
+    loginMode?: 'admin' | 'si',
+    nextScheduleTab?: ScheduleTabMode
+  ) => void;
+}) {
+  return (
+    <section className="mx-auto max-w-2xl px-4 sm:px-6 py-16 sm:py-24">
+      <div className="bg-white border border-line rounded-2xl p-8 sm:p-10 text-center space-y-5">
+        <div className="space-y-1.5">
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-saffron">
+            North 24 Parganas DPSC · Restricted Page
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ochre-deep tracking-tight">
+            {title}
+          </h1>
+          <p className="text-sm text-ink-muted max-w-md mx-auto leading-relaxed">
+            This sports module is restricted to authorised department officials. Public visitors can view Live Results or browse official DPSC notices and downloads on the homepage.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => onNavigate('schedule', undefined, undefined, undefined, 'results')}
+            className="px-5 py-2.5 rounded-xl bg-saffron hover:bg-saffron-hover text-white text-sm font-bold transition-colors cursor-pointer"
+          >
+            Live Results
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('authorized-login')}
+            className="px-5 py-2.5 rounded-xl bg-ochre-deep hover:bg-ochre-dark text-white text-sm font-bold transition-colors cursor-pointer"
+          >
+            Sports Department Login
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('home')}
+            className="px-5 py-2.5 rounded-xl bg-surface hover:bg-saffron-soft border border-line text-ochre-deep text-sm font-semibold transition-colors cursor-pointer"
+          >
+            Back to Home
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function AppShell() {
-  const { authReady, roleLoading, hasAdminConsoleAccess } = useFirebase();
+  const {
+    authReady,
+    roleLoading,
+    hasAdminConsoleAccess,
+    isActiveSubdivisionUser,
+    isActiveJudge,
+    isActiveReportingOfficer,
+    isActiveStaff,
+  } = useFirebase();
+  const isSignedInOfficial =
+    hasAdminConsoleAccess ||
+    isActiveSubdivisionUser ||
+    isActiveJudge ||
+    isActiveReportingOfficer ||
+    isActiveStaff;
   const initialLoc = resolveRouteFromLocation();
   const initialAdminTrigger = isAdminHashLocation();
 
@@ -318,7 +387,12 @@ function AppShell() {
         {activeRoute === 'register' && (
           <RegisterPage initialPanchayatId={preselectedPanchayatId} onNavigate={handleNavigate} />
         )}
-        {activeRoute === 'track' && <TrackPage initialRefCode={trackRefCode} onNavigate={handleNavigate} />}
+        {activeRoute === 'track' &&
+          (isSignedInOfficial ? (
+            <TrackPage initialRefCode={trackRefCode} onNavigate={handleNavigate} />
+          ) : (
+            <RestrictedSportsNotice title="Participant Tracking Restricted" onNavigate={handleNavigate} />
+          ))}
         {activeRoute === 'schedule' && (
           <ScheduleResultsPage
             initialTab={scheduleTab}
@@ -326,7 +400,12 @@ function AppShell() {
             onToggleTvMode={handleToggleTvMode}
           />
         )}
-        {activeRoute === 'guide' && <GuidePage onNavigate={handleNavigate} />}
+        {activeRoute === 'guide' &&
+          (isSignedInOfficial ? (
+            <GuidePage onNavigate={handleNavigate} />
+          ) : (
+            <RestrictedSportsNotice title="Internal Sports Guide Restricted" onNavigate={handleNavigate} />
+          ))}
         {activeRoute === 'staff' && <StaffPortalPage />}
         {activeRoute === 'judges' && <JudgePortalPage />}
         {activeRoute === 'reporting' && <ReportingPortalPage />}
@@ -335,7 +414,7 @@ function AppShell() {
         {activeRoute === 'authorized-login' && <AuthorizedLoginPage onNavigate={handleNavigate} />}
         {activeRoute === 'admin' && <AdminConsolePage initialLoginMode={adminLoginMode} />}
       </main>
-      {!hideChromeForTv && <Footer onNavigate={handleNavigate} />}
+      {!hideChromeForTv && <Footer activeRoute={activeRoute} onNavigate={handleNavigate} />}
       {!hideChromeForTv && (
         <OfflineIndicator
           activeRoute={activeRoute}

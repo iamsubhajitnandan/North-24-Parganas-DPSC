@@ -87,6 +87,7 @@ import { OfficialsManager } from '../components/admin/OfficialsManager';
 import { IdentityCardStudio } from '../components/admin/IdentityCardStudio';
 import { JudgesManagerPanel } from '../components/admin/JudgesManagerPanel';
 import { HomeDignitariesManager } from '../components/admin/HomeDignitariesManager';
+import { DpscNoticesManager } from '../components/admin/DpscNoticesManager';
 import { PreSportsArrangementsPanel } from '../components/admin/PreSportsArrangementsPanel';
 import { ReportingDayManagerPanel } from '../components/admin/ReportingDayManagerPanel';
 import { SchoolModal, StudentModal } from '../components/admin/SchoolStudentModals';
@@ -120,6 +121,7 @@ import {
   type JudgeResultSubmission,
   type LiveNotice,
   type NowPlayingMatchRecord,
+  type OfficialNoticeRecord,
   type PanchayatId,
   type ParticipantAttendanceRecord,
   type PodiumEntry,
@@ -147,6 +149,7 @@ type AdminTab =
   | 'audit'
   | 'clashes'
   | 'activity'
+  | 'dpsc_notices'
   | 'notices'
   | 'pdfs'
   | 'judges'
@@ -214,6 +217,7 @@ export function AdminConsolePage({
   const [allResults, setAllResults] = useState<EventResultRecord[]>([]);
   const [coAdmins, setCoAdmins] = useState<AdminUserRecord[]>([]);
   const [adminLiveNotices, setAdminLiveNotices] = useState<LiveNotice[]>([]);
+  const [adminDpscNotices, setAdminDpscNotices] = useState<OfficialNoticeRecord[]>([]);
   const [districtOfficials, setDistrictOfficials] = useState<DistrictOfficialRecord[]>([]);
   const [homeDignitaries, setHomeDignitaries] = useState<HomeDignitaryRecord[]>([]);
   const [roomAllocations, setRoomAllocations] = useState<RoomAllocationRecord[]>([]);
@@ -451,6 +455,26 @@ export function AdminConsolePage({
           );
         },
         (err) => handleFirestoreError(err, OperationType.LIST, 'liveNotices')
+      ),
+      onSnapshot(
+        query(collection(db, 'dpscNotices'), limit(200)),
+        (snap) => {
+          setAdminDpscNotices(
+            snap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<OfficialNoticeRecord, 'id'>) }))
+              .sort((a, b) => {
+                if (Boolean(a.isPinned) !== Boolean(b.isPinned)) {
+                  return a.isPinned ? -1 : 1;
+                }
+                const dateDiff = (b.date || '').localeCompare(a.date || '');
+                if (dateDiff !== 0) return dateDiff;
+                const aSec = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+                const bSec = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+                return bSec - aSec;
+              })
+          );
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'dpscNotices')
       ),
       onSnapshot(
         collection(db, 'districtOfficials'),
@@ -3474,6 +3498,7 @@ export function AdminConsolePage({
             },
             { id: 'clashes', label: 'Track vs Jump Clash' },
             ...(isAdmin ? [{ id: 'activity' as AdminTab, label: `Activity Logs (${activityLogs.length})` }] : []),
+            { id: 'dpsc_notices', label: `Manage Notices & Info (${adminDpscNotices.length})` },
             { id: 'notices', label: `Live Notices (${adminLiveNotices.filter((n) => n.active).length})` },
             { id: 'pdfs', label: 'PDFs & Certificates' },
             {
@@ -3510,7 +3535,7 @@ export function AdminConsolePage({
                       ? 'bg-saffron text-white hover:bg-saffron-hover'
                       : tab.id === 'app_download'
                         ? 'bg-emerald-50 text-emerald-900 border border-emerald-300 hover:bg-emerald-100'
-                        : tab.id === 'id_cards' || tab.id === 'arrangements' || tab.id === 'reporting_day'
+                        : tab.id === 'id_cards' || tab.id === 'arrangements' || tab.id === 'reporting_day' || tab.id === 'dpsc_notices'
                           ? 'bg-saffron-soft text-ochre-deep border border-saffron/40 hover:bg-saffron/20'
                           : 'text-ink-muted hover:text-ink hover:bg-white'
             }`}
@@ -3885,6 +3910,16 @@ export function AdminConsolePage({
               revertingLogId={revertingLogId}
               onRevertLog={handleRevertActivityLog}
               onRecoverDeletedRef={handleRecoverDeletedRef}
+            />
+          )}
+
+          {/* TAB: OFFICIAL DPSC NOTICES & GENERAL INFO */}
+          {activeTab === 'dpsc_notices' && (
+            <DpscNoticesManager
+              notices={adminDpscNotices}
+              actorLabel={adminActorLabel}
+              onShowToast={(msg) => showToast(msg)}
+              onLogAction={(actionType, title, details) => logAdminAction(actionType, title, details)}
             />
           )}
 

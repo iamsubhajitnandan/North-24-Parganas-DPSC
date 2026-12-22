@@ -1819,5 +1819,42 @@ service cloud.firestore {
         );
       allow delete: if isAdminOrSi() && isValidId(couponCode);
     }
+
+    // 34. Official DPSC North 24 Parganas Notices & Circulars Board (active notices publicly readable; Admin & SI manage)
+    function isValidDpscNotice(data) {
+      return data.keys().hasAll([
+          'title', 'date', 'category', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'date', 'category', 'description', 'referenceNo',
+          'pdfUrl', 'isPinned', 'isActive', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 200
+        && data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.category in ['Notice', 'Circular', 'Sports', 'General']
+        && (!('description' in data) || (data.description is string && data.description.size() <= 600))
+        && (!('referenceNo' in data) || (data.referenceNo is string && data.referenceNo.size() <= 80))
+        && (!('pdfUrl' in data) || (data.pdfUrl is string && data.pdfUrl.size() <= 600 && (data.pdfUrl == '' || data.pdfUrl.matches('^https?://\\S+$'))))
+        && (!('isPinned' in data) || data.isPinned is bool)
+        && data.isActive is bool
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /dpscNotices/{noticeId} {
+      allow get: if isValidId(noticeId) && (existing().isActive == true || isAdminOrSi());
+      allow list: if resource.data.isActive == true || isAdminOrSi();
+      allow create: if isAdminOrSi()
+        && isValidId(noticeId)
+        && isValidDpscNotice(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdminOrSi()
+        && isValidId(noticeId)
+        && isValidDpscNotice(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdminOrSi() && isValidId(noticeId);
+    }
   }
 }
+

@@ -48,6 +48,25 @@
       },
       "required": ["panchayatId", "panchayatName", "coordinatorName", "coordinatorEmail", "active", "updatedAt", "updatedBy"]
     },
+    "DpscNotice": {
+      "title": "DpscNotice",
+      "description": "Official District Primary School Council (DPSC), North 24 Parganas public notices, circulars, general information, and downloadable PDF links.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "category": { "type": "string", "enum": ["Notice", "Circular", "Sports", "General"] },
+        "description": { "type": "string", "maxLength": 600 },
+        "referenceNo": { "type": "string", "maxLength": 80 },
+        "pdfUrl": { "type": "string", "maxLength": 600, "pattern": "^(|https?://\\S+)$" },
+        "isPinned": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "date", "category", "isActive", "createdAt", "updatedAt"]
+    },
     "Registration": {
       "title": "Registration",
       "description": "Participating Circle participant batch submission (direct Circle Convenor creation when open; District Admin & DPSC Official read, approval, edit, and delete).",
@@ -873,6 +892,10 @@
     "/foodCoupons/{couponCode}": {
       "schema": { "$ref": "#/entities/FoodCoupon" },
       "description": "Verifiable one-time-use Bengali Food Coupons (lunch_dine_in, lunch_parcel, tiffin) with unique serial number and QR verification code (non-PII public single-doc get; Admin/SI create & delete; Admin/SI/Staff/Reporting redeem)."
+    },
+    "/dpscNotices/{noticeId}": {
+      "schema": { "$ref": "#/entities/DpscNotice" },
+      "description": "Official DPSC North 24 Parganas public notices, circulars, sports updates, and downloadable PDF links (active notices publicly readable; Admin & DPSC Official manage)."
     }
   }
 }

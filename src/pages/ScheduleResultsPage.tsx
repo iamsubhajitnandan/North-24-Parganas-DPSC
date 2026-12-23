@@ -32,6 +32,7 @@ import { generateFinalResultsTallyPdf } from '../lib/pdfExport';
 import type {
   CallStage,
   EventCategory,
+  EventResultRecord,
   GroupCode,
   GuestWelcomeConfig,
   LiveTickerNotice,
@@ -86,6 +87,10 @@ export function ScheduleResultsPage({
   const [stageBurstKey, setStageBurstKey] = useState(1);
   const [stageOverlayDismissedSig, setStageOverlayDismissedSig] = useState<string>('');
   const prevStageTriggerRef = useRef<string>('');
+
+  // Big-Screen Newly Approved Result Spotlight state
+  const [spotlightResult, setSpotlightResult] = useState<EventResultRecord | null>(null);
+  const seenPublishedResultsRef = useRef<Map<string, string> | null>(null);
 
   // Venue Chime state
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
@@ -249,6 +254,45 @@ export function ScheduleResultsPage({
       });
     }
   }, [callingDeskAlerts, soundEnabled]);
+
+  // Trigger Big-Screen Celebration Spotlight whenever an admin approves & publishes a new result
+  useEffect(() => {
+    const sigOf = (r: EventResultRecord): string => {
+      const ts = r.updatedAt as { seconds?: number; nanoseconds?: number } | undefined;
+      return `${ts?.seconds ?? 0}_${ts?.nanoseconds ?? 0}|${r.firstPlace?.studentName ?? ''}|${r.secondPlace?.studentName ?? ''}|${r.thirdPlace?.studentName ?? ''}`;
+    };
+
+    if (seenPublishedResultsRef.current === null) {
+      const init = new Map<string, string>();
+      publishedResults.forEach((r) => init.set(r.id, sigOf(r)));
+      seenPublishedResultsRef.current = init;
+      return;
+    }
+
+    let newestChanged: EventResultRecord | null = null;
+    publishedResults.forEach((r) => {
+      const sig = sigOf(r);
+      if (seenPublishedResultsRef.current?.get(r.id) !== sig) {
+        seenPublishedResultsRef.current?.set(r.id, sig);
+        newestChanged = r;
+      }
+    });
+
+    if (newestChanged && tvMode) {
+      setSpotlightResult(newestChanged);
+      if (soundEnabled) {
+        void playGuestWelcomeFanfare().then((status) => {
+          if (status === 'blocked') setAudioBlocked(true);
+        });
+      }
+    }
+  }, [publishedResults, tvMode, soundEnabled]);
+
+  useEffect(() => {
+    if (!spotlightResult) return;
+    const timer = window.setTimeout(() => setSpotlightResult(null), 14000);
+    return () => window.clearTimeout(timer);
+  }, [spotlightResult]);
 
   // Unlock browser AudioContext smoothly on first interaction if previously blocked
   useEffect(() => {
@@ -886,6 +930,87 @@ export function ScheduleResultsPage({
           minimizedGuest={guestWelcome?.isActive && guestOverlayMode === 'minimized' ? guestWelcome : null}
           onRestoreGuest={handleRestoreGuestSpotlight}
         />
+
+        {/* Newly Approved Official Result Spotlight Overlay */}
+        {spotlightResult && (
+          <div className="fixed inset-0 z-40 flex items-center justify-center p-6 bg-slate-950/75 backdrop-blur-sm">
+            <div className="w-full max-w-4xl rounded-3xl border-4 border-amber-400 bg-gradient-to-b from-[#162033] via-[#0F172A] to-[#0B1120] p-8 xl:p-10 shadow-[0_0_80px_rgba(245,158,11,0.35)] text-white space-y-6 relative">
+              <button
+                type="button"
+                onClick={() => setSpotlightResult(null)}
+                className="absolute top-5 right-5 p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                aria-label="Dismiss result spotlight"
+              >
+                <X className="size-5" />
+              </button>
+
+              <div className="text-center space-y-2">
+                <p className="inline-flex items-center gap-2 text-sm xl:text-base font-extrabold uppercase tracking-[0.2em] text-amber-300">
+                  <Trophy className="size-5 text-amber-400" />
+                  <span>Official Result Declared · Approved Live</span>
+                </p>
+                <h2 className="font-display text-3xl xl:text-5xl font-extrabold text-white leading-tight">
+                  Group {spotlightResult.groupCode} ({spotlightResult.gender}) — {spotlightResult.eventName}
+                </h2>
+                <p className="inline-flex items-center gap-2 text-xs xl:text-sm font-bold text-emerald-300 bg-emerald-950/70 border border-emerald-500/40 px-4 py-1.5 rounded-full">
+                  <Award className="size-4" />
+                  <span>Digital Certificates Issued · Verify via QR or Chest No.</span>
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {[
+                  {
+                    place: '1ST · GOLD',
+                    data: spotlightResult.firstPlace,
+                    cardClass: 'border-amber-400/70 bg-amber-500/15',
+                    labelClass: 'text-amber-300',
+                  },
+                  {
+                    place: '2ND · SILVER',
+                    data: spotlightResult.secondPlace,
+                    cardClass: 'border-slate-400/60 bg-slate-500/15',
+                    labelClass: 'text-slate-200',
+                  },
+                  {
+                    place: '3RD · BRONZE',
+                    data: spotlightResult.thirdPlace,
+                    cardClass: 'border-orange-400/60 bg-orange-500/15',
+                    labelClass: 'text-orange-300',
+                  },
+                ].map((slot) => (
+                  <div
+                    key={slot.place}
+                    className={`rounded-2xl border-2 p-5 text-center space-y-1.5 ${slot.cardClass}`}
+                  >
+                    <p className={`font-mono text-sm font-extrabold tracking-widest ${slot.labelClass}`}>
+                      {slot.place}
+                    </p>
+                    <p className="font-display text-2xl xl:text-3xl font-extrabold text-white leading-tight">
+                      {slot.data.studentName || '—'}
+                    </p>
+                    {slot.data.schoolName && (
+                      <p className="text-sm text-slate-200 font-semibold">{slot.data.schoolName}</p>
+                    )}
+                    {slot.data.panchayatName && (
+                      <p className="text-xs text-slate-300 uppercase tracking-wide">
+                        {slot.data.panchayatName}
+                      </p>
+                    )}
+                    <div className="flex items-center justify-center gap-3 pt-1 font-mono text-xs xl:text-sm">
+                      {slot.data.chestNumber && (
+                        <span className="font-bold text-cyan-300">#{slot.data.chestNumber}</span>
+                      )}
+                      {slot.data.performance && (
+                        <span className="font-bold text-emerald-300">{slot.data.performance}</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Grand Guest of Honor Welcome Spotlight + Fireworks */}
         {guestWelcome?.isActive && guestOverlayMode === 'spotlight' && (

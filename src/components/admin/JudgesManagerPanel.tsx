@@ -35,7 +35,11 @@ import {
   sanitizeDocId,
 } from '../../data/defaults';
 import { createJudgeAuthAccount, db, handleFirestoreError } from '../../lib/firebase';
-import { syncIssuedCertificatesForResult } from '../../lib/certificateIssuer';
+import {
+  approveJudgeSubmission,
+  deleteJudgeSubmission,
+  returnJudgeSubmissionForRevision,
+} from '../../lib/judgeResultWorkflow';
 import {
   OperationType,
   type ActivityLogActionType,
@@ -62,6 +66,7 @@ interface JudgesManagerPanelProps {
     title: string,
     details: string
   ) => void;
+  onOpenReviewModal?: (sub: JudgeResultSubmission) => void;
 }
 
 function generateReadablePassword(): string {
@@ -92,6 +97,7 @@ export function JudgesManagerPanel({
   adminActorLabel,
   onShowToast,
   onLogAction,
+  onOpenReviewModal,
 }: JudgesManagerPanelProps) {
   const pendingCount = useMemo(
     () => judgeSubmissions.filter((s) => s.status === 'pending').length,
@@ -437,55 +443,24 @@ export function JudgesManagerPanel({
 
   const handleApproveSubmission = async (sub: JudgeResultSubmission, publishLive: boolean) => {
     setBusyId(sub.id);
-    const resultId = sanitizeDocId(`${sub.eventId}__${sub.gender}`);
     try {
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'results', resultId), {
-        eventId: sub.eventId,
-        eventName: sub.eventName,
-        groupCode: sub.groupCode,
-        gender: sub.gender,
-        firstPlace: sub.firstPlace,
-        secondPlace: sub.secondPlace,
-        thirdPlace: sub.thirdPlace,
-        published: publishLive,
-        updatedBy: `${adminActorLabel} (via Judge ${sub.judgeLoginId})`.slice(0, 128),
-        updatedAt: serverTimestamp(),
-      });
-      batch.update(doc(db, 'judgeResultSubmissions', sub.id), {
-        status: 'approved',
-        publishedToLive: publishLive,
-        reviewedBy: adminActorLabel.slice(0, 120),
-        adminRemarks: '',
-        updatedAt: serverTimestamp(),
-      });
-      await batch.commit();
-      void syncIssuedCertificatesForResult(
-        {
-          id: resultId,
-          eventId: sub.eventId,
-          eventName: sub.eventName,
-          groupCode: sub.groupCode,
-          gender: sub.gender,
-          firstPlace: sub.firstPlace,
-          secondPlace: sub.secondPlace,
-          thirdPlace: sub.thirdPlace,
-          published: publishLive,
-        },
+      const { certCount, bigScreenSwitched } = await approveJudgeSubmission({
+        sub,
+        publishLive,
+        showOnBigScreen: publishLive,
         students,
-        adminUid
-      ).catch((certErr) => {
-        console.warn('Digital certificate auto-issue skipped:', certErr);
+        adminUid,
+        adminActorLabel,
       });
 
       onLogAction(
         'result_saved',
         `Approved Judge Result: Group ${sub.groupCode} ${sub.gender} ${sub.eventName}`,
-        `${publishLive ? 'Published LIVE' : 'Saved as Draft'} from Judge ${sub.judgeName} (${sub.judgeLoginId}). 1st: ${sub.firstPlace.studentName || '—'}`
+        `${publishLive ? 'Published LIVE to Big Screen' : 'Saved as Draft'} · Issued ${certCount} certificate(s) · Judge ${sub.judgeName} (${sub.judgeLoginId}). 1st: ${sub.firstPlace.studentName || '—'}`
       );
       onShowToast(
         publishLive
-          ? `Approved & published LIVE: Group ${sub.groupCode} ${sub.gender} — ${sub.eventName}.`
+          ? `Approved & live${bigScreenSwitched ? ' on Big Screen' : ''}: Group ${sub.groupCode} ${sub.gender} — ${sub.eventName} (${certCount} certificate(s) issued).`
           : `Approved as Draft: Group ${sub.groupCode} ${sub.gender} — ${sub.eventName}.`
       );
     } catch (err) {
@@ -503,12 +478,10 @@ export function JudgesManagerPanel({
     }
     setBusyId(sub.id);
     try {
-      await updateDoc(doc(db, 'judgeResultSubmissions', sub.id), {
-        status: 'rejected',
-        publishedToLive: false,
-        reviewedBy: adminActorLabel.slice(0, 120),
-        adminRemarks: cleanRemarks,
-        updatedAt: serverTimestamp(),
+      await returnJudgeSubmissionForRevision({
+        sub,
+        remarks: cleanRemarks,
+        adminActorLabel,
       });
       onLogAction(
         'status_change',
@@ -528,7 +501,7 @@ export function JudgesManagerPanel({
   const handleDeleteSubmission = async (sub: JudgeResultSubmission) => {
     setBusyId(sub.id);
     try {
-      await deleteDoc(doc(db, 'judgeResultSubmissions', sub.id));
+      await deleteJudgeSubmission(sub.id);
       onShowToast(`Deleted Judge submission for Group ${sub.groupCode} ${sub.gender} — ${sub.eventName}.`);
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `judgeResultSubmissions/${sub.id}`);
@@ -816,6 +789,17 @@ export function JudgesManagerPanel({
                       {/* Action Buttons */}
                       <div className="pt-2 border-t border-line flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
+                          {onOpenReviewModal && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => onOpenReviewModal(sub)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-ochre-deep text-white text-xs font-bold hover:bg-ochre-dark disabled:opacity-50 cursor-pointer"
+                            >
+                              <Edit3 className="size-3.5" />
+                              Review / Edit Popup
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={isBusy}
@@ -824,8 +808,8 @@ export function JudgesManagerPanel({
                           >
                             <CheckCircle2 className="size-3.5" />
                             {sub.status === 'approved' && sub.publishedToLive
-                              ? 'Re-sync to Live Results'
-                              : 'Approve & Publish Live'}
+                              ? 'Re-sync to Big Screen'
+                              : 'Approve, Big Screen & Certs'}
                           </button>
                           <button
                             type="button"

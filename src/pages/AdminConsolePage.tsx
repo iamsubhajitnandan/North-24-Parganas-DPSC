@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BellRing,
   CheckCircle2,
   Clock,
   Download,
@@ -87,6 +88,8 @@ import { StaffAdminPanel } from '../components/admin/StaffAdminPanel';
 import { OfficialsManager } from '../components/admin/OfficialsManager';
 import { IdentityCardStudio } from '../components/admin/IdentityCardStudio';
 import { JudgesManagerPanel } from '../components/admin/JudgesManagerPanel';
+import { JudgeSubmissionReviewModal } from '../components/admin/JudgeSubmissionReviewModal';
+import { playCallingDeskChime } from '../lib/audioChime';
 import { HomeDignitariesManager } from '../components/admin/HomeDignitariesManager';
 import { DpscNoticesManager } from '../components/admin/DpscNoticesManager';
 import { PreSportsArrangementsPanel } from '../components/admin/PreSportsArrangementsPanel';
@@ -228,6 +231,9 @@ export function AdminConsolePage({
   const [attendantRegistrations, setAttendantRegistrations] = useState<AttendantRegistrationRecord[]>([]);
   const [judgeAccounts, setJudgeAccounts] = useState<JudgeAccountRecord[]>([]);
   const [judgeSubmissions, setJudgeSubmissions] = useState<JudgeResultSubmission[]>([]);
+  const [reviewModalSubmissionId, setReviewModalSubmissionId] = useState<string | null>(null);
+  const judgeSeenPendingSigsRef = useRef<Set<string>>(new Set());
+  const judgeInitialLoadedRef = useRef(false);
   const [idCardStudioMode, setIdCardStudioMode] = useState<'students' | 'officials'>('students');
   const [activityLogs, setActivityLogs] = useState<ActivityLogRecord[]>([]);
   const [activityLogsLoading, setActivityLogsLoading] = useState(true);
@@ -500,9 +506,59 @@ export function AdminConsolePage({
       onSnapshot(
         collection(db, 'judgeResultSubmissions'),
         (snap) => {
-          setJudgeSubmissions(
-            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<JudgeResultSubmission, 'id'>) }))
-          );
+          const list = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<JudgeResultSubmission, 'id'>),
+          }));
+          setJudgeSubmissions(list);
+
+          const pendingNow = list.filter((s) => s.status === 'pending');
+          const sigOf = (s: JudgeResultSubmission): string => {
+            const ts = s.updatedAt as { seconds?: number; nanoseconds?: number } | undefined;
+            return `${s.id}__${ts?.seconds ?? 0}_${ts?.nanoseconds ?? 0}`;
+          };
+
+          if (!judgeInitialLoadedRef.current) {
+            judgeInitialLoadedRef.current = true;
+            const initialSet = new Set<string>();
+            pendingNow.forEach((p) => initialSet.add(sigOf(p)));
+            judgeSeenPendingSigsRef.current = initialSet;
+            if (pendingNow.length > 0) {
+              setToast({
+                text: `${pendingNow.length} Judge result${pendingNow.length === 1 ? '' : 's'} waiting for your approval. Click the bell to review.`,
+              });
+            }
+          } else {
+            const brandNew: JudgeResultSubmission[] = [];
+            pendingNow.forEach((p) => {
+              const sig = sigOf(p);
+              if (!judgeSeenPendingSigsRef.current.has(sig)) {
+                judgeSeenPendingSigsRef.current.add(sig);
+                brandNew.push(p);
+              }
+            });
+            if (brandNew.length > 0) {
+              const newest = brandNew[0];
+              setReviewModalSubmissionId(newest.id);
+              setToast({
+                text: `NEW Judge Result: Group ${newest.groupCode} ${newest.gender} — ${newest.eventName} (by ${newest.judgeName}).`,
+              });
+              void playCallingDeskChime(true);
+              if (
+                typeof window !== 'undefined' &&
+                'Notification' in window &&
+                window.Notification.permission === 'granted'
+              ) {
+                try {
+                  new window.Notification('New Judge Result Submitted', {
+                    body: `Group ${newest.groupCode} ${newest.gender} — ${newest.eventName} (by ${newest.judgeName}). Open Admin Console to approve.`,
+                  });
+                } catch {
+                  // Ignore browser notification failure
+                }
+              }
+            }
+          }
         },
         (err) => handleFirestoreError(err, OperationType.LIST, 'judgeResultSubmissions')
       ),
@@ -3305,6 +3361,20 @@ export function AdminConsolePage({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {judgeSubmissions.some((s) => s.status === 'pending') && (
+            <button
+              type="button"
+              onClick={() => {
+                const firstPending = judgeSubmissions.find((s) => s.status === 'pending');
+                if (firstPending) setReviewModalSubmissionId(firstPending.id);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500 text-amber-950 text-xs font-extrabold hover:bg-amber-400 shadow-sm animate-pulse whitespace-nowrap cursor-pointer"
+              title="Open pending judge result submissions for instant approval, edit, revision, or delete"
+            >
+              <BellRing className="size-3.5" />
+              {judgeSubmissions.filter((s) => s.status === 'pending').length} Judge Result Alert
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setSchoolModal({ mode: 'create' })}
@@ -3584,13 +3654,26 @@ export function AdminConsolePage({
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('judges')}
-                    className="px-4 py-2 rounded-lg bg-amber-700 text-white text-xs font-bold hover:bg-amber-800 whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    Review &amp; Approve Results →
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstPending = judgeSubmissions.find((s) => s.status === 'pending');
+                        if (firstPending) setReviewModalSubmissionId(firstPending.id);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-ochre-deep text-white text-xs font-bold hover:bg-ochre-dark whitespace-nowrap cursor-pointer"
+                    >
+                      <BellRing className="size-3.5 text-gold" />
+                      Open Action Popup
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('judges')}
+                      className="px-4 py-2 rounded-lg bg-amber-700 text-white text-xs font-bold hover:bg-amber-800 whitespace-nowrap cursor-pointer"
+                    >
+                      Judges Tab →
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -5004,6 +5087,7 @@ export function AdminConsolePage({
               adminActorLabel={adminActorLabel}
               onShowToast={(msg) => showToast(msg)}
               onLogAction={(actionType, title, details) => logAdminAction(actionType, title, details)}
+              onOpenReviewModal={(sub) => setReviewModalSubmissionId(sub.id)}
             />
           )}
 
@@ -5743,6 +5827,20 @@ export function AdminConsolePage({
           busy={actionBusy}
           onClose={() => setStudentModal(null)}
           onSave={handleSaveStudentModal}
+        />
+      )}
+      {user && reviewModalSubmissionId && (
+        <JudgeSubmissionReviewModal
+          open={Boolean(reviewModalSubmissionId)}
+          submission={judgeSubmissions.find((s) => s.id === reviewModalSubmissionId) ?? null}
+          pendingQueue={judgeSubmissions.filter((s) => s.status === 'pending')}
+          students={students}
+          adminUid={user.uid}
+          adminActorLabel={adminActorLabel}
+          onSelectSubmission={(nextId) => setReviewModalSubmissionId(nextId)}
+          onClose={() => setReviewModalSubmissionId(null)}
+          onShowToast={(msg) => showToast(msg)}
+          onLogAction={(actionType, title, details) => logAdminAction(actionType, title, details)}
         />
       )}
     </div>

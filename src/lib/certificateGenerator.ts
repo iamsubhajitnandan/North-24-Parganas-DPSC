@@ -182,7 +182,7 @@ function buildCertificateQrPayload(
     `CANDIDATE: ${entry.studentName}`,
     entry.chestNumber ? `CHEST NO: ${entry.chestNumber}` : null,
     `SCHOOL: ${entry.schoolName || 'N/A'}`,
-    entry.panchayatName ? `ANCHAL (GP): ${entry.panchayatName}` : null,
+    entry.panchayatName ? `SUB-DIVISION: ${entry.panchayatName}` : null,
     `GROUP: ${entry.groupLabel}`,
     `EVENT: ${entry.eventName}`,
     `POSITION: ${entry.place} Place`,

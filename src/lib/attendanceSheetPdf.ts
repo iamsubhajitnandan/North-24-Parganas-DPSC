@@ -280,7 +280,7 @@ async function renderAttendanceHeaderBanner(params: {
   const mainTitle =
     sportsType === 'circle'
       ? 'CIRCLE SPORTS MEET 2026 - MANUAL TEACHER ATTENDANCE'
-      : `ANCHAL (GP) SPORTS MEET 2026 - ${cleanAscii(anchalName).toUpperCase()}`;
+      : `SUB-DIVISION SPORTS MEET 2026 - ${cleanAscii(anchalName).toUpperCase()}`;
 
   let titleSize = theme.id === 'condensed-sport' ? 37 : theme.id === 'technical-mono' ? 28 : 33;
   ctx.textAlign = 'left';
@@ -321,7 +321,7 @@ async function renderAttendanceHeaderBanner(params: {
   ctx.stroke();
 
   const metaCols = [
-    { label: 'ANCHAL (GRAM PANCHAYAT)', value: cleanAscii(anchalName), widthRatio: 0.27 },
+    { label: 'SUB-DIVISION', value: cleanAscii(anchalName), widthRatio: 0.27 },
     { label: 'DATE OF SPORTS', value: cleanAscii(eventDate), widthRatio: 0.25 },
     { label: 'PLACE / VENUE OF SPORTS', value: cleanAscii(venue), widthRatio: 0.48 },
   ];
@@ -446,9 +446,9 @@ function drawEveryPageBottomBlocks(params: {
 
   const cleanAnchal = cleanAscii(anchalName);
   const cleanConvenor = cleanAscii(convenorName || '');
-  const convenorTitle = cleanAnchal.toUpperCase().includes('ALL 7')
-    ? 'Convenor of Respective Anchal Sports'
-    : `Convenor, ${cleanAnchal} Anchal Sports`;
+  const convenorTitle = cleanAnchal.toUpperCase().includes('ALL 4') || cleanAnchal.toUpperCase().includes('ALL 7')
+    ? 'Co-Ordinator of Respective Sub-Division Sports'
+    : `Co-Ordinator, ${cleanAnchal} Sub-Division Sports`;
 
   const isCircleSports = sportsType === 'circle';
   const sigBoxes = isCircleSports
@@ -554,7 +554,7 @@ export async function generateManualAttendanceSheetPdf(
     (params.sportsType === 'circle' ? CIRCLE_SPORTS_DEFAULTS.date : 'TBA');
   const cleanVenue =
     cleanAscii(params.venue) ||
-    (params.sportsType === 'circle' ? CIRCLE_SPORTS_DEFAULTS.venue : 'Anchal Sports Ground');
+    (params.sportsType === 'circle' ? CIRCLE_SPORTS_DEFAULTS.venue : 'Sub-Division Sports Ground');
   const cleanAnchal = cleanAscii(params.anchalName) || 'DPSC, North 24 Parganas';
   const extraBlank = Math.max(0, Math.min(30, Math.floor(params.blankRowsCount || 0)));
 
@@ -583,7 +583,7 @@ export async function generateManualAttendanceSheetPdf(
         ? `School: ${params.schoolNames[0]}`
         : params.schoolNames.length > 1
         ? `Schools (${params.schoolNames.length}): ${params.schoolNames.slice(0, 2).join(', ')}${params.schoolNames.length > 2 ? ` +${params.schoolNames.length - 2} more` : ''}`
-        : `Anchal Schools (${cleanAnchal})`;
+        : `Sub-Division Schools (${cleanAnchal})`;
     sections.push({
       schoolSummary: summary,
       sectionSchools: params.schoolNames,

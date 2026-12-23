@@ -1066,10 +1066,10 @@ export function PrintCenter({
               </span>
             </div>
             <p className="text-[11px] text-slate-600 leading-relaxed">
-              Pre-fills Bib No., Competitor Name &amp; Gram Panchayat arranged by <strong>{activeSortShortLabel}</strong> across{' '}
+              Pre-fills Bib No., Competitor Name &amp; Sub-Division arranged by <strong>{activeSortShortLabel}</strong> across{' '}
               <strong>
                 {allEventsGpFilter === 'ALL'
-                  ? 'All 7 GPs'
+                  ? 'All 4 Sub-Divisions'
                   : portalConfig.panchayats.find((p) => p.id === allEventsGpFilter)?.name || allEventsGpFilter}
               </strong>{' '}
               and prints the 3-column Asana Groups, Retention Times &amp; Ap/Po/Re/Rt Scoring Criteria on each page.
@@ -1139,7 +1139,7 @@ export function PrintCenter({
               Pre-fills Bib No., Competitor Name &amp; M/F arranged by <strong>{activeSortShortLabel}</strong> across{' '}
               <strong>
                 {allEventsGpFilter === 'ALL'
-                  ? 'All 7 GPs'
+                  ? 'All 4 Sub-Divisions'
                   : portalConfig.panchayats.find((p) => p.id === allEventsGpFilter)?.name || allEventsGpFilter}
               </strong>{' '}
               with full D-Score (E.V., EGR I–IV, Bonus), E-Score (Base &amp; Deductions) &amp; official 3-column rules.
@@ -1215,7 +1215,7 @@ export function PrintCenter({
                   <tr>
                     <th rowSpan={2} className="border border-slate-700 bg-slate-100 px-1.5 py-1 font-bold">Bib No.</th>
                     <th rowSpan={2} className="border border-slate-700 bg-slate-100 px-2 py-1 font-bold text-left">Competitor Name</th>
-                    <th rowSpan={2} className="border border-slate-700 bg-slate-100 px-2 py-1 font-bold text-left">Gram Panchayat</th>
+                    <th rowSpan={2} className="border border-slate-700 bg-slate-100 px-2 py-1 font-bold text-left">Sub-Division</th>
                     <th colSpan={5} className="border border-slate-700 bg-blue-100 text-blue-950 py-1 font-bold">ASANA 1 (Grp 1)</th>
                     <th colSpan={5} className="border border-slate-700 bg-emerald-100 text-emerald-950 py-1 font-bold">ASANA 2 (Grp 1)</th>
                     <th colSpan={5} className="border border-slate-700 bg-amber-100 text-amber-950 py-1 font-bold">ASANA 3 (Grp 2)</th>
@@ -1247,7 +1247,7 @@ export function PrintCenter({
                 <thead>
                   <tr>
                     <th rowSpan={2} className="border border-slate-700 bg-slate-100 px-1.5 py-1 font-bold">Bib No.</th>
-                    <th rowSpan={2} className="border border-slate-700 bg-slate-100 px-2 py-1 font-bold text-left">Competitor Name &amp; Anchal</th>
+                    <th rowSpan={2} className="border border-slate-700 bg-slate-100 px-2 py-1 font-bold text-left">Competitor Name &amp; Sub-Division</th>
                     <th rowSpan={2} className="border border-slate-700 bg-slate-100 px-1.5 py-1 font-bold">M/F</th>
                     <th colSpan={7} className="border border-slate-700 bg-sky-100 text-sky-950 py-1 font-bold">
                       D SCORE (Difficulty) - Max 10.00
@@ -2047,7 +2047,7 @@ export function PrintCenter({
                   {(lunchAudience === 'STUDENT' || lunchAudience === 'BOTH') && (
                     <>
                       <div>
-                        <label className="block text-xs font-semibold text-ink-muted mb-1">Student Anchal (GP) Filter</label>
+                        <label className="block text-xs font-semibold text-ink-muted mb-1">Student Sub-Division Filter</label>
                         <select
                           value={lunchGpFilter}
                           onChange={(e) => setLunchGpFilter(e.target.value as PanchayatId | 'ALL')}
@@ -2081,7 +2081,7 @@ export function PrintCenter({
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <p className="text-xs text-ink-muted">
                 {lunchNameMode === 'named'
-                  ? 'Auto-fills Teacher & Student names, schools, chest numbers, and Gram Panchayats with distinct color-coded Lunch QR cards.'
+                  ? 'Auto-fills Teacher & Student names, schools, chest numbers, and Sub-Divisions with distinct color-coded Lunch QR cards.'
                   : 'Generates numbered blank Lunch QR coupons (Forest Green for Teachers, Saffron for Students) ready for ground counter distribution.'}
               </p>
               <button
@@ -2400,13 +2400,13 @@ export function PrintCenter({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
           <div>
-            <label className="block text-xs font-semibold text-ink-muted mb-1">Gram Panchayat Scope</label>
+            <label className="block text-xs font-semibold text-ink-muted mb-1">Sub-Division Scope</label>
             <select
               value={sheetGpFilter}
               onChange={(e) => setSheetGpFilter(e.target.value as PanchayatId | 'ALL')}
               className="w-full px-3 py-2 rounded-lg border border-line bg-white text-sm"
             >
-              <option value="ALL">All 7 Gram Panchayats (Circle)</option>
+              <option value="ALL">All 4 Sub-Divisions</option>
               {portalConfig.panchayats.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -2691,13 +2691,13 @@ export function PrintCenter({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-ink-muted mb-1">Gram Panchayat</label>
+              <label className="block text-xs font-semibold text-ink-muted mb-1">Sub-Division</label>
               <select
                 value={chestGp}
                 onChange={(e) => setChestGp(e.target.value as PanchayatId | 'ALL')}
                 className="w-full px-3 py-2 rounded-lg border border-line bg-white text-sm"
               >
-                <option value="ALL">All 7 Panchayats</option>
+                <option value="ALL">All 4 Sub-Divisions</option>
                 {portalConfig.panchayats.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -2731,7 +2731,7 @@ export function PrintCenter({
           <div className="flex items-center gap-2 text-ochre-deep">
             <Mail className="size-4 text-saffron" />
             <h3 className="font-display font-bold text-base">
-              Panchayat / School Submitted Candidates PDF &amp; Email Dispatch
+              Sub-Division / School Submitted Candidates PDF &amp; Email Dispatch
             </h3>
           </div>
           <div>

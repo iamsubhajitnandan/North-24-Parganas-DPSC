@@ -656,8 +656,8 @@ export const PARTICIPANT_SORT_OPTIONS: Array<{
 }> = [
   {
     id: 'panchayat_alpha',
-    label: 'Gram Panchayat (A–Z) · Default',
-    shortLabel: 'GP A-Z',
+    label: 'Sub-Division (A–Z) · Default',
+    shortLabel: 'Sub-Div A-Z',
   },
   {
     id: 'name_alpha',
@@ -677,7 +677,7 @@ export const PARTICIPANT_SORT_OPTIONS: Array<{
 ];
 
 export function getParticipantSortShortLabel(sortOrder: ParticipantSortOrder = 'panchayat_alpha'): string {
-  return PARTICIPANT_SORT_OPTIONS.find((o) => o.id === sortOrder)?.shortLabel ?? 'GP A-Z';
+  return PARTICIPANT_SORT_OPTIONS.find((o) => o.id === sortOrder)?.shortLabel ?? 'Sub-Div A-Z';
 }
 
 export function sortStudentsByOrder(
@@ -882,7 +882,7 @@ export function generateOfficialCircleSheetPdf(
       "Father's Name",
       'Date of Birth',
       'Banglarshiksha ID',
-      'School & Panchayat',
+      'School & Sub-Division',
     ]],
     body: body as never,
     theme: 'grid',
@@ -904,7 +904,7 @@ export function generateOfficialCircleSheetPdf(
   });
 
   drawSignatureRow(doc, (doc.lastAutoTable?.finalY ?? 160) + 12, [
-    'Panchayat Coordinator / Convenor',
+    'Sub-Division Co-Ordinator / Convenor',
     'Secretary - DPSC, North 24 Parganas Sports',
     'Circle SI of Schools / Seal',
   ]);
@@ -1283,7 +1283,7 @@ async function renderEventCallSheetPage(
 
   const entrantsMetaText = blankOnly
     ? 'Blank Template'
-    : `${params.entrants.length} (${params.scopeLabel || 'All 7 GPs'} | ${sortTag})`;
+    : `${params.entrants.length} (${params.scopeLabel || 'All 4 Sub-Divisions'} | ${sortTag})`;
 
   const bannerDataUrl = await renderStylishHeaderBannerDataUrl({
     config,
@@ -1383,7 +1383,7 @@ async function renderEventCallSheetPage(
           'Chest No.',
           "Participant's Name",
           "Father's Name",
-          'School & Gram Panchayat',
+          'School & Sub-Division',
           'Class / DOB',
           'Call 1',
           'Call 2',
@@ -1448,7 +1448,7 @@ async function renderEventCallSheetPage(
         { content: 'SL', rowSpan: 2, styles: { valign: 'middle', halign: 'center' } },
         { content: 'Chest', rowSpan: 2, styles: { valign: 'middle', halign: 'center' } },
         { content: "Participant's Name", rowSpan: 2, styles: { valign: 'middle' } },
-        { content: 'School & Gram Panchayat', rowSpan: 2, styles: { valign: 'middle' } },
+        { content: 'School & Sub-Division', rowSpan: 2, styles: { valign: 'middle' } },
         { content: spanHeader, colSpan: attemptCount, styles: { halign: 'center', fillColor: theme.accentRgb } },
         { content: bestLabel, rowSpan: 2, styles: { valign: 'middle', halign: 'center' } },
         { content: 'Pos.\n(1/2/3)', rowSpan: 2, styles: { valign: 'middle', halign: 'center' } },
@@ -1600,7 +1600,7 @@ async function renderEventCallSheetPage(
       [
         { content: 'Bib\nNo.', rowSpan: 2, styles: { valign: 'middle', halign: 'center', fillColor: headBaseFill, textColor: [15, 23, 42] } },
         { content: 'Competitor Name', rowSpan: 2, styles: { valign: 'middle', halign: 'left', fillColor: headBaseFill, textColor: [15, 23, 42] } },
-        { content: 'Gram\nPanchayat', rowSpan: 2, styles: { valign: 'middle', halign: 'left', fillColor: headBaseFill, textColor: [15, 23, 42] } },
+        { content: 'Sub-\nDivision', rowSpan: 2, styles: { valign: 'middle', halign: 'left', fillColor: headBaseFill, textColor: [15, 23, 42] } },
         { content: 'ASANA 1 (Grp 1)', colSpan: 5, styles: { halign: 'center', fillColor: asana1Fill, textColor: [30, 58, 138] } },
         { content: 'ASANA 2 (Grp 1)', colSpan: 5, styles: { halign: 'center', fillColor: asana2Fill, textColor: [20, 83, 45] } },
         { content: 'ASANA 3 (Grp 2)', colSpan: 5, styles: { halign: 'center', fillColor: asana3Fill, textColor: [120, 53, 15] } },
@@ -1758,7 +1758,7 @@ async function renderEventCallSheetPage(
     const head = [
       [
         { content: 'Bib\nNo.', rowSpan: 2, styles: { valign: 'middle', halign: 'center', fillColor: headBaseFill, textColor: [15, 23, 42] } },
-        { content: 'Competitor Name & Anchal', rowSpan: 2, styles: { valign: 'middle', halign: 'left', fillColor: headBaseFill, textColor: [15, 23, 42] } },
+        { content: 'Competitor Name & Sub-Division', rowSpan: 2, styles: { valign: 'middle', halign: 'left', fillColor: headBaseFill, textColor: [15, 23, 42] } },
         { content: 'M/F', rowSpan: 2, styles: { valign: 'middle', halign: 'center', fillColor: headBaseFill, textColor: [15, 23, 42] } },
         { content: 'D SCORE (Difficulty) - Max 10.00', colSpan: 7, styles: { halign: 'center', fillColor: dScoreFill, textColor: [12, 74, 110] } },
         { content: 'E SCORE (Execution) - Max 10.00', colSpan: 7, styles: { halign: 'center', fillColor: eScoreFill, textColor: [20, 83, 45] } },
@@ -1953,7 +1953,7 @@ async function renderEventCallSheetPage(
           'Chest No.',
           "Participant's Name",
           'School Name',
-          'Gram Panchayat',
+          'Sub-Division',
           'Class',
           'Lane / Heat',
           'Timing / Score',
@@ -2048,7 +2048,7 @@ export async function generateEventCallResultSheetPdf(
   const gpLabel = blankOnly
     ? 'Blank Template'
     : gpFilter === 'ALL'
-    ? 'All 7 GPs'
+    ? 'All 4 Sub-Divisions'
     : config.panchayats.find((p) => p.id === gpFilter)?.name || gpFilter;
 
   for (let idx = 0; idx < genders.length; idx++) {
@@ -2121,7 +2121,7 @@ export async function generateCategoryMarkingSheetsPackPdf(
   const gpLabel = blankOnly
     ? 'Blank Judge Template'
     : gpFilter === 'ALL'
-    ? 'All 7 GPs'
+    ? 'All 4 Sub-Divisions'
     : config.panchayats.find((p) => p.id === gpFilter)?.name || gpFilter;
 
   const matchedEvents = [...config.events]
@@ -2233,13 +2233,13 @@ export function generateTiffinDistributionPdf(
 
   rows.push(['', 'SUB-TOTAL (SCHOOLS)', `${sorted.length} Schools`, '', String(totalStudents), String(totalTeachers), String(subTotalSchools), '']);
   rows.push(['', 'OFFICIALS & JUDGES', 'Ground & Stage Officials', '', '0', String(counts.officials), String(counts.officials), '']);
-  rows.push(['', 'GUESTS & VIPs', 'Circle & Panchayat Dignitaries', '', '0', String(counts.guests), String(counts.guests), '']);
+  rows.push(['', 'GUESTS & VIPs', 'District & Sub-Division Dignitaries', '', '0', String(counts.guests), String(counts.guests), '']);
   rows.push(['', 'EXTRA BUFFER', 'Reserve Packets', '', '0', String(counts.extraBuffer), String(counts.extraBuffer), '']);
   rows.push(['', 'GRAND TOTAL PACKETS', 'DPSC, North 24 Parganas Sports 2026', '', String(totalStudents), String(totalTeachers + counts.officials + counts.guests + counts.extraBuffer), String(grandTotal), '']);
 
   autoTable(doc, {
     startY,
-    head: [['SL', 'Gram Panchayat', 'School Name', 'Ref Code', 'Students', 'Teachers/Staff', 'Total Packets', 'Receiver Signature']],
+    head: [['SL', 'Sub-Division', 'School Name', 'Ref Code', 'Students', 'Teachers/Staff', 'Total Packets', 'Receiver Signature']],
     body: rows,
     theme: 'grid',
     headStyles: { fillColor: OCHRE_DEEP, textColor: [255, 255, 255], fontSize: 8.5 },
@@ -2768,7 +2768,7 @@ export function generateReportingDeskPdf(registrations: SchoolRegistration[], co
     doc,
     config,
     'SPORTS DAY REPORTING DESK & DOCUMENT VERIFICATION SHEET',
-    `Total Registered Schools: ${sorted.length} across 7 Gram Panchayats`
+    `Total Registered Teams: ${sorted.length} across 4 Sub-Divisions`
   );
 
   const rows = sorted.map((r, i) => [
@@ -2786,7 +2786,7 @@ export function generateReportingDeskPdf(registrations: SchoolRegistration[], co
 
   autoTable(doc, {
     startY,
-    head: [['SL', 'Gram Panchayat', 'Ref Code', 'School Name', 'Head Teacher / TIC', 'Phone', 'Roster', 'Approval', 'Checklist', 'Escort Sign']],
+    head: [['SL', 'Sub-Division', 'Ref Code', 'School / Team Name', 'Co-Ordinator / TIC', 'Phone', 'Roster', 'Approval', 'Checklist', 'Escort Sign']],
     body: rows.length > 0 ? rows : [['-', '-', '-', 'No schools registered yet', '-', '-', '-', '-', '-', '-']],
     theme: 'grid',
     headStyles: { fillColor: OCHRE_DEEP, textColor: [255, 255, 255], fontSize: 7.8 },
@@ -2882,10 +2882,10 @@ export function generateFinalResultsTallyPdf(results: EventResultRecord[], confi
 
   if (gpRows.length > 0) {
     doc.addPage();
-    const y2 = drawOfficialHeader(doc, config, 'GRAM PANCHAYAT CHAMPIONSHIP STANDINGS (7 PANCHAYATS)');
+    const y2 = drawOfficialHeader(doc, config, 'SUB-DIVISION CHAMPIONSHIP STANDINGS (4 SUB-DIVISIONS)');
     autoTable(doc, {
       startY: y2,
-      head: [['Rank', 'Gram Panchayat', 'Gold (1st - 5 pts)', 'Silver (2nd - 3 pts)', 'Bronze (3rd - 2 pts)', 'Total Points']],
+      head: [['Rank', 'Sub-Division', 'Gold (1st - 5 pts)', 'Silver (2nd - 3 pts)', 'Bronze (3rd - 2 pts)', 'Total Points']],
       body: gpRows,
       theme: 'grid',
       headStyles: { fillColor: SAFFRON, textColor: [255, 255, 255], fontSize: 9 },
@@ -2961,7 +2961,7 @@ export async function generateAllEventsCombinedPdf(
   const gpLabel = blankOnly
     ? 'Blank Template'
     : gpFilter === 'ALL'
-    ? 'All 7 Gram Panchayats'
+    ? 'All 4 Sub-Divisions'
     : config.panchayats.find((p) => p.id === gpFilter)?.name || gpFilter;
   const sortLabel = getParticipantSortShortLabel(sortOrder);
 
@@ -3123,7 +3123,7 @@ export async function generateAllEventsCombinedPdf(
       fieldEntries: blankOnly ? undefined : options?.fieldEntries,
       fontStyle,
       sheetMode,
-      scopeLabel: gpFilter === 'ALL' ? 'All 7 GPs' : gpLabel,
+      scopeLabel: gpFilter === 'ALL' ? 'All 4 Sub-Divisions' : gpLabel,
       sheetIndex: sheet.sl,
       sortOrder,
       extraBlankRows,
@@ -3138,7 +3138,7 @@ export async function generateAllEventsCombinedPdf(
     theme
   );
   const suffixParts = [
-    gpFilter === 'ALL' ? 'ALL-GPS' : gpFilter.toUpperCase(),
+    gpFilter === 'ALL' ? 'ALL-SUBDIVS' : gpFilter.toUpperCase(),
     groupFilter !== 'ALL' ? `GRP-${groupFilter}` : null,
     genderFilter !== 'ALL' ? genderFilter.toUpperCase() : null,
     categoryFilter !== 'ALL' ? categoryFilter.replace(/[^A-Z0-9]+/gi, '-').toUpperCase() : null,
@@ -3353,12 +3353,12 @@ export async function generateCouponsPdf(
 
     const blankThirdLabel =
       item.category === 'STUDENT'
-        ? 'Anchal (GP): _________________'
+        ? 'Sub-Division: ________________'
         : item.category === 'GUEST'
         ? 'Status: Invited Guest / VIP'
         : item.category === 'JUDGE'
         ? 'School / Unit: _______________'
-        : 'Anchal / Duty: _______________';
+        : 'Sub-Div / Duty: ______________';
 
     const nameText = item.holderName ? cleanAscii(item.holderName) : blankNameLabel;
     doc.text(nameText, x + 3, y + 27.6, { maxWidth: textMaxW });
@@ -3374,7 +3374,7 @@ export async function generateCouponsPdf(
       if (item.category === 'GUEST' || item.category === 'JUDGE' || cleanedThird.includes(':')) {
         thirdText = cleanedThird;
       } else {
-        thirdText = `GP: ${cleanedThird}`;
+        thirdText = `Sub-Div: ${cleanedThird}`;
       }
     }
     doc.text(thirdText, x + 3, y + 40.6, { maxWidth: textMaxW });

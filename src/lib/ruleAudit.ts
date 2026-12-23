@@ -222,7 +222,7 @@ export function auditAllStudentsForViolations(
 
 export const VIOLATION_AUDIT_CSV_HEADERS: string[] = [
   'SL',
-  'Panchayat',
+  'Sub-Division',
   'School Name',
   'Ref Code',
   'Chest No',

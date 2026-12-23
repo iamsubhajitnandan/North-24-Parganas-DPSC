@@ -1406,7 +1406,7 @@ export function StaffPortalPage() {
                 onClick={() =>
                   downloadCsv(
                     'DPSC-North-24-Parganas-2026-Certificate-Writing-Register.csv',
-                    ['Group', 'Gender', 'Event', 'Position', 'Chest No.', 'Winner Name', 'School Name', 'Gram Panchayat', 'Performance', 'Certificate Written', 'Marked By'],
+                    ['Group', 'Gender', 'Event', 'Position', 'Chest No.', 'Winner Name', 'School Name', 'Sub-Division', 'Performance', 'Certificate Written', 'Marked By'],
                     filteredCertificates.map((c) => [
                       `Group ${c.groupCode}`,
                       c.gender,
@@ -1449,7 +1449,7 @@ export function StaffPortalPage() {
                       <th className="py-3 px-4">Event &amp; Category</th>
                       <th className="py-3 px-4">Position</th>
                       <th className="py-3 px-4">Winner Name (For Certificate)</th>
-                      <th className="py-3 px-4">School &amp; Gram Panchayat</th>
+                      <th className="py-3 px-4">School &amp; Sub-Division</th>
                       <th className="py-3 px-4">Status</th>
                       <th className="py-3 px-4 text-right">Mark Written</th>
                     </tr>
@@ -1597,7 +1597,7 @@ export function StaffPortalPage() {
               type="text"
               value={schoolSearch}
               onChange={(e) => setSchoolSearch(e.target.value)}
-              placeholder="Search school, ref code, or panchayat..."
+              placeholder="Search school, ref code, or sub-division..."
               className="w-full sm:w-80 px-3.5 py-2 rounded-lg border border-line bg-white text-sm focus:outline-none focus:border-saffron"
             />
             <button
@@ -1605,7 +1605,7 @@ export function StaffPortalPage() {
               onClick={() =>
                 downloadCsv(
                   'DPSC-North-24-Parganas-School-Attendance.csv',
-                  ['Ref Code', 'Gram Panchayat', 'School Name', 'Status', 'Docs Verified', 'Chest Collected', 'Recorded By'],
+                  ['Ref Code', 'Sub-Division', 'School Name', 'Status', 'Docs Verified', 'Chest Collected', 'Recorded By'],
                   roster.map((s) => {
                     const a = schoolAtt[s.refCode];
                     return [s.refCode, s.panchayatName, s.schoolName, a?.attendanceStatus ?? 'pending', a?.documentsVerified ? 'Yes' : 'No', a?.chestCollected ? 'Yes' : 'No', a?.recordedBy ?? ''];
@@ -1692,7 +1692,7 @@ export function StaffPortalPage() {
               type="text"
               value={partSearch}
               onChange={(e) => setPartSearch(e.target.value)}
-              placeholder="Search chest no., name, school, or GP..."
+              placeholder="Search chest no., name, school, or sub-division..."
               className="w-full sm:w-72 px-3.5 py-2 rounded-lg border border-line bg-white text-sm focus:outline-none focus:border-saffron"
             />
             <select
@@ -1722,7 +1722,7 @@ export function StaffPortalPage() {
                 <thead>
                   <tr className="bg-surface border-b border-line text-xs font-semibold text-ochre-deep">
                     <th className="py-3 px-4">Chest / Participant</th>
-                    <th className="py-3 px-4">School &amp; Panchayat</th>
+                    <th className="py-3 px-4">School &amp; Sub-Division</th>
                     <th className="py-3 px-4">Category</th>
                     <th className="py-3 px-4">Mark Attendance</th>
                   </tr>
@@ -2253,7 +2253,7 @@ export function StaffPortalPage() {
               />
               <input
                 type="text"
-                placeholder="Gram Panchayat"
+                placeholder="Sub-Division"
                 value={fieldForm.panchayatName}
                 onChange={(e) => setFieldForm((f) => ({ ...f, panchayatName: e.target.value }))}
                 className="px-3 py-2 rounded-lg border border-line text-sm"
@@ -2445,7 +2445,7 @@ export function StaffPortalPage() {
                   <tr className="bg-surface border-b border-line text-xs font-semibold text-ochre-deep">
                     <th className="py-3 px-4">Event &amp; Round</th>
                     <th className="py-3 px-4">Chest / Athlete</th>
-                    <th className="py-3 px-4">School &amp; Panchayat</th>
+                    <th className="py-3 px-4">School &amp; Sub-Division</th>
                     <th className="py-3 px-4">Marks / Jump Distances &amp; Total/Best</th>
                     <th className="py-3 px-4">Outcome</th>
                   </tr>

@@ -2759,7 +2759,7 @@ export function AdminConsolePage({
         const teamLabel =
           uniqueSchools.size === 1
             ? orphanStudents[0].schoolName
-            : `${gp.name} Panchayat Team (${uniqueSchools.size} Schools)`;
+            : `${gp.name} Sub-Division Team (${uniqueSchools.size} Schools)`;
         const history = [
           createStatusMovement(
             'submitted',
@@ -2875,7 +2875,7 @@ export function AdminConsolePage({
           coordinatorUid: 'convenor',
           coordinatorEmail: gp.convenorEmail || '',
           coordinatorName: gp.convenorName,
-          schoolName: firstAtt.schoolName || `${gp.name} Panchayat Team`,
+          schoolName: firstAtt.schoolName || `${gp.name} Sub-Division Team`,
           udiseCode: gp.code,
           circleName: portalConfig.circleName,
           headTeacherName: gp.convenorName,
@@ -2908,7 +2908,7 @@ export function AdminConsolePage({
           registrationId: regId,
           panchayatId: gp.id,
           panchayatName: gp.name,
-          schoolName: firstAtt.schoolName || `${gp.name} Panchayat Team`,
+          schoolName: firstAtt.schoolName || `${gp.name} Sub-Division Team`,
           udiseCode: gp.code,
           headTeacherName: gp.convenorName,
           coordinatorName: gp.convenorName,
@@ -2953,11 +2953,11 @@ export function AdminConsolePage({
           updatedAt: serverTimestamp(),
         });
         showToast(
-          `No surviving backup of ${cleanRef} was found in Firestore (registrations, students, tracking, fieldRoster, or attendance) because it was permanently deleted before Undo Snapshots were enabled. We automatically reopened ${matchingLock.panchayatName} GP so the Convenor can re-submit using their emailed/downloaded PDF copy. All future deletions now support instant 1-click Undo.`
+          `No surviving backup of ${cleanRef} was found in Firestore (registrations, students, tracking, fieldRoster, or attendance) because it was permanently deleted before Undo Snapshots were enabled. We automatically reopened ${matchingLock.panchayatName} Sub-Division so the Co-Ordinator can re-submit using their emailed/downloaded PDF copy. All future deletions now support instant 1-click Undo.`
         );
       } else {
         showToast(
-          `No surviving backup of ${cleanRef} was found in Firestore (registrations, students, tracking, fieldRoster, or attendance) because it was permanently deleted before Undo Snapshots were enabled. Please reopen ${inferredGp.name} GP in Submissions so the Convenor can re-submit from their emailed/downloaded PDF copy. All future deletions now support instant 1-click Undo.`
+          `No surviving backup of ${cleanRef} was found in Firestore (registrations, students, tracking, fieldRoster, or attendance) because it was permanently deleted before Undo Snapshots were enabled. Please reopen ${inferredGp.name} Sub-Division in Submissions so the Co-Ordinator can re-submit from their emailed/downloaded PDF copy. All future deletions now support instant 1-click Undo.`
         );
       }
     } catch (err) {
@@ -3379,9 +3379,9 @@ export function AdminConsolePage({
         </div>
       )}
 
-      {/* Summary Stats Widget: Total Participants & Count Per Panchayat */}
+      {/* Summary Stats Widget: Total Participants & Count Per Sub-Division */}
       <section
-        aria-label="Registered Participants Summary by Panchayat"
+        aria-label="Registered Participants Summary by Sub-Division"
         className="bg-white border border-line rounded-xl overflow-hidden"
       >
         <div className="grid grid-cols-1 lg:grid-cols-12">
@@ -4136,11 +4136,11 @@ export function AdminConsolePage({
                                     actor,
                                     actionType: 'config_updated',
                                     title: nextClosed
-                                      ? `Closed ${gp.name} GP Submission`
-                                      : `Reopened ${gp.name} GP Submission`,
+                                      ? `Closed ${gp.name} Sub-Division Submission`
+                                      : `Reopened ${gp.name} Sub-Division Submission`,
                                     details: nextClosed
-                                      ? `Closed public participant submission for ${gp.name} GP from Submissions tab.`
-                                      : `Reopened participant submission for ${gp.name} GP so the Anchal Coordinator can submit again.`,
+                                      ? `Closed participant submission for ${gp.name} Sub-Division from Submissions tab.`
+                                      : `Reopened participant submission for ${gp.name} Sub-Division so the Sub-Division Co-Ordinator can submit again.`,
                                     panchayatName: gp.name,
                                     refCode: gpLock?.lastRefCode || undefined,
                                     undoSnapshot: {
@@ -4162,8 +4162,8 @@ export function AdminConsolePage({
                                 }
                               setToast({
                                 text: nextClosed
-                                  ? `Closed submission for ${gp.name} GP.`
-                                  : `Reopened submission for ${gp.name} GP.`,
+                                  ? `Closed submission for ${gp.name} Sub-Division.`
+                                  : `Reopened submission for ${gp.name} Sub-Division.`,
                               });
                             } catch (err) {
                               handleFirestoreError(err, OperationType.WRITE, `panchayatLocks/${gp.id}`);
@@ -4199,7 +4199,7 @@ export function AdminConsolePage({
                     onChange={(e) => setSchoolGpFilter(e.target.value as 'ALL' | PanchayatId)}
                     className="px-3 py-2 rounded-lg border border-line bg-white text-sm"
                   >
-                    <option value="ALL">All 7 Panchayats</option>
+                    <option value="ALL">All 4 Sub-Divisions</option>
                     {portalConfig.panchayats.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} ({p.nameBn})
@@ -4234,7 +4234,7 @@ export function AdminConsolePage({
                   <table className="w-full text-left border-collapse text-sm">
                     <thead>
                       <tr className="bg-surface border-b border-line text-xs font-semibold text-ochre-deep">
-                        <th className="py-3 px-4">Ref &amp; Panchayat</th>
+                        <th className="py-3 px-4">Ref &amp; Sub-Division</th>
                         <th className="py-3 px-4">Team &amp; Convenor Details</th>
                         <th className="py-3 px-4 text-right">Roster</th>
                         <th className="py-3 px-4">Approval Status</th>
@@ -4369,7 +4369,7 @@ export function AdminConsolePage({
                     onChange={(e) => setStuGpFilter(e.target.value as 'ALL' | PanchayatId)}
                     className="px-3 py-2 rounded-lg border border-line bg-white text-sm"
                   >
-                    <option value="ALL">All 7 Panchayats</option>
+                    <option value="ALL">All 4 Sub-Divisions</option>
                     {portalConfig.panchayats.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} ({p.nameBn})
@@ -4611,7 +4611,7 @@ export function AdminConsolePage({
                       Enter &amp; Publish Event Winners (32 Official Slots)
                     </h2>
                     <p className="text-xs text-ink-muted">
-                      Type a competitor&apos;s Chest Number to auto-fill Name, School, and Gram Panchayat. Published results immediately appear on the <strong>Certificate Writing Desk</strong> so desk staff can mark each certificate as written.
+                      Type a competitor&apos;s Chest Number to auto-fill Name, School, and Sub-Division. Published results immediately appear on the <strong>Certificate Writing Desk</strong> so desk staff can mark each certificate as written.
                     </p>
                   </div>
 
@@ -4810,7 +4810,7 @@ export function AdminConsolePage({
                         />
                         <input
                           type="text"
-                          placeholder="Gram Panchayat"
+                          placeholder="Sub-Division"
                           value={val.panchayatName || ''}
                           onChange={(e) =>
                             setResultDraft((prev) => ({

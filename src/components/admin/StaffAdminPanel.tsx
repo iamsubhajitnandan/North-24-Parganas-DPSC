@@ -715,7 +715,7 @@ export function StaffAdminPanel({
                   if (monitorView === 'schools') {
                     downloadCsv(
                       'School-Attendance-Live.csv',
-                      ['Ref', 'Panchayat', 'School', 'Status', 'Docs', 'Bibs', 'Recorded By'],
+                      ['Ref', 'Sub-Division', 'School', 'Status', 'Docs', 'Bibs', 'Recorded By'],
                       schoolAtt.map((s) => [s.refCode, s.panchayatName, s.schoolName, s.attendanceStatus, s.documentsVerified, s.chestCollected, s.recordedBy])
                     );
                   } else if (monitorView === 'participants') {
@@ -770,7 +770,7 @@ export function StaffAdminPanel({
                   <thead>
                     <tr className="bg-surface border-b border-line text-ochre-deep">
                       <th className="py-2.5 px-4">School &amp; Ref</th>
-                      <th className="py-2.5 px-4">Panchayat</th>
+                      <th className="py-2.5 px-4">Sub-Division</th>
                       <th className="py-2.5 px-4">Status</th>
                       <th className="py-2.5 px-4">Checklist</th>
                       <th className="py-2.5 px-4">Recorded By</th>
@@ -797,7 +797,7 @@ export function StaffAdminPanel({
                   <thead>
                     <tr className="bg-surface border-b border-line text-ochre-deep">
                       <th className="py-2.5 px-4">Chest / Participant</th>
-                      <th className="py-2.5 px-4">School &amp; GP</th>
+                      <th className="py-2.5 px-4">School &amp; Sub-Division</th>
                       <th className="py-2.5 px-4">Category</th>
                       <th className="py-2.5 px-4">Status</th>
                       <th className="py-2.5 px-4">Recorded By</th>
@@ -823,7 +823,7 @@ export function StaffAdminPanel({
                     <tr className="bg-surface border-b border-line text-ochre-deep">
                       <th className="py-2.5 px-4">Event</th>
                       <th className="py-2.5 px-4">Chest / Athlete</th>
-                      <th className="py-2.5 px-4">School &amp; GP</th>
+                      <th className="py-2.5 px-4">School &amp; Sub-Division</th>
                       <th className="py-2.5 px-4">Marks / Attempts &amp; Best/Total</th>
                       <th className="py-2.5 px-4">Outcome</th>
                     </tr>

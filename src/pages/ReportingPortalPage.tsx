@@ -250,7 +250,7 @@ export function ReportingPortalPage() {
                 Auto-Detected Verifier Accountability
               </p>
               <p>
-                Your official name is automatically pulled from your Admin-issued login and stamped on every check-in and document verification. Only District Admin can modify student Name, Father’s Name, or Date of Birth.
+                Your official name is automatically pulled from your Admin-issued login and stamped on every check-in and document verification. Officers can upload or update student photos for their assigned Sub-Division; only District Admin can modify student Name, Father’s Name, or Date of Birth.
               </p>
             </div>
           </form>

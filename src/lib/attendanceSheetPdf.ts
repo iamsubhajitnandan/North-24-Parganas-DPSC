@@ -600,7 +600,7 @@ export async function generateManualAttendanceSheetPdf(
       'DPSC-N24P-2026',
       `SHEET:${kindWord}_ATTENDANCE`,
       `SPORTS:${params.sportsType === 'circle' ? 'CIRCLE_SPORTS' : 'ANCHAL_SPORTS'}`,
-      `ANCHAL:${cleanAnchal}`,
+      `SUBDIV:${cleanAnchal}`,
       `DATE:${cleanDate}`,
       `VENUE:${cleanVenue}`,
       `SCHOOLS:${sec.sectionSchools.length}`,
@@ -718,7 +718,7 @@ export async function generateManualAttendanceSheetPdf(
   const totalPages = doc.getNumberOfPages();
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
-  const sportsLabel = params.sportsType === 'circle' ? 'Circle Sports 2026' : 'Anchal Sports 2026';
+  const sportsLabel = params.sportsType === 'circle' ? 'Circle Sports 2026' : 'Sub-Division Sports 2026';
 
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
@@ -735,7 +735,7 @@ export async function generateManualAttendanceSheetPdf(
     doc.text(`Page ${i} of ${totalPages}`, pageW - 8, pageH - 4.5, { align: 'right' });
   }
 
-  const sportsTag = params.sportsType === 'circle' ? 'Circle-Sports' : 'Anchal-Sports';
+  const sportsTag = params.sportsType === 'circle' ? 'Circle-Sports' : 'Sub-Division-Sports';
   const anchalTag = slugifyFilePart(cleanAnchal);
   const schoolTag =
     params.schoolNames.length === 1 ? `-${slugifyFilePart(params.schoolNames[0])}` : '';

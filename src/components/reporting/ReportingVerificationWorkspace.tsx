@@ -3,12 +3,14 @@ import {
   AlertTriangle,
   BadgeCheck,
   BedDouble,
+  Camera,
   CheckCircle2,
   ClipboardCheck,
   Clock,
   DoorOpen,
   Edit3,
   KeyRound,
+  Loader2,
   Lock,
   PackageCheck,
   Plus,
@@ -32,6 +34,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
+import { compressStudentPhoto } from '../../lib/imageCompression';
 import {
   ALL_OFFICIAL_DPSC_CIRCLES,
   DEFAULT_PANCHAYATS,
@@ -124,6 +127,7 @@ export function ReportingVerificationWorkspace({
   const canRegister = mode === 'admin' || actorRole === 'registrar' || actorRole === 'both';
   const canVerify = mode === 'admin' || actorRole === 'verifier' || actorRole === 'both';
   const canEditStudentIdentity = mode === 'admin';
+  const canEditStudentPhoto = canRegister || canVerify;
 
   const defaultTab: WorkspaceSubTab = canRegister ? 'student_reporting' : 'verification';
   const [activeTab, setActiveTab] = useState<WorkspaceSubTab>(() => {
@@ -203,6 +207,9 @@ export function ReportingVerificationWorkspace({
   const [editDob, setEditDob] = useState('');
   const [editCorrectionNote, setEditCorrectionNote] = useState('');
   const [savingAdminEdit, setSavingAdminEdit] = useState(false);
+
+  // Student photo upload / edit state (available to Verifiers, Registrars & Admin)
+  const [updatingPhotoKey, setUpdatingPhotoKey] = useState<string | null>(null);
 
   // Attendant (Guest / Guardian / Teacher) form state
   const [attType, setAttType] = useState<AttendantType>('Teacher');
@@ -971,6 +978,178 @@ export function ReportingVerificationWorkspace({
     }
   };
 
+  const resolveParticipantGroup = (student: StudentEntry): UniqueParticipantGroup => {
+    return (
+      groupByStudentId.get(student.id) ?? {
+        key: getParticipantDedupKey(student),
+        primary: student,
+        records: [student],
+        studentIds: [student.id],
+        eventIds: student.eventIds || [],
+        checkin: checkinMap.get(student.id),
+        anyRegistered: Boolean(checkinMap.get(student.id)?.registered),
+        allRegistered: Boolean(checkinMap.get(student.id)?.registered),
+      }
+    );
+  };
+
+  const handleUploadParticipantPhoto = async (group: UniqueParticipantGroup, file: File) => {
+    if (!canEditStudentPhoto) return;
+    if (assignedSubDivision !== 'ALL' && group.primary.panchayatId !== assignedSubDivision) {
+      onShowToast('error', 'You can only update photos for participants in your assigned Sub-Division.');
+      return;
+    }
+
+    setUpdatingPhotoKey(group.key);
+    try {
+      const compressed = await compressStudentPhoto(file);
+      const batch = writeBatch(db);
+      group.records.forEach((stu) => {
+        batch.update(doc(db, 'students', stu.id), {
+          photoDataUrl: compressed.dataUrl,
+          updatedAt: serverTimestamp(),
+        });
+      });
+      await batch.commit();
+
+      const updatedIds = new Set(group.records.map((r) => r.id));
+      setCheckinModalStudent((prev) =>
+        prev && updatedIds.has(prev.id) ? { ...prev, photoDataUrl: compressed.dataUrl } : prev
+      );
+      setVerifyModalStudent((prev) =>
+        prev && updatedIds.has(prev.id) ? { ...prev, photoDataUrl: compressed.dataUrl } : prev
+      );
+
+      const syncSuffix = group.records.length > 1 ? ` (${group.records.length} event records synced)` : '';
+      onShowToast(
+        'success',
+        `Photo saved for ${group.primary.fullName} (${compressed.approxKb} KB)${syncSuffix}.`
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to upload participant photo.';
+      onShowToast('error', msg);
+    } finally {
+      setUpdatingPhotoKey(null);
+    }
+  };
+
+  const handleRemoveParticipantPhoto = async (group: UniqueParticipantGroup) => {
+    if (!canEditStudentPhoto) return;
+    if (assignedSubDivision !== 'ALL' && group.primary.panchayatId !== assignedSubDivision) {
+      onShowToast('error', 'You can only edit photos for participants in your assigned Sub-Division.');
+      return;
+    }
+
+    setUpdatingPhotoKey(group.key);
+    try {
+      const batch = writeBatch(db);
+      group.records.forEach((stu) => {
+        batch.update(doc(db, 'students', stu.id), {
+          photoDataUrl: '',
+          updatedAt: serverTimestamp(),
+        });
+      });
+      await batch.commit();
+
+      const updatedIds = new Set(group.records.map((r) => r.id));
+      setCheckinModalStudent((prev) =>
+        prev && updatedIds.has(prev.id) ? { ...prev, photoDataUrl: '' } : prev
+      );
+      setVerifyModalStudent((prev) =>
+        prev && updatedIds.has(prev.id) ? { ...prev, photoDataUrl: '' } : prev
+      );
+
+      onShowToast('success', `Photo removed for ${group.primary.fullName}.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to remove participant photo.';
+      onShowToast('error', msg);
+    } finally {
+      setUpdatingPhotoKey(null);
+    }
+  };
+
+  const renderParticipantPhotoControl = (
+    group: UniqueParticipantGroup,
+    photoUrl: string | undefined,
+    accent: 'saffron' | 'emerald',
+    scope: 'reporting-card' | 'reporting-modal' | 'verify-card' | 'verify-modal'
+  ) => {
+    const isBusy = updatingPhotoKey === group.key;
+    const hasPhoto = Boolean(photoUrl);
+    const inputId = `photo-upload-${scope}-${group.key.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    const btnTone =
+      accent === 'emerald'
+        ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+        : 'bg-saffron-soft text-ochre-deep border-saffron/30 hover:bg-saffron hover:text-white';
+    const placeholderTone =
+      accent === 'emerald' ? 'bg-emerald-50 text-emerald-800' : 'bg-saffron-soft text-ochre-deep';
+
+    return (
+      <div className="flex flex-col items-center gap-1.5 shrink-0">
+        <div className="relative">
+          {hasPhoto ? (
+            <img
+              src={photoUrl}
+              alt={group.primary.fullName}
+              className="size-16 sm:size-20 rounded-xl object-cover border border-line bg-white shadow-sm"
+            />
+          ) : (
+            <div
+              className={`size-16 sm:size-20 rounded-xl ${placeholderTone} font-extrabold text-lg flex items-center justify-center border border-line`}
+            >
+              {group.primary.fullName.slice(0, 2).toUpperCase()}
+            </div>
+          )}
+          {isBusy && (
+            <div className="absolute inset-0 rounded-xl bg-white/80 flex items-center justify-center">
+              <Loader2 className="size-5 animate-spin text-ochre-deep" />
+            </div>
+          )}
+        </div>
+        {canEditStudentPhoto && (
+          <div className="flex items-center gap-1">
+            <input
+              id={inputId}
+              type="file"
+              accept="image/*"
+              disabled={isBusy}
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) {
+                  void handleUploadParticipantPhoto(group, file);
+                }
+              }}
+            />
+            <label
+              htmlFor={inputId}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition-colors whitespace-nowrap ${
+                isBusy ? 'opacity-60 pointer-events-none' : 'cursor-pointer'
+              } ${btnTone}`}
+              title={hasPhoto ? 'Change student photo' : 'Upload student photo'}
+            >
+              <Camera className="size-3" />
+              {isBusy ? 'Saving…' : hasPhoto ? 'Edit Photo' : 'Upload Photo'}
+            </label>
+            {hasPhoto && (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void handleRemoveParticipantPhoto(group)}
+                className="p-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                title="Remove student photo"
+                aria-label={`Remove photo for ${group.primary.fullName}`}
+              >
+                <Trash2 className="size-3" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const handleRegisterAttendant = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canRegister) return;
@@ -1397,17 +1576,7 @@ export function ReportingVerificationWorkspace({
                 {/* Selected Participant Details Header */}
                 <div className="p-5 bg-surface/60 border-b border-line flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="flex items-start gap-3.5 min-w-0">
-                    {s.photoDataUrl ? (
-                      <img
-                        src={s.photoDataUrl}
-                        alt={s.fullName}
-                        className="size-16 rounded-xl object-cover border border-line shrink-0 bg-white"
-                      />
-                    ) : (
-                      <div className="size-16 rounded-xl bg-saffron-soft text-ochre-deep font-extrabold text-lg flex items-center justify-center shrink-0">
-                        {s.fullName.slice(0, 2).toUpperCase()}
-                      </div>
-                    )}
+                    {renderParticipantPhotoControl(g, s.photoDataUrl, 'saffron', 'reporting-card')}
                     <div className="min-w-0 space-y-1">
                       <h4 className="font-display text-lg font-extrabold text-ochre-deep">
                         {s.fullName}
@@ -2216,17 +2385,7 @@ export function ReportingVerificationWorkspace({
                 {/* Identity Summary */}
                 <div className="p-5 bg-surface/60 border-b border-line flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="flex items-start gap-3.5 min-w-0">
-                    {s.photoDataUrl ? (
-                      <img
-                        src={s.photoDataUrl}
-                        alt={s.fullName}
-                        className="size-16 rounded-xl object-cover border border-line shrink-0 bg-white"
-                      />
-                    ) : (
-                      <div className="size-16 rounded-xl bg-emerald-50 text-emerald-800 font-extrabold text-lg flex items-center justify-center shrink-0">
-                        {s.fullName.slice(0, 2).toUpperCase()}
-                      </div>
-                    )}
+                    {renderParticipantPhotoControl(g, s.photoDataUrl, 'emerald', 'verify-card')}
                     <div className="space-y-1 min-w-0">
                       <h4 className="font-display text-lg font-extrabold text-ochre-deep">{s.fullName}</h4>
                       <p className="text-xs text-ink-muted">
@@ -2403,18 +2562,11 @@ export function ReportingVerificationWorkspace({
 
             <form onSubmit={handleSaveStudentCheckin} className="p-5 space-y-4 overflow-y-auto">
               <div className="flex items-center gap-3 p-3 rounded-xl bg-surface border border-line">
-                {checkinModalStudent.photoDataUrl ? (
-                  <img
-                    src={checkinModalStudent.photoDataUrl}
-                    alt={checkinModalStudent.fullName}
-                    loading="lazy"
-                    decoding="async"
-                    className="size-14 rounded-xl object-cover border border-line shrink-0"
-                  />
-                ) : (
-                  <div className="size-14 rounded-xl bg-saffron-soft text-ochre-deep font-extrabold flex items-center justify-center shrink-0">
-                    <Users className="size-6" />
-                  </div>
+                {renderParticipantPhotoControl(
+                  resolveParticipantGroup(checkinModalStudent),
+                  checkinModalStudent.photoDataUrl,
+                  'saffron',
+                  'reporting-modal'
                 )}
                 <div className="text-xs space-y-0.5 min-w-0">
                   <p className="font-bold text-ochre-deep">
@@ -2641,19 +2793,12 @@ export function ReportingVerificationWorkspace({
               {/* Student Official Identity Summary */}
               <div className="rounded-xl border border-line bg-surface/60 p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    {verifyModalStudent.photoDataUrl ? (
-                      <img
-                        src={verifyModalStudent.photoDataUrl}
-                        alt={verifyModalStudent.fullName}
-                        loading="lazy"
-                        decoding="async"
-                        className="size-16 rounded-xl object-cover border border-line shrink-0"
-                      />
-                    ) : (
-                      <div className="size-16 rounded-xl bg-emerald-100 text-emerald-800 font-extrabold text-lg flex items-center justify-center shrink-0">
-                        {verifyModalStudent.fullName.slice(0, 2).toUpperCase()}
-                      </div>
+                  <div className="flex items-start gap-3">
+                    {renderParticipantPhotoControl(
+                      resolveParticipantGroup(verifyModalStudent),
+                      verifyModalStudent.photoDataUrl,
+                      'emerald',
+                      'verify-modal'
                     )}
                     <div className="space-y-0.5 text-xs">
                       <p className="text-ink-muted">

@@ -317,7 +317,7 @@ export function PrintCenter({
             holderName: tch.name,
             subInfo: tch.subInfo,
             panchayatName: tch.gp,
-            qrPayload: `GEC2026|SL:${serialNo}|MEAL:TEA_SNACKS|TYPE:TEACHER|NAME:${tch.name}|UNIT:${tch.subInfo}|GP:${tch.gp}`,
+            qrPayload: `GEC2026|SL:${serialNo}|MEAL:TEA_SNACKS|TYPE:TEACHER|NAME:${tch.name}|UNIT:${tch.subInfo}|SUBDIV:${tch.gp}`,
           });
         });
       } else {
@@ -374,7 +374,7 @@ export function PrintCenter({
               holderName: tch.name,
               subInfo: tch.subInfo,
               panchayatName: tch.gp,
-              qrPayload: `GEC2026|SL:${serialNo}|MEAL:LUNCH|TYPE:TEACHER|NAME:${tch.name}|UNIT:${tch.subInfo}|GP:${tch.gp}`,
+              qrPayload: `GEC2026|SL:${serialNo}|MEAL:LUNCH|TYPE:TEACHER|NAME:${tch.name}|UNIT:${tch.subInfo}|SUBDIV:${tch.gp}`,
             });
           });
         } else {
@@ -417,7 +417,7 @@ export function PrintCenter({
               holderName: stu.fullName,
               subInfo: `${stu.chestNumber ? `Chest: ${stu.chestNumber} | ` : ''}${stu.schoolName}`,
               panchayatName: `${stu.panchayatName} (Grp ${stu.groupCode} ${stu.gender})`,
-              qrPayload: `GEC2026|SL:${serialNo}|MEAL:LUNCH|TYPE:STUDENT|NAME:${stu.fullName}|CHEST:${stu.chestNumber || 'NA'}|SCHOOL:${stu.schoolName}|GP:${stu.panchayatName}`,
+              qrPayload: `GEC2026|SL:${serialNo}|MEAL:LUNCH|TYPE:STUDENT|NAME:${stu.fullName}|CHEST:${stu.chestNumber || 'NA'}|SCHOOL:${stu.schoolName}|SUBDIV:${stu.panchayatName}`,
             });
           });
         } else {

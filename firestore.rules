@@ -1121,7 +1121,7 @@ service cloud.firestore {
             )
           )
         );
-      allow update: if isValidId(studentId)
+      allow update: if (isValidId(studentId)
         && isValidStudent(incoming())
         && (isValidBspId(incoming().penId) || incoming().penId == existing().penId)
         && incoming().createdAt == existing().createdAt
@@ -1168,6 +1168,23 @@ service cloud.firestore {
                 && getAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId)).data.panchayatId == existing().panchayatId
                 && existsAfter(/databases/$(database)/documents/subdivision_accounts/$(existing().panchayatId))
                 && getAfter(/databases/$(database)/documents/subdivision_accounts/$(existing().panchayatId)).data.isLocked == true
+              )
+            )
+          )
+        )) || (
+          isValidId(studentId)
+          && isActiveReportingOfficer()
+          && officerMatchesSubDiv(existing().panchayatId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['photoDataUrl', 'updatedAt'])
+          && incoming().updatedAt == request.time
+          && (
+            !('photoDataUrl' in incoming())
+            || (
+              incoming().photoDataUrl is string
+              && incoming().photoDataUrl.size() <= 75000
+              && (
+                incoming().photoDataUrl == ''
+                || (incoming().photoDataUrl.size() >= 22 && incoming().photoDataUrl[0:11] == 'data:image/')
               )
             )
           )

@@ -1074,7 +1074,7 @@ export function AdminConsolePage({
         newlyAssignedCount > 0
           ? `Assigned ${newlyAssignedCount} New Chest Numbers`
           : 'Synced Official Chest Numbers',
-        `Synchronized chest numbers across ${sorted.length} registered participants and ${registrations.length} school/GP submissions.`,
+        `Synchronized chest numbers across ${sorted.length} registered participants and ${registrations.length} sub-division submissions.`,
         {
           undoSnapshot: {
             kind: 'chest_assigned',
@@ -2104,7 +2104,7 @@ export function AdminConsolePage({
             }
           }
           await commitOpsInChunks(ops);
-          summaryMsg = `Reverted submission ${refCodeToDelete || effectiveSnap.registrationId} (${stuIdSet.size} participant record(s) removed & GP lock restored).`;
+          summaryMsg = `Reverted submission ${refCodeToDelete || effectiveSnap.registrationId} (${stuIdSet.size} participant record(s) removed & Sub-Division lock restored).`;
           break;
         }
 
@@ -2468,7 +2468,7 @@ export function AdminConsolePage({
           } else {
             await deleteDoc(doc(db, 'panchayatLocks', effectiveSnap.panchayatId));
           }
-          summaryMsg = `Reverted submission lock state for ${effectiveSnap.panchayatName} GP.`;
+          summaryMsg = `Reverted submission lock state for ${effectiveSnap.panchayatName} Sub-Division.`;
           break;
         }
 

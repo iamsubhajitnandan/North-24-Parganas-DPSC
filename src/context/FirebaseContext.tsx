@@ -45,6 +45,7 @@ import {
   loadCachedNowPlayingMatches,
   loadCachedPortalConfig,
   loadCachedPublishedResults,
+  loadCachedTvStage,
   saveCachedCallingDeskAlerts,
   saveCachedGuestWelcome,
   saveCachedLiveNotices,
@@ -52,6 +53,7 @@ import {
   saveCachedNowPlayingMatches,
   saveCachedPortalConfig,
   saveCachedPublishedResults,
+  saveCachedTvStage,
 } from '../lib/offlineCache';
 import {
   OperationType,
@@ -70,6 +72,7 @@ import {
   type ReportingAccountRecord,
   type StaffAccessRecord,
   type SubdivisionAccountRecord,
+  type TvStageConfig,
 } from '../types/sports';
 
 interface SiSignInResult {
@@ -121,6 +124,7 @@ interface FirebaseContextValue {
   dpscNotices: OfficialNoticeRecord[];
   liveTickerNotices: LiveTickerNotice[];
   guestWelcome: GuestWelcomeConfig | null;
+  tvStage: TvStageConfig | null;
   callingDeskAlerts: CallingDeskAlertRecord[];
   nowPlayingMatches: NowPlayingMatchRecord[];
   homeDignitaries: HomeDignitaryRecord[];
@@ -170,6 +174,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   });
   const [liveTickerNotices, setLiveTickerNotices] = useState<LiveTickerNotice[]>(() => loadCachedLiveTickerNotices());
   const [guestWelcome, setGuestWelcome] = useState<GuestWelcomeConfig | null>(() => loadCachedGuestWelcome());
+  const [tvStage, setTvStage] = useState<TvStageConfig | null>(() => loadCachedTvStage());
   const [callingDeskAlerts, setCallingDeskAlerts] = useState<CallingDeskAlertRecord[]>(() =>
     loadCachedCallingDeskAlerts()
   );
@@ -615,6 +620,28 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       },
       (err) => {
         console.warn('settings/guest_welcome listener offline/error (serving cached welcome):', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const ref = doc(db, 'settings', 'tv_stage');
+    const unsub = onSnapshot(
+      ref,
+      (snap) => {
+        if (!snap.exists()) {
+          setTvStage(null);
+          saveCachedTvStage(null);
+          return;
+        }
+        const data = snap.data() as TvStageConfig;
+        setTvStage(data);
+        const synced = saveCachedTvStage(data);
+        if (synced) setLastSyncedAt(synced);
+      },
+      (err) => {
+        console.warn('settings/tv_stage listener offline/error (serving cached stage):', err);
       }
     );
     return () => unsub();
@@ -1120,6 +1147,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     saveCachedLiveNotices(liveNotices);
     saveCachedLiveTickerNotices(liveTickerNotices);
     saveCachedGuestWelcome(guestWelcome);
+    saveCachedTvStage(tvStage);
     saveCachedCallingDeskAlerts(callingDeskAlerts);
     saveCachedNowPlayingMatches(nowPlayingMatches);
     if (synced) setLastSyncedAt(synced);
@@ -1155,6 +1183,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         dpscNotices,
         liveTickerNotices,
         guestWelcome,
+        tvStage,
         callingDeskAlerts,
         nowPlayingMatches,
         homeDignitaries,

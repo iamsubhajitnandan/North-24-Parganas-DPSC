@@ -1012,6 +1012,49 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidLargeImageSource(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (
+          val == ''
+          || val.matches('^https?://\\S+$')
+          || (val.size() >= 22 && val[0:11] == 'data:image/')
+        );
+    }
+
+    function isValidTvStage(data) {
+      return data.keys().hasAll([
+          'activeMode', 'gameStarted', 'bannerImageUrl',
+          'officialLogoUrl', 'sportsLogoUrl', 'websiteUrl',
+          'triggeredAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'activeMode', 'gameStarted', 'bannerImageUrl', 'bannerTitle', 'bannerSubtitle',
+          'officialLogoUrl', 'officialLogoTitle', 'officialLogoSubtitle',
+          'sportsLogoUrl', 'sportsLogoTitle', 'sportsLogoSubtitle',
+          'websiteUrl', 'websiteTitle', 'websiteSubtitle',
+          'triggeredAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.activeMode in ['banner', 'official_logo_launch', 'sports_logo_launch', 'website_launch', 'match_live']
+        && data.gameStarted is bool
+        && isValidLargeImageSource(data.bannerImageUrl, 360000)
+        && (!('bannerTitle' in data) || (data.bannerTitle is string && data.bannerTitle.size() <= 160))
+        && (!('bannerSubtitle' in data) || (data.bannerSubtitle is string && data.bannerSubtitle.size() <= 240))
+        && isValidLargeImageSource(data.officialLogoUrl, 230000)
+        && (!('officialLogoTitle' in data) || (data.officialLogoTitle is string && data.officialLogoTitle.size() <= 160))
+        && (!('officialLogoSubtitle' in data) || (data.officialLogoSubtitle is string && data.officialLogoSubtitle.size() <= 240))
+        && isValidLargeImageSource(data.sportsLogoUrl, 230000)
+        && (!('sportsLogoTitle' in data) || (data.sportsLogoTitle is string && data.sportsLogoTitle.size() <= 160))
+        && (!('sportsLogoSubtitle' in data) || (data.sportsLogoSubtitle is string && data.sportsLogoSubtitle.size() <= 240))
+        && data.websiteUrl is string && data.websiteUrl.size() <= 200
+        && (data.websiteUrl == '' || data.websiteUrl.matches('^https?://\\S+$'))
+        && (!('websiteTitle' in data) || (data.websiteTitle is string && data.websiteTitle.size() <= 160))
+        && (!('websiteSubtitle' in data) || (data.websiteSubtitle is string && data.websiteSubtitle.size() <= 240))
+        && data.triggeredAt is timestamp
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && data.updatedAt == request.time;
+    }
+
     // ==================== COLLECTION RULES ====================
 
     // 1. Portal Configuration (Public read for tournament info; Admin & SI write)
@@ -1767,14 +1810,16 @@ service cloud.firestore {
       allow delete: if isAdminOrSi() && isValidId(noticeId);
     }
 
-    // 32. Big Screen Ceremonial Settings (settings/guest_welcome VIP Welcome Spotlight; public get for real-time TV toggle; Admin & SI write)
+    // 32. Big Screen Ceremonial Settings (settings/guest_welcome & settings/tv_stage; public get for real-time TV sync; Admin & SI write)
     match /settings/{settingId} {
-      allow get: if settingId == 'guest_welcome';
+      allow get: if settingId in ['guest_welcome', 'tv_stage'];
       allow list: if isAdminOrSi();
       allow create, update: if isAdminOrSi()
-        && settingId == 'guest_welcome'
-        && isValidGuestWelcome(incoming());
-      allow delete: if isAdmin() && settingId == 'guest_welcome';
+        && (
+          (settingId == 'guest_welcome' && isValidGuestWelcome(incoming()))
+          || (settingId == 'tv_stage' && isValidTvStage(incoming()))
+        );
+      allow delete: if isAdmin() && settingId in ['guest_welcome', 'tv_stage'];
     }
 
     // 33. Verifiable One-Time Bengali Food Coupons (non-PII single-doc get for QR scan; Admin/SI generate; Admin/SI/Staff/Reporting redeem)
@@ -1871,6 +1916,53 @@ service cloud.firestore {
         && isValidDpscNotice(incoming())
         && incoming().createdAt == existing().createdAt;
       allow delete: if isAdminOrSi() && isValidId(noticeId);
+    }
+
+    // 35. Verifiable Digital Student Certificates (public lookup by certCode or published chestNumberNorm; Admin & SI issue/sync)
+    function isValidIssuedCertificate(data, certCode) {
+      return data.keys().hasAll([
+          'certCode', 'resultId', 'eventId', 'eventName', 'groupCode', 'gender',
+          'place', 'slNo', 'studentName', 'schoolName', 'circleName', 'subDivisionName',
+          'chestNumber', 'chestNumberNorm', 'performance', 'photoDataUrl',
+          'issueDate', 'published', 'issuedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'certCode', 'resultId', 'eventId', 'eventName', 'groupCode', 'gender',
+          'place', 'slNo', 'studentName', 'schoolName', 'circleName', 'subDivisionName',
+          'chestNumber', 'chestNumberNorm', 'performance', 'photoDataUrl',
+          'issueDate', 'published', 'issuedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.certCode == certCode
+        && data.certCode is string && data.certCode.size() >= 6 && data.certCode.size() <= 48 && data.certCode.matches('^[A-Z0-9\\-]+$')
+        && data.resultId is string && data.resultId.size() >= 1 && data.resultId.size() <= 128
+        && data.eventId is string && data.eventId.size() >= 1 && data.eventId.size() <= 80
+        && data.eventName is string && data.eventName.size() >= 1 && data.eventName.size() <= 120
+        && data.groupCode in ['A', 'B', 'C']
+        && data.gender in ['Boys', 'Girls']
+        && data.place in ['1st', '2nd', '3rd']
+        && data.slNo is string && data.slNo.size() >= 1 && data.slNo.size() <= 40
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && data.schoolName is string && data.schoolName.size() <= 160
+        && data.circleName is string && data.circleName.size() <= 120
+        && data.subDivisionName is string && data.subDivisionName.size() <= 120
+        && data.chestNumber is string && data.chestNumber.size() <= 24
+        && data.chestNumberNorm is string && data.chestNumberNorm.size() <= 24
+        && data.performance is string && data.performance.size() <= 60
+        && isValidLargeImageSource(data.photoDataUrl, 75000)
+        && data.issueDate is string && data.issueDate.size() >= 4 && data.issueDate.size() <= 40
+        && data.published is bool
+        && data.issuedBy is string && data.issuedBy.size() >= 1 && data.issuedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /issuedCertificates/{certCode} {
+      allow get: if isValidId(certCode) && (existing().published == true || isAdminOrSi());
+      allow list: if resource.data.published == true || isAdminOrSi();
+      allow create, update: if isAdminOrSi()
+        && isValidId(certCode)
+        && isValidIssuedCertificate(incoming(), certCode);
+      allow delete: if isAdminOrSi() && isValidId(certCode);
     }
   }
 }

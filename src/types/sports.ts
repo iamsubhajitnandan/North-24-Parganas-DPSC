@@ -19,7 +19,7 @@ export interface StatusMovementEntry {
   at: string;
 }
 
-export type AppRoute = 'home' | 'register' | 'track' | 'schedule' | 'guide' | 'staff' | 'judges' | 'reporting' | 'verify-coupon' | 'coupon-sheet-12x18' | 'authorized-login' | 'admin';
+export type AppRoute = 'home' | 'register' | 'track' | 'schedule' | 'guide' | 'staff' | 'judges' | 'reporting' | 'verify-coupon' | 'verify-certificate' | 'coupon-sheet-12x18' | 'authorized-login' | 'admin';
 
 export enum OperationType {
   CREATE = 'create',
@@ -812,6 +812,33 @@ export interface GuestWelcomeConfig {
   updatedBy?: string;
 }
 
+export type TvStageDisplayMode =
+  | 'banner'
+  | 'official_logo_launch'
+  | 'sports_logo_launch'
+  | 'website_launch'
+  | 'match_live';
+
+export interface TvStageConfig {
+  activeMode: TvStageDisplayMode;
+  gameStarted: boolean;
+  bannerImageUrl: string;
+  bannerTitle?: string;
+  bannerSubtitle?: string;
+  officialLogoUrl: string;
+  officialLogoTitle?: string;
+  officialLogoSubtitle?: string;
+  sportsLogoUrl: string;
+  sportsLogoTitle?: string;
+  sportsLogoSubtitle?: string;
+  websiteUrl: string;
+  websiteTitle?: string;
+  websiteSubtitle?: string;
+  triggeredAt?: unknown;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
 export type BengaliFoodCouponType = 'lunch_dine_in' | 'lunch_parcel' | 'tiffin';
 
 export interface FoodCouponRecord {
@@ -844,6 +871,31 @@ export interface OfficialNoticeRecord {
   isPinned?: boolean;
   isActive: boolean;
   updatedBy?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface IssuedCertificateRecord {
+  id: string;
+  certCode: string;
+  resultId: string;
+  eventId: string;
+  eventName: string;
+  groupCode: GroupCode;
+  gender: Gender;
+  place: CertificatePlace;
+  slNo: string;
+  studentName: string;
+  schoolName: string;
+  circleName: string;
+  subDivisionName: string;
+  chestNumber: string;
+  chestNumberNorm: string;
+  performance: string;
+  photoDataUrl: string;
+  issueDate: string;
+  published: boolean;
+  issuedBy: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

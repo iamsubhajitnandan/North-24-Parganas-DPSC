@@ -125,6 +125,130 @@
   }
 }
 
+@keyframes stage-rays-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes stage-logo-unveil {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) translateY(24px);
+    filter: blur(12px) brightness(1.8);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.06) translateY(-4px);
+    filter: blur(0px) brightness(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: blur(0px) brightness(1);
+  }
+}
+
+@keyframes stage-ring-pulse {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.85;
+  }
+  70% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+}
+
+@keyframes stage-sheen-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+@keyframes stage-text-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes stage-url-glow {
+  0%, 100% {
+    box-shadow: 0 0 32px rgba(251, 191, 36, 0.25), 0 0 80px rgba(234, 88, 12, 0.16);
+  }
+  50% {
+    box-shadow: 0 0 56px rgba(251, 191, 36, 0.48), 0 0 120px rgba(234, 88, 12, 0.3);
+  }
+}
+
+@keyframes stage-countdown-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+.stage-rays-spin {
+  animation: stage-rays-spin 36s linear infinite;
+}
+
+.stage-logo-unveil {
+  animation: stage-logo-unveil 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.stage-ring-pulse {
+  animation: stage-ring-pulse 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.stage-sheen-sweep {
+  animation: stage-sheen-sweep 2.6s ease-in-out 0.6s infinite;
+}
+
+.stage-text-rise {
+  opacity: 0;
+  animation: stage-text-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.45s forwards;
+}
+
+.stage-text-rise-late {
+  opacity: 0;
+  animation: stage-text-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.85s forwards;
+}
+
+.stage-url-glow {
+  animation: stage-url-glow 3.2s ease-in-out infinite;
+}
+
+.stage-countdown-pop {
+  animation: stage-countdown-pop 0.92s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media print {
   .no-print {
     display: none !important;

@@ -223,11 +223,21 @@ export function HomePage({
                   </button>
                 </div>
 
-                <div className="pt-3 border-t border-line flex items-center justify-between text-xs text-ink-muted">
-                  <span>Authorised officials &amp; sub-divisions</span>
-                  <span className="font-mono font-semibold text-ochre-deep tabular-nums">
-                    {publishedResults.length} Results Live
-                  </span>
+                <div className="pt-3 border-t border-line space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('verify-certificate')}
+                    className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-bold text-ochre-deep hover:text-saffron transition-colors cursor-pointer"
+                  >
+                    <Award className="size-3.5 text-saffron shrink-0" />
+                    <span>Verify / Download Digital Certificate</span>
+                  </button>
+                  <div className="flex items-center justify-between text-xs text-ink-muted">
+                    <span>Authorised officials &amp; sub-divisions</span>
+                    <span className="font-mono font-semibold text-ochre-deep tabular-nums">
+                      {publishedResults.length} Results Live
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>

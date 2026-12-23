@@ -7,6 +7,7 @@ import { FirebaseProvider, useFirebase } from './context/FirebaseContext';
 import { ToastProvider } from './context/ToastContext';
 import { AdminConsolePage } from './pages/AdminConsolePage';
 import { AuthorizedLoginPage } from './pages/AuthorizedLoginPage';
+import { CertificateVerifyPage } from './pages/CertificateVerifyPage';
 import { CouponSheet12x18Page } from './pages/CouponSheet12x18Page';
 import { CouponVerifyPage } from './pages/CouponVerifyPage';
 import { GuidePage } from './pages/GuidePage';
@@ -19,7 +20,7 @@ import { StaffPortalPage } from './pages/StaffPortalPage';
 import { TrackPage } from './pages/TrackPage';
 import type { AppRoute, PanchayatId } from './types/sports';
 
-const VALID_ROUTES: AppRoute[] = ['home', 'register', 'track', 'schedule', 'guide', 'staff', 'judges', 'reporting', 'verify-coupon', 'coupon-sheet-12x18', 'authorized-login', 'admin'];
+const VALID_ROUTES: AppRoute[] = ['home', 'register', 'track', 'schedule', 'guide', 'staff', 'judges', 'reporting', 'verify-coupon', 'verify-certificate', 'coupon-sheet-12x18', 'authorized-login', 'admin'];
 
 function isAdminHashLocation(): { isAdminTrigger: boolean; loginMode: 'admin' | 'si' } {
   if (typeof window === 'undefined') return { isAdminTrigger: false, loginMode: 'admin' };
@@ -71,6 +72,15 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
   if (hashClean === 'verify-coupon' || hashClean === 'coupon-verify' || hashClean === 'food-coupon') {
     return { route: 'verify-coupon', loginMode: 'admin', scheduleTab: 'schedule' };
   }
+  if (
+    hashClean === 'verify-certificate' ||
+    hashClean === 'certificate' ||
+    hashClean === 'certificates' ||
+    hashClean === 'digital-certificate' ||
+    hashClean === 'download-certificate'
+  ) {
+    return { route: 'verify-certificate', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
   if (hashClean === 'coupon-sheet-12x18' || hashClean === '12x18-coupons' || hashClean === 'coupon-12x18') {
     return { route: 'coupon-sheet-12x18', loginMode: 'admin', scheduleTab: 'schedule' };
   }
@@ -105,6 +115,15 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
   }
   if (pathClean === 'verify-coupon' || pathClean === 'coupon-verify' || pathClean === 'food-coupon') {
     return { route: 'verify-coupon', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
+  if (
+    pathClean === 'verify-certificate' ||
+    pathClean === 'certificate' ||
+    pathClean === 'certificates' ||
+    pathClean === 'digital-certificate' ||
+    pathClean === 'download-certificate'
+  ) {
+    return { route: 'verify-certificate', loginMode: 'admin', scheduleTab: 'schedule' };
   }
   if (pathClean === 'coupon-sheet-12x18' || pathClean === '12x18-coupons' || pathClean === 'coupon-12x18') {
     return { route: 'coupon-sheet-12x18', loginMode: 'admin', scheduleTab: 'schedule' };
@@ -410,6 +429,7 @@ function AppShell() {
         {activeRoute === 'judges' && <JudgePortalPage />}
         {activeRoute === 'reporting' && <ReportingPortalPage />}
         {activeRoute === 'verify-coupon' && <CouponVerifyPage />}
+        {activeRoute === 'verify-certificate' && <CertificateVerifyPage />}
         {activeRoute === 'coupon-sheet-12x18' && <CouponSheet12x18Page onNavigate={handleNavigate} />}
         {activeRoute === 'authorized-login' && <AuthorizedLoginPage onNavigate={handleNavigate} />}
         {activeRoute === 'admin' && <AdminConsolePage initialLoginMode={adminLoginMode} />}

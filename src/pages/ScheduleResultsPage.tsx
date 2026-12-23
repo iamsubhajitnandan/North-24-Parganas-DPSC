@@ -23,12 +23,21 @@ import { DeskControlsManager } from '../components/DeskControlsManager';
 import { GuestWelcomeSpotlight } from '../components/GuestWelcomeSpotlight';
 import { CircleCrest } from '../components/Layout';
 import { LiveTickerBar } from '../components/LiveTickerBar';
+import { TvStageOverlay } from '../components/TvStageOverlay';
 import { useFirebase } from '../context/FirebaseContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { playCallingDeskChime, playGuestWelcomeFanfare, unlockVenueAudio } from '../lib/audioChime';
 import { formatSyncTimeLabel } from '../lib/offlineCache';
 import { generateFinalResultsTallyPdf } from '../lib/pdfExport';
-import type { CallStage, EventCategory, GroupCode, GuestWelcomeConfig, LiveTickerNotice } from '../types/sports';
+import type {
+  CallStage,
+  EventCategory,
+  GroupCode,
+  GuestWelcomeConfig,
+  LiveTickerNotice,
+  TvStageConfig,
+  TvStageDisplayMode,
+} from '../types/sports';
 
 export type ScheduleTabMode = 'schedule' | 'results' | 'tally';
 type TallyScope = 'circle' | 'subdivision' | 'school';
@@ -52,6 +61,7 @@ export function ScheduleResultsPage({
     liveNotices,
     liveTickerNotices,
     guestWelcome,
+    tvStage,
     lastSyncedAt,
     saveOfflineSnapshotNow,
   } = useFirebase();
@@ -71,6 +81,11 @@ export function ScheduleResultsPage({
   const [guestOverlayMode, setGuestOverlayMode] = useState<'spotlight' | 'minimized' | 'dismissed'>('dismissed');
   const [guestBurstKey, setGuestBurstKey] = useState(1);
   const prevGuestTriggerRef = useRef<string>('');
+
+  // Big-Screen Stage / Ceremonial Launch state
+  const [stageBurstKey, setStageBurstKey] = useState(1);
+  const [stageOverlayDismissedSig, setStageOverlayDismissedSig] = useState<string>('');
+  const prevStageTriggerRef = useRef<string>('');
 
   // Venue Chime state
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
@@ -122,6 +137,45 @@ export function ScheduleResultsPage({
       }
     }
   }, [guestWelcome, tvMode, soundEnabled]);
+
+  // Trigger ceremonial fanfare + fresh burst key when Official Logo, Sports Logo, or Website Launch fires
+  useEffect(() => {
+    const getStageSignature = (stage: TvStageConfig | null): string => {
+      if (!stage) return '';
+      const trig = stage.triggeredAt as { seconds?: number; nanoseconds?: number } | undefined;
+      const ts = trig?.seconds ? `${trig.seconds}.${trig.nanoseconds ?? 0}` : '';
+      return `${stage.activeMode}|${ts}`;
+    };
+
+    const nextSig = getStageSignature(tvStage);
+    if (!nextSig) return;
+    if (nextSig !== prevStageTriggerRef.current) {
+      prevStageTriggerRef.current = nextSig;
+      setStageOverlayDismissedSig('');
+      if (
+        tvStage &&
+        (tvStage.activeMode === 'official_logo_launch' ||
+          tvStage.activeMode === 'sports_logo_launch' ||
+          tvStage.activeMode === 'website_launch')
+      ) {
+        setStageBurstKey((k) => k + 1);
+        if (tvMode && soundEnabled) {
+          void playGuestWelcomeFanfare().then((status) => {
+            setAudioBlocked(status === 'blocked');
+          });
+        }
+      }
+    }
+  }, [tvStage, tvMode, soundEnabled]);
+
+  const effectiveStageMode: TvStageDisplayMode = tvStage?.activeMode ?? 'banner';
+  const isGameStarted = Boolean(tvStage?.gameStarted);
+  const stageTrigObj = tvStage?.triggeredAt as { seconds?: number; nanoseconds?: number } | undefined;
+  const currentStageSig = `${effectiveStageMode}|${stageTrigObj?.seconds ?? ''}.${stageTrigObj?.nanoseconds ?? 0}`;
+  const isCeremonialLaunchActive =
+    effectiveStageMode === 'official_logo_launch' ||
+    effectiveStageMode === 'sports_logo_launch' ||
+    effectiveStageMode === 'website_launch';
 
   const handleMinimizeGuestToTicker = useCallback(() => {
     setGuestOverlayMode('minimized');
@@ -464,8 +518,40 @@ export function ScheduleResultsPage({
     return list;
   }, [callingDeskAlerts, nowPlayingMatches, portalConfig.announcement, portalConfig.circleName, portalConfig.seasonLabel, portalConfig.venue]);
 
-  // ==================== BIG SCREEN / TV MODE (16:9 FULL-SCREEN DARK VENUE SCOREBOARD) ====================
+  // ==================== BIG SCREEN / TV MODE (16:9 FULL-SCREEN DARK VENUE SCOREBOARD OR CEREMONIAL STAGE) ====================
   if (tvMode) {
+    // Before Game Start or during Official Logo / Sports Logo / Website Launch, hide scoreboard completely
+    if (!isGameStarted || effectiveStageMode !== 'match_live') {
+      const stageDisplayMode: TvStageDisplayMode =
+        effectiveStageMode === 'match_live' ? 'banner' : effectiveStageMode;
+      return (
+        <>
+          <TvStageOverlay
+            stage={tvStage}
+            portalConfig={portalConfig}
+            mode={stageDisplayMode}
+            burstKey={stageBurstKey}
+            tvMode
+            soundEnabled={soundEnabled}
+            audioBlocked={audioBlocked}
+            onToggleSound={handleToggleSound}
+            onExitTvMode={() => onToggleTvMode?.(false)}
+          />
+
+          {/* Grand Guest of Honor Welcome Spotlight still works anytime over standby/stage */}
+          {guestWelcome?.isActive && guestOverlayMode === 'spotlight' && (
+            <GuestWelcomeSpotlight
+              guestWelcome={guestWelcome}
+              burstKey={guestBurstKey}
+              tvMode
+              onMinimizeToTicker={handleMinimizeGuestToTicker}
+              onDismiss={handleDismissGuestWelcome}
+            />
+          )}
+        </>
+      );
+    }
+
     const renderTvResultCards = () =>
       sortedTvResults.map((res) => (
         <div
@@ -816,11 +902,103 @@ export function ScheduleResultsPage({
   }
 
   const hasStandardBottomTicker =
-    combinedTickerNotices.length > 0 || Boolean(guestWelcome?.isActive && guestOverlayMode === 'minimized');
+    isGameStarted &&
+    (combinedTickerNotices.length > 0 || Boolean(guestWelcome?.isActive && guestOverlayMode === 'minimized'));
 
   // ==================== STANDARD MODE (/result, /results, /schedule, #tally) ====================
+  // Before Game Start, hide Calling Desk / Now Playing / Schedule / Results / Tally menus and show clean stage view
+  if (!isGameStarted) {
+    const preMatchMode: TvStageDisplayMode =
+      effectiveStageMode === 'match_live' ? 'banner' : effectiveStageMode;
+    return (
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 pt-8 pb-12 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-line">
+          <div className="space-y-1">
+            <p className="text-xs font-bold uppercase tracking-[0.12em] text-saffron">
+              {portalConfig.circleName} · {portalConfig.seasonLabel}
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ochre-deep tracking-tight">
+              Big Screen &amp; Inauguration Stage
+            </h1>
+            <p className="text-sm text-ink-muted">
+              Official logo launch, sports logo launch, website launch, and standby display prior to match start.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onToggleTvMode?.(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <MonitorPlay className="size-4 text-amber-400" />
+              Big Screen / TV Mode
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeskDrawerOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-ochre-deep/30 bg-saffron-soft text-ochre-deep text-sm font-bold hover:border-saffron hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <SlidersHorizontal className="size-4 text-saffron" />
+              Desk Controls
+            </button>
+          </div>
+        </div>
+
+        <TvStageOverlay
+          stage={tvStage}
+          portalConfig={portalConfig}
+          mode={preMatchMode}
+          burstKey={stageBurstKey}
+          tvMode={false}
+        />
+
+        {/* Desk Controls Drawer */}
+        {deskDrawerOpen && (
+          <div className="fixed inset-0 z-50 flex justify-end bg-ochre-deep/50 backdrop-blur-xs no-print">
+            <div className="w-full max-w-2xl bg-canvas h-dvh overflow-y-auto shadow-2xl border-l border-line flex flex-col">
+              <div className="sticky top-0 z-10 bg-white border-b border-line px-5 py-4 flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-saffron">
+                    Venue Operations
+                  </p>
+                  <h2 className="font-display text-lg font-bold text-ochre-deep">
+                    Stage, Launch &amp; Desk Controls
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDeskDrawerOpen(false)}
+                  aria-label="Close desk controls"
+                  className="p-2 rounded-lg text-ink-muted hover:text-ink hover:bg-surface cursor-pointer"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+              <DeskControlsManager mode="drawer" onCloseDrawer={() => setDeskDrawerOpen(false)} />
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className={`mx-auto max-w-6xl px-4 sm:px-6 pt-10 space-y-8 ${hasStandardBottomTicker ? 'pb-20' : 'pb-10'}`}>
+      {/* Live ceremonial launch overlay triggered mid-event */}
+      {isCeremonialLaunchActive && stageOverlayDismissedSig !== currentStageSig && (
+        <TvStageOverlay
+          stage={tvStage}
+          portalConfig={portalConfig}
+          mode={effectiveStageMode}
+          burstKey={stageBurstKey}
+          tvMode
+          soundEnabled={soundEnabled}
+          audioBlocked={audioBlocked}
+          onToggleSound={handleToggleSound}
+          onCloseOverlay={() => setStageOverlayDismissedSig(currentStageSig)}
+        />
+      )}
+
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-line">
         <div className="space-y-1.5">
           <p className="text-xs font-bold uppercase tracking-[0.12em] text-saffron">
@@ -848,6 +1026,14 @@ export function ScheduleResultsPage({
             <MonitorPlay className="size-4 text-amber-400" />
             Big Screen / TV Mode
           </button>
+
+          <a
+            href="/#verify-certificate"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-line bg-white text-ochre-deep text-sm font-semibold hover:border-saffron hover:text-saffron transition-colors whitespace-nowrap shrink-0"
+          >
+            <Award className="size-4 text-saffron" />
+            Certificates
+          </a>
 
           <button
             type="button"

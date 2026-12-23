@@ -200,3 +200,66 @@ export async function compressImageToTargetKb(
   };
 }
 
+/**
+ * Compresses an uploaded Official or Sports Logo for the big-screen launch stage.
+ * Preserves transparent PNG backgrounds when the compressed PNG fits within maxKb;
+ * otherwise gracefully falls back to a crisp white-backed JPEG so Firestore writes succeed.
+ */
+export async function compressStageLogo(
+  file: File,
+  options?: {
+    maxDimension?: number;
+    maxKb?: number;
+  }
+): Promise<CompressedPhotoResult> {
+  const maxDimension = options?.maxDimension ?? 560;
+  const maxKb = options?.maxKb ?? 160;
+  const maxBytes = maxKb * 1024;
+
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose an image file (PNG, JPG, or WebP).');
+  }
+
+  const supportsAlpha = file.type === 'image/png' || file.type === 'image/webp';
+  if (supportsAlpha) {
+    const img = await loadImageFromFile(file);
+    const srcWidth = img.naturalWidth || img.width;
+    const srcHeight = img.naturalHeight || img.height;
+    if (srcWidth && srcHeight) {
+      let dim = maxDimension;
+      for (let pass = 0; pass < 3; pass++) {
+        const scale = Math.min(1, dim / Math.max(srcWidth, srcHeight));
+        const targetWidth = Math.max(1, Math.round(srcWidth * scale));
+        const targetHeight = Math.max(1, Math.round(srcHeight * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) break;
+        ctx.clearRect(0, 0, targetWidth, targetHeight);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+        const pngUrl = canvas.toDataURL('image/png');
+        const pngBytes = estimateBase64Bytes(pngUrl);
+        if (pngBytes <= maxBytes) {
+          return {
+            dataUrl: pngUrl,
+            width: targetWidth,
+            height: targetHeight,
+            approxBytes: pngBytes,
+            approxKb: Math.max(1, Math.round(pngBytes / 1024)),
+          };
+        }
+        dim = Math.max(220, Math.round(dim * 0.72));
+      }
+    }
+  }
+
+  return compressImageToTargetKb(file, {
+    maxDimension,
+    maxKb,
+    initialQuality: 0.88,
+  });
+}

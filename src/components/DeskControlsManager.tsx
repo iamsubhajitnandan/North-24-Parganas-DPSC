@@ -7,6 +7,7 @@ import {
   KeyRound,
   Lock,
   Megaphone,
+  MonitorPlay,
   Pause,
   Play,
   Plus,
@@ -39,6 +40,8 @@ import { useToast } from '../context/ToastContext';
 import { playCallingDeskChime } from '../lib/audioChime';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { compressImageToTargetKb } from '../lib/imageCompression';
+import { syncIssuedCertificatesForResult } from '../lib/certificateIssuer';
+import { TvStageControlPanel } from './TvStageControlPanel';
 import {
   OperationType,
   type CallingDeskAlertRecord,
@@ -55,7 +58,7 @@ import {
   type StudentEntry,
 } from '../types/sports';
 
-type DeskTab = 'calling' | 'now_playing' | 'ticker' | 'guest_welcome' | 'publish';
+type DeskTab = 'stage_launch' | 'calling' | 'now_playing' | 'ticker' | 'guest_welcome' | 'publish';
 
 const SESSION_PIN_KEY = 'n24p2026_desk_pin_unlocked_v1';
 const CONFIGURED_DESK_PIN = (import.meta.env.VITE_DESK_PIN ?? '').trim();
@@ -91,6 +94,7 @@ export function DeskControlsManager({
     nowPlayingMatches,
     publishedResults,
     guestWelcome,
+    tvStage,
     signInAsAdmin,
     signInAsAdminWithGoogle,
     authError,
@@ -117,8 +121,16 @@ export function DeskControlsManager({
   const [authBusy, setAuthBusy] = useState(false);
   const [authFeedback, setAuthFeedback] = useState<string | null>(null);
 
-  const [deskTab, setDeskTab] = useState<DeskTab>('calling');
+  const isGameStarted = Boolean(tvStage?.gameStarted);
+  const [deskTab, setDeskTab] = useState<DeskTab>(() => (tvStage?.gameStarted ? 'calling' : 'stage_launch'));
   const [busy, setBusy] = useState(false);
+
+  // Return to Stage & Launch tab automatically if game is switched back to Pre-Match Banner mode
+  useEffect(() => {
+    if (!isGameStarted && (deskTab === 'calling' || deskTab === 'now_playing' || deskTab === 'publish')) {
+      setDeskTab('stage_launch');
+    }
+  }, [isGameStarted, deskTab]);
 
   // Calling Desk form
   const [callSlotKey, setCallSlotKey] = useState<string>('a-shuttle-race__Boys');
@@ -639,15 +651,18 @@ export function DeskControlsManager({
 
     setBusy(true);
     try {
+      const p1 = sanitizePodium(resultDraft.firstPlace);
+      const p2 = sanitizePodium(resultDraft.secondPlace);
+      const p3 = sanitizePodium(resultDraft.thirdPlace);
       const batch = writeBatch(db);
       batch.set(doc(db, 'results', docId), {
         eventId: slot.eventId,
         eventName: slot.eventName,
         groupCode: slot.groupCode,
         gender: slot.gender,
-        firstPlace: sanitizePodium(resultDraft.firstPlace),
-        secondPlace: sanitizePodium(resultDraft.secondPlace),
-        thirdPlace: sanitizePodium(resultDraft.thirdPlace),
+        firstPlace: p1,
+        secondPlace: p2,
+        thirdPlace: p3,
         published: resultDraft.published,
         updatedAt: serverTimestamp(),
         updatedBy: user.uid,
@@ -660,6 +675,23 @@ export function DeskControlsManager({
         });
       }
       await batch.commit();
+      void syncIssuedCertificatesForResult(
+        {
+          id: docId,
+          eventId: slot.eventId,
+          eventName: slot.eventName,
+          groupCode: slot.groupCode,
+          gender: slot.gender,
+          firstPlace: p1,
+          secondPlace: p2,
+          thirdPlace: p3,
+          published: resultDraft.published,
+        },
+        effectiveStudents,
+        user.uid
+      ).catch((certErr) => {
+        console.warn('Digital certificate auto-issue skipped:', certErr);
+      });
       setLinkedMatchId(null);
       setLinkedMatchTitle('');
       showToast({
@@ -1031,24 +1063,38 @@ export function DeskControlsManager({
         <div className="inline-flex flex-wrap items-center p-1 bg-surface border border-line rounded-xl gap-1">
           <button
             type="button"
-            onClick={() => setDeskTab('calling')}
+            onClick={() => setDeskTab('stage_launch')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              deskTab === 'calling' ? 'bg-red-700 text-white' : 'text-ink-muted hover:text-ink'
+              deskTab === 'stage_launch' ? 'bg-slate-900 text-amber-300' : 'text-ink-muted hover:text-ink'
             }`}
           >
-            <Megaphone className="size-3.5" />
-            Calling Desk ({callingDeskAlerts.length})
+            <MonitorPlay className="size-3.5" />
+            Stage &amp; Launch
           </button>
-          <button
-            type="button"
-            onClick={() => setDeskTab('now_playing')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              deskTab === 'now_playing' ? 'bg-emerald-700 text-white' : 'text-ink-muted hover:text-ink'
-            }`}
-          >
-            <Radio className="size-3.5" />
-            Now Playing ({nowPlayingMatches.length})
-          </button>
+          {isGameStarted && (
+            <>
+              <button
+                type="button"
+                onClick={() => setDeskTab('calling')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  deskTab === 'calling' ? 'bg-red-700 text-white' : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                <Megaphone className="size-3.5" />
+                Calling Desk ({callingDeskAlerts.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeskTab('now_playing')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  deskTab === 'now_playing' ? 'bg-emerald-700 text-white' : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                <Radio className="size-3.5" />
+                Now Playing ({nowPlayingMatches.length})
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setDeskTab('ticker')}
@@ -1069,7 +1115,7 @@ export function DeskControlsManager({
             <Sparkles className="size-3.5" />
             Welcome Guest{guestWelcome?.isActive ? ' ●' : ''}
           </button>
-          {mode === 'drawer' && (
+          {isGameStarted && mode === 'drawer' && (
             <button
               type="button"
               onClick={() => setDeskTab('publish')}
@@ -1105,6 +1151,9 @@ export function DeskControlsManager({
           )}
         </div>
       </div>
+
+      {/* PANEL 0: BIG SCREEN STAGE, STANDBY BANNER, LOGO & WEBSITE LAUNCH, GAME START */}
+      {deskTab === 'stage_launch' && <TvStageControlPanel compact={mode === 'drawer'} />}
 
       {/* PANEL 1: POST CALLING DESK ALERT */}
       {deskTab === 'calling' && (

@@ -76,6 +76,7 @@ import {
   extractCertificateEntriesFromResults,
   generateWinnerCertificatesPdf,
 } from '../lib/certificateGenerator';
+import { syncIssuedCertificatesForResult } from '../lib/certificateIssuer';
 import { AdminAnalytics } from '../components/admin/AdminAnalytics';
 import { ActivityLogsPanel } from '../components/admin/ActivityLogsPanel';
 import { AdminUniversalRegistrationPanel } from '../components/admin/AdminUniversalRegistrationPanel';
@@ -1819,6 +1820,23 @@ export function AdminConsolePage({
         });
       }
       await batch.commit();
+      void syncIssuedCertificatesForResult(
+        {
+          id: docId,
+          eventId: slot.eventId,
+          eventName: slot.eventName,
+          groupCode: slot.groupCode,
+          gender: slot.gender,
+          firstPlace: p1,
+          secondPlace: p2,
+          thirdPlace: p3,
+          published: resultDraft.published,
+        },
+        students,
+        user.uid
+      ).catch((certErr) => {
+        console.warn('Digital certificate auto-issue skipped:', certErr);
+      });
       setLinkedNowPlayingMatchId(null);
       setLinkedNowPlayingLabel('');
       logAdminAction(
@@ -4579,7 +4597,7 @@ export function AdminConsolePage({
                       Live Venue Scoreboard Controls
                     </p>
                     <h2 className="font-display text-lg font-bold text-ochre-deep">
-                      Calling Desk, Now Playing, Scrolling Ticker &amp; Guest Welcome
+                      Stage Banner, Logo &amp; Website Launch, Calling Desk, Now Playing &amp; Ticker
                     </h2>
                   </div>
                   <a

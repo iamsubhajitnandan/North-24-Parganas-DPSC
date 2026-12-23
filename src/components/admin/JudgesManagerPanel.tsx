@@ -35,6 +35,7 @@ import {
   sanitizeDocId,
 } from '../../data/defaults';
 import { createJudgeAuthAccount, db, handleFirestoreError } from '../../lib/firebase';
+import { syncIssuedCertificatesForResult } from '../../lib/certificateIssuer';
 import {
   OperationType,
   type ActivityLogActionType,
@@ -459,6 +460,23 @@ export function JudgesManagerPanel({
         updatedAt: serverTimestamp(),
       });
       await batch.commit();
+      void syncIssuedCertificatesForResult(
+        {
+          id: resultId,
+          eventId: sub.eventId,
+          eventName: sub.eventName,
+          groupCode: sub.groupCode,
+          gender: sub.gender,
+          firstPlace: sub.firstPlace,
+          secondPlace: sub.secondPlace,
+          thirdPlace: sub.thirdPlace,
+          published: publishLive,
+        },
+        students,
+        adminUid
+      ).catch((certErr) => {
+        console.warn('Digital certificate auto-issue skipped:', certErr);
+      });
 
       onLogAction(
         'result_saved',

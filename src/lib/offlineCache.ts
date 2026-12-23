@@ -7,6 +7,7 @@ import type {
   LiveTickerNotice,
   NowPlayingMatchRecord,
   PortalConfig,
+  TvStageConfig,
 } from '../types/sports';
 
 const STORAGE_KEYS = {
@@ -15,6 +16,7 @@ const STORAGE_KEYS = {
   liveNotices: 'n24p2026_offline_live_notices_v1',
   liveTickerNotices: 'n24p2026_offline_live_notices_v2',
   guestWelcome: 'n24p2026_offline_guest_welcome_v1',
+  tvStage: 'n24p2026_offline_tv_stage_v1',
   callingDeskAlerts: 'n24p2026_offline_calling_alerts_v1',
   nowPlayingMatches: 'n24p2026_offline_now_playing_v1',
   lastSyncedAt: 'n24p2026_offline_last_synced_v1',
@@ -191,6 +193,23 @@ export function saveCachedGuestWelcome(welcome: GuestWelcomeConfig | null): stri
     updatedAt: serializeTimestampLike(welcome.updatedAt),
   };
   return safeWriteEnvelope(STORAGE_KEYS.guestWelcome, clean);
+}
+
+export function loadCachedTvStage(): TvStageConfig | null {
+  const envelope = safeReadEnvelope<TvStageConfig | null>(STORAGE_KEYS.tvStage);
+  return envelope?.data && typeof envelope.data === 'object' ? envelope.data : null;
+}
+
+export function saveCachedTvStage(stage: TvStageConfig | null): string | null {
+  if (!stage) {
+    return safeWriteEnvelope(STORAGE_KEYS.tvStage, null);
+  }
+  const clean: TvStageConfig = {
+    ...stage,
+    triggeredAt: serializeTimestampLike(stage.triggeredAt),
+    updatedAt: serializeTimestampLike(stage.updatedAt),
+  };
+  return safeWriteEnvelope(STORAGE_KEYS.tvStage, clean);
 }
 
 export function getLastOfflineSyncTime(): string | null {

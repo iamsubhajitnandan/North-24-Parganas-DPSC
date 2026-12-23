@@ -1,5 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, Download, Eye, FileText, Sparkles } from 'lucide-react';
+import {
+  Award,
+  Check,
+  CheckCircle2,
+  CloudUpload,
+  Copy,
+  Download,
+  ExternalLink,
+  Eye,
+  FileText,
+  Image as ImageIcon,
+  Printer,
+  Sparkles,
+} from 'lucide-react';
 import {
   buildDefaultCertOptions,
   buildUniqueCertificateNumber,
@@ -7,17 +20,33 @@ import {
   extractCertificateEntriesFromResults,
   generateSingleCertificatePdf,
   generateWinnerCertificatesPdf,
+  OFFICIAL_VERIFY_BASE_URL,
   type CertificateDesignOptions,
   type CertificateEntry,
+  type CertificatePrintMode,
 } from '../../lib/certificateGenerator';
+import {
+  buildCertificateSerialNo,
+  matchStudentForPodium,
+  syncAllIssuedCertificates,
+} from '../../lib/certificateIssuer';
 import { useFirebase } from '../../context/FirebaseContext';
+import { useToast } from '../../context/ToastContext';
 import { recordActivityLog, resolveActivityActor } from '../../lib/activityLogger';
-import type { CertificatePlace, EventResultRecord, Gender, GroupCode, PortalConfig } from '../../types/sports';
+import type {
+  CertificatePlace,
+  EventResultRecord,
+  Gender,
+  GroupCode,
+  PortalConfig,
+  StudentEntry,
+} from '../../types/sports';
 
 const SAMPLE_ENTRY: CertificateEntry = {
   studentName: 'Aarav Mondal',
   schoolName: 'Chandpara F.P. School',
-  panchayatName: 'CHANDPARA',
+  panchayatName: 'BONGAON',
+  circleName: 'CHANDPARA',
   groupLabel: 'Group B (Boys)',
   groupCode: 'B',
   gender: 'Boys',
@@ -25,16 +54,21 @@ const SAMPLE_ENTRY: CertificateEntry = {
   eventName: '100m Run',
   eventId: 'b-100m-run',
   chestNumber: 'B-104',
+  slNo: '2026/E01-1',
+  issueDate: '24/12/2026',
 };
 
 export function CertificateGeneratorPanel({
   portalConfig,
   allResults,
+  students = [],
 }: {
   portalConfig: PortalConfig;
   allResults: EventResultRecord[];
+  students?: StudentEntry[];
 }) {
   const { user, isAdmin, isSiOfficial, staffAccess } = useFirebase();
+  const { showToast } = useToast();
   const [options, setOptions] = useState<CertificateDesignOptions>(() =>
     buildDefaultCertOptions(portalConfig)
   );
@@ -44,31 +78,60 @@ export function CertificateGeneratorPanel({
   const [placeFilter, setPlaceFilter] = useState<'ALL' | CertificatePlace>('ALL');
   const [publishedOnly, setPublishedOnly] = useState(false);
   const [previewIdx, setPreviewIdx] = useState(0);
-  const [busyMode, setBusyMode] = useState<'all' | 'single' | 'blank' | null>(null);
+  const [busyMode, setBusyMode] = useState<'all' | 'single' | 'blank' | 'sync' | null>(null);
+  const [copiedVerify, setCopiedVerify] = useState(false);
+  const [syncSummary, setSyncSummary] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const matchingWinners = useMemo(
-    () =>
-      extractCertificateEntriesFromResults(allResults, {
-        eventId: eventFilter,
-        groupCode: groupFilter,
-        gender: genderFilter,
-        place: placeFilter,
-        publishedOnly,
-      }),
-    [allResults, eventFilter, groupFilter, genderFilter, placeFilter, publishedOnly]
-  );
+  const printMode: CertificatePrintMode = options.printMode === 'preprinted' ? 'preprinted' : 'full';
+
+  const matchingWinners = useMemo(() => {
+    const raw = extractCertificateEntriesFromResults(allResults, {
+      eventId: eventFilter,
+      groupCode: groupFilter,
+      gender: genderFilter,
+      place: placeFilter,
+      publishedOnly,
+    });
+    return raw.map((entry) => {
+      const matched = matchStudentForPodium(
+        {
+          studentName: entry.studentName,
+          schoolName: entry.schoolName,
+          panchayatName: entry.panchayatName || '',
+          chestNumber: entry.chestNumber || '',
+          performance: entry.performance || '',
+        },
+        students
+      );
+      return {
+        ...entry,
+        photoDataUrl: entry.photoDataUrl || matched?.photoDataUrl || '',
+        circleName: entry.circleName || matched?.circleName || entry.panchayatName || '',
+        chestNumber: entry.chestNumber || matched?.chestNumber || '',
+        slNo: entry.slNo || buildCertificateSerialNo(entry.eventId, entry.gender, entry.place),
+        issueDate: options.eventDate || entry.issueDate || '24/12/2026',
+      };
+    });
+  }, [allResults, eventFilter, groupFilter, genderFilter, placeFilter, publishedOnly, students, options.eventDate]);
+
+  const photoStats = useMemo(() => {
+    const withPhoto = matchingWinners.filter((w) => Boolean(w.photoDataUrl)).length;
+    return { withPhoto, missing: Math.max(0, matchingWinners.length - withPhoto) };
+  }, [matchingWinners]);
 
   const safePreviewIdx = matchingWinners.length > 0 ? Math.min(previewIdx, matchingWinners.length - 1) : 0;
   const activePreviewEntry = matchingWinners[safePreviewIdx] ?? null;
   const isSamplePreview = !activePreviewEntry && !options.blankMode;
+  const previewTarget = activePreviewEntry ?? { ...SAMPLE_ENTRY, issueDate: options.eventDate || '24/12/2026' };
+  const previewCertCode = buildUniqueCertificateNumber(previewTarget, false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     let cancelled = false;
-    const targetEntry = options.blankMode ? null : activePreviewEntry ?? SAMPLE_ENTRY;
+    const targetEntry = options.blankMode ? null : previewTarget;
     void drawCertificateOnCanvas(canvas, targetEntry, options).catch(() => {
       if (!cancelled) {
         // Ignore transient canvas paint cancellation
@@ -77,7 +140,7 @@ export function CertificateGeneratorPanel({
     return () => {
       cancelled = true;
     };
-  }, [activePreviewEntry, options]);
+  }, [previewTarget, options]);
 
   const handleGenerateAll = async () => {
     if (matchingWinners.length === 0) return;
@@ -89,40 +152,43 @@ export function CertificateGeneratorPanel({
           : groupFilter !== 'ALL'
           ? `Group-${groupFilter}`
           : 'ALL-EVENTS';
+      const modeTag = printMode === 'preprinted' ? 'Preprinted' : 'Full';
       await generateWinnerCertificatesPdf(
         matchingWinners,
-        { ...options, blankMode: false },
-        `DPSC-North-24-Parganas-Certificates-${tag}-${matchingWinners.length}Winners.pdf`
+        { ...options, blankMode: false, printMode },
+        `DPSC-North-24-Parganas-${modeTag}-Certificates-${tag}-${matchingWinners.length}Winners.pdf`
       );
       const actor = resolveActivityActor({ user, isSiOfficial, isAdmin, staffAccess });
       if (actor) {
         void recordActivityLog({
           actor,
           actionType: 'certificate_generated',
-          title: `Generated ${matchingWinners.length} Winner Certificate${matchingWinners.length === 1 ? '' : 's'} PDF`,
-          details: `Batch PDF exported (Scope: ${tag}, Group: ${groupFilter}, Gender: ${genderFilter}, Position: ${placeFilter}). Each certificate includes unique Certificate Number & Verification QR.`,
+          title: `Generated ${matchingWinners.length} ${modeTag} Winner Certificate${matchingWinners.length === 1 ? '' : 's'} PDF`,
+          details: `Batch ${modeTag} PDF exported (Scope: ${tag}, Group: ${groupFilter}, Gender: ${genderFilter}, Position: ${placeFilter}, Photos matched: ${photoStats.withPhoto}/${matchingWinners.length}).`,
         });
       }
+      showToast({
+        title: `${modeTag} Certificates PDF Ready`,
+        message: `Exported ${matchingWinners.length} certificate(s) with QR & photos.`,
+      });
     } finally {
       setBusyMode(null);
     }
   };
 
   const handleGenerateSingle = async () => {
-    const target = activePreviewEntry ?? SAMPLE_ENTRY;
     setBusyMode('single');
     try {
-      await generateSingleCertificatePdf(target, { ...options, blankMode: false });
+      await generateSingleCertificatePdf(previewTarget, { ...options, blankMode: false, printMode });
       const actor = resolveActivityActor({ user, isSiOfficial, isAdmin, staffAccess });
       if (actor) {
-        const certNo = buildUniqueCertificateNumber(target, false);
         void recordActivityLog({
           actor,
           actionType: 'certificate_generated',
-          title: `Generated Winner Certificate (${target.place} Place)`,
-          details: `${target.studentName} (${target.schoolName}) — ${target.groupLabel} · ${target.eventName}.`,
-          panchayatName: target.panchayatName,
-          refCode: certNo,
+          title: `Generated ${printMode === 'preprinted' ? 'Preprinted' : 'Full'} Certificate (${previewTarget.place} Place)`,
+          details: `${previewTarget.studentName} (${previewTarget.schoolName}) — ${previewTarget.groupLabel} · ${previewTarget.eventName}.`,
+          panchayatName: previewTarget.panchayatName,
+          refCode: previewCertCode,
         });
       }
     } finally {
@@ -135,7 +201,7 @@ export function CertificateGeneratorPanel({
     try {
       await generateWinnerCertificatesPdf(
         [],
-        { ...options, blankMode: true },
+        { ...options, blankMode: true, printMode: 'full' },
         'DPSC-North-24-Parganas-Blank-Certificate-of-Honour.pdf'
       );
       const actor = resolveActivityActor({ user, isSiOfficial, isAdmin, staffAccess });
@@ -143,12 +209,51 @@ export function CertificateGeneratorPanel({
         void recordActivityLog({
           actor,
           actionType: 'certificate_generated',
-          title: 'Generated Blank Certificate of Honour Template PDF',
-          details: `Blank A4 landscape template downloaded for ${options.circleName} (${options.eventDate}).`,
+          title: 'Generated Blank Official Certificate Template PDF',
+          details: `Blank A4 landscape template downloaded (${options.eventDate}).`,
         });
       }
     } finally {
       setBusyMode(null);
+    }
+  };
+
+  const handleSyncAllDigital = async () => {
+    if (!user || allResults.length === 0) return;
+    setBusyMode('sync');
+    setSyncSummary(null);
+    try {
+      const totalIssued = await syncAllIssuedCertificates(
+        allResults,
+        students,
+        user.uid,
+        options.eventDate || '24/12/2026'
+      );
+      setSyncSummary(`Synced ${totalIssued} digital certificate${totalIssued === 1 ? '' : 's'} for instant Chest No. & QR download.`);
+      showToast({
+        title: 'Digital Certificates Issued',
+        message: `${totalIssued} certificate(s) synced for public verification & download.`,
+      });
+    } catch (err) {
+      showToast({
+        title: 'Sync Failed',
+        message: err instanceof Error ? err.message : 'Unable to sync digital certificates.',
+        variant: 'error',
+      });
+    } finally {
+      setBusyMode(null);
+    }
+  };
+
+  const handleCopyVerifyLink = async () => {
+    const url = `${OFFICIAL_VERIFY_BASE_URL}?code=${encodeURIComponent(previewCertCode)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedVerify(true);
+      window.setTimeout(() => setCopiedVerify(false), 2000);
+      showToast({ title: 'Verify Link Copied', message: previewCertCode });
+    } catch {
+      showToast({ title: 'Copy Failed', message: url, variant: 'warning' });
     }
   };
 
@@ -159,17 +264,27 @@ export function CertificateGeneratorPanel({
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 text-xs font-bold text-saffron uppercase tracking-wide">
             <Award className="size-4" />
-            Auto Certificate of Honour Generator · 1st, 2nd &amp; 3rd Position Holders
+            Official Certificate Studio · Left QR Code · Right Student Photo
           </div>
           <h3 className="font-display text-xl font-extrabold text-ochre-deep">
-            DPSC North 24 Parganas — Automatic Winner Certificates PDF
+            DPSC North 24 Parganas — Auto Certificate Generator (Dual Print Mode)
           </h3>
           <p className="text-xs text-ink-muted max-w-2xl leading-relaxed">
-            Automatically generates print-ready A4 landscape <strong>Certificates of Honour</strong> with stylish calligraphic typography, position merit seal, a <strong>Unique Certificate Number</strong> (<span className="font-mono">N24P-2026-E01-1ST-XXXX</span>), and a matching scannable <strong>Verification QR Code</strong> for every <strong>1st, 2nd &amp; 3rd position holder</strong> across all events — branded for <strong>District Primary School Council, North 24 Parganas</strong>.
+            Uses the official 42nd Annual District Sports certificate template with a verifiable <strong>QR Code on the left</strong> and the participant&apos;s <strong>Photo on the right</strong>. Print on blank paper (<strong>Full Certificate</strong>) or directly onto pre-printed stock (<strong>Preprinted Mode — blanks, QR &amp; photo only</strong>).
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={allResults.length === 0 || !user || busyMode !== null}
+            onClick={() => void handleSyncAllDigital()}
+            className="inline-flex items-center gap-2 px-4 py-3 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-900 text-xs font-bold hover:bg-emerald-100 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            title="Issue or refresh digital certificates in Firestore so students can download immediately using Chest Number or QR Code"
+          >
+            <CloudUpload className="size-4 text-emerald-700" />
+            {busyMode === 'sync' ? 'Syncing...' : 'Issue / Sync All Digital'}
+          </button>
           <button
             type="button"
             disabled={matchingWinners.length === 0 || busyMode !== null}
@@ -178,88 +293,134 @@ export function CertificateGeneratorPanel({
           >
             <Sparkles className="size-4" />
             {busyMode === 'all'
-              ? `Generating ${matchingWinners.length} Certificates...`
-              : `Generate All Certificates PDF (${matchingWinners.length})`}
+              ? `Generating ${matchingWinners.length}...`
+              : `Export ${printMode === 'preprinted' ? 'Preprinted' : 'Full'} PDF (${matchingWinners.length})`}
           </button>
         </div>
       </div>
 
-      {/* Certificate Text Customization + Filters */}
+      {syncSummary && (
+        <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
+          <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+          <span>{syncSummary}</span>
+        </div>
+      )}
+
+      {/* Certificate Controls + Live Preview */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-5 space-y-4">
-          <div className="bg-surface border border-line rounded-xl p-4 space-y-3">
-            <p className="text-xs font-bold text-ochre-deep uppercase tracking-wide">
-              1. Certificate Header &amp; Date Settings
+          {/* Print Mode Selector */}
+          <div className="bg-saffron-soft/45 border border-saffron/35 rounded-xl p-4 space-y-3">
+            <p className="text-xs font-bold text-ochre-deep uppercase tracking-wide flex items-center gap-1.5">
+              <Printer className="size-3.5 text-saffron" />
+              1. Select Print Mode
             </p>
-            <div className="grid grid-cols-3 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Edition No.</label>
-                <input
-                  type="text"
-                  value={options.editionNumber}
-                  onChange={(e) => setOptions((o) => ({ ...o, editionNumber: e.target.value.slice(0, 6) }))}
-                  placeholder="42"
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-line bg-white text-xs font-mono font-bold"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Suffix</label>
-                <input
-                  type="text"
-                  value={options.editionSuffix}
-                  onChange={(e) => setOptions((o) => ({ ...o, editionSuffix: e.target.value.slice(0, 4) }))}
-                  placeholder="nd"
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-line bg-white text-xs font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Meet Title</label>
-                <input
-                  type="text"
-                  value={options.meetTitle}
-                  onChange={(e) => setOptions((o) => ({ ...o, meetTitle: e.target.value.slice(0, 36) }))}
-                  placeholder="ANNUAL SPORTS MEET"
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-line bg-white text-xs font-semibold"
-                />
-              </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setOptions((o) => ({ ...o, printMode: 'full', blankMode: false }))}
+                className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                  printMode === 'full'
+                    ? 'bg-white border-saffron shadow-xs'
+                    : 'bg-white/60 border-line hover:bg-white'
+                }`}
+              >
+                <p className="text-xs font-extrabold text-ochre-deep">Full Certificate</p>
+                <p className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                  Prints template design + blanks + QR + photo
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setOptions((o) => ({ ...o, printMode: 'preprinted', blankMode: false }))}
+                className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                  printMode === 'preprinted'
+                    ? 'bg-white border-saffron shadow-xs'
+                    : 'bg-white/60 border-line hover:bg-white'
+                }`}
+              >
+                <p className="text-xs font-extrabold text-ochre-deep">Preprinted Stock</p>
+                <p className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                  Blank space text + QR + photo only (white bg)
+                </p>
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Circle Name</label>
-                <input
-                  type="text"
-                  value={options.circleName}
-                  onChange={(e) => {
-                    const nextCircle = e.target.value.slice(0, 48);
-                    setOptions((o) => ({
-                      ...o,
-                      circleName: nextCircle,
-                      sisSubtitle: `(S.I.S. ${nextCircle
-                        .toLowerCase()
-                        .replace(/\b\w/g, (ch) => ch.toUpperCase())})`,
-                    }));
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-line bg-white text-xs font-bold text-emerald-900"
-                />
+            {printMode === 'preprinted' && (
+              <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-saffron/20">
+                <div>
+                  <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                    X Offset (mm)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="-15"
+                    max="15"
+                    value={options.offsetXMm ?? 0}
+                    onChange={(e) =>
+                      setOptions((o) => ({ ...o, offsetXMm: Number(e.target.value) || 0 }))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-line bg-white text-xs font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                    Y Offset (mm)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="-15"
+                    max="15"
+                    value={options.offsetYMm ?? 0}
+                    onChange={(e) =>
+                      setOptions((o) => ({ ...o, offsetYMm: Number(e.target.value) || 0 }))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-line bg-white text-xs font-mono font-bold"
+                  />
+                </div>
+                <p className="col-span-2 text-[10px] text-ink-muted">
+                  Fine-tune horizontal (+right / −left) &amp; vertical (+down / −up) alignment in mm if your printer margin shifts on preprinted paper.
+                </p>
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Sports Meet Date</label>
-                <input
-                  type="text"
-                  value={options.eventDate}
-                  onChange={(e) => setOptions((o) => ({ ...o, eventDate: e.target.value.slice(0, 48) }))}
-                  placeholder="03rd December, 2026"
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-line bg-white text-xs font-medium"
-                />
-              </div>
-            </div>
+            )}
           </div>
 
-          <div className="bg-surface border border-line rounded-xl p-4 space-y-3">
+          {/* Issue Date */}
+          <div className="bg-surface border border-line rounded-xl p-4 space-y-2.5">
             <p className="text-xs font-bold text-ochre-deep uppercase tracking-wide">
-              2. Filter Position Holders ({matchingWinners.length} Ready)
+              2. Certificate Issue Date
             </p>
+            <input
+              type="text"
+              value={options.eventDate}
+              onChange={(e) => setOptions((o) => ({ ...o, eventDate: e.target.value.slice(0, 40) }))}
+              placeholder="24/12/2026"
+              className="w-full px-3 py-2 rounded-lg border border-line bg-white text-xs font-mono font-bold text-ochre-deep"
+            />
+          </div>
+
+          {/* Filters & Winner Picker */}
+          <div className="bg-surface border border-line rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-ochre-deep uppercase tracking-wide">
+                3. Filter Winners ({matchingWinners.length})
+              </p>
+              {matchingWinners.length > 0 && (
+                <span
+                  className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    photoStats.missing === 0
+                      ? 'bg-emerald-100 text-emerald-900'
+                      : 'bg-amber-100 text-amber-900'
+                  }`}
+                >
+                  <ImageIcon className="size-3" />
+                  {photoStats.withPhoto}/{matchingWinners.length} Photos
+                </span>
+              )}
+            </div>
+
             <div className="grid grid-cols-2 gap-2.5">
               <div className="col-span-2">
                 <label className="block text-[11px] font-semibold text-ink-muted mb-1">Event Scope</label>
@@ -334,7 +495,7 @@ export function CertificateGeneratorPanel({
                     onChange={(e) => setPublishedOnly(e.target.checked)}
                     className="accent-saffron"
                   />
-                  Published results only
+                  Published only
                 </label>
               </div>
             </div>
@@ -342,7 +503,7 @@ export function CertificateGeneratorPanel({
             {matchingWinners.length > 0 && (
               <div className="pt-1">
                 <label className="block text-[11px] font-semibold text-ink-muted mb-1">
-                  Inspect Winner Certificate ({safePreviewIdx + 1} / {matchingWinners.length})
+                  Inspect Winner ({safePreviewIdx + 1} / {matchingWinners.length})
                 </label>
                 <select
                   value={safePreviewIdx}
@@ -351,7 +512,7 @@ export function CertificateGeneratorPanel({
                 >
                   {matchingWinners.map((w, idx) => (
                     <option key={`${w.eventId}-${w.gender}-${w.place}-${idx}`} value={idx}>
-                      [{buildUniqueCertificateNumber(w, false)}] {w.place} · {w.studentName} — Grp {w.groupCode} {w.gender} ({w.eventName})
+                      {w.photoDataUrl ? '📷' : '—'} [{buildUniqueCertificateNumber(w, false)}] {w.place} · {w.studentName} ({w.eventName})
                     </option>
                   ))}
                 </select>
@@ -368,9 +529,7 @@ export function CertificateGeneratorPanel({
                 <Download className="size-3.5" />
                 {busyMode === 'single'
                   ? 'Downloading...'
-                  : activePreviewEntry
-                  ? 'Download This Winner PDF'
-                  : 'Download Sample PDF'}
+                  : `Download ${printMode === 'preprinted' ? 'Preprinted' : 'Full'} Single PDF`}
               </button>
               <button
                 type="button"
@@ -379,48 +538,81 @@ export function CertificateGeneratorPanel({
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-line bg-white text-ochre-deep text-xs font-semibold hover:bg-surface disabled:opacity-50 cursor-pointer"
               >
                 <FileText className="size-3.5" />
-                {busyMode === 'blank' ? 'Preparing...' : 'Blank Template PDF'}
+                {busyMode === 'blank' ? 'Preparing...' : 'Blank Template'}
               </button>
             </div>
           </div>
         </div>
 
         {/* Live Certificate Canvas Preview */}
-        <div className="lg:col-span-7 space-y-2">
+        <div className="lg:col-span-7 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="inline-flex flex-wrap items-center gap-2 font-bold text-ochre-deep">
               <span className="inline-flex items-center gap-1.5">
                 <Eye className="size-3.5 text-saffron" />
-                Live Certificate Preview (A4 Landscape)
+                Live Preview ({printMode === 'preprinted' ? 'Preprinted Overlay Only' : 'Full Certificate'})
               </span>
               {!options.blankMode && (
                 <span className="font-mono text-[11px] bg-saffron-soft border border-saffron/30 text-ochre-deep px-2 py-0.5 rounded">
-                  Cert No: {buildUniqueCertificateNumber(activePreviewEntry ?? SAMPLE_ENTRY, false)}
+                  {previewCertCode}
                 </span>
               )}
               {isSamplePreview && (
-                <span className="font-normal text-ink-muted">
-                  — Sample preview (enter event winners in Results tab to auto-fill all winners)
-                </span>
+                <span className="font-normal text-ink-muted">— Sample preview</span>
               )}
             </div>
-            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-ink cursor-pointer">
-              <input
-                type="checkbox"
-                checked={Boolean(options.blankMode)}
-                onChange={(e) => setOptions((o) => ({ ...o, blankMode: e.target.checked }))}
-                className="accent-saffron"
-              />
-              Preview Blank Lines
-            </label>
+
+            <div className="flex items-center gap-2">
+              {!options.blankMode && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyVerifyLink()}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-ochre-deep hover:text-saffron cursor-pointer"
+                  >
+                    {copiedVerify ? <Check className="size-3" /> : <Copy className="size-3" />}
+                    {copiedVerify ? 'Copied' : 'Copy Verify URL'}
+                  </button>
+                  <a
+                    href={`/#verify-certificate?code=${encodeURIComponent(previewCertCode)}`}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-saffron hover:underline"
+                  >
+                    Verify Page
+                    <ExternalLink className="size-3" />
+                  </a>
+                </>
+              )}
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-ink cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(options.blankMode)}
+                  onChange={(e) => setOptions((o) => ({ ...o, blankMode: e.target.checked }))}
+                  className="accent-saffron"
+                />
+                Blank
+              </label>
+            </div>
           </div>
-          <div className="rounded-xl overflow-hidden border border-line shadow-sm bg-amber-50">
+
+          <div
+            className={`rounded-xl overflow-hidden border shadow-sm ${
+              printMode === 'preprinted'
+                ? 'border-dashed border-saffron/70 bg-white'
+                : 'border-line bg-amber-50'
+            }`}
+          >
             <canvas
               ref={canvasRef}
               className="w-full h-auto block"
-              aria-label="Live District Primary School Council, North 24 Parganas Certificate of Honour preview"
+              aria-label="Live District Primary School Council, North 24 Parganas Official Certificate preview"
             />
           </div>
+
+          {printMode === 'preprinted' && (
+            <p className="text-[11px] text-ink-muted">
+              Preprinted mode prints a pure white background so only the filled blank fields, left QR code, and right student photo touch your pre-printed certificate sheet.
+            </p>
+          )}
         </div>
       </div>
     </div>

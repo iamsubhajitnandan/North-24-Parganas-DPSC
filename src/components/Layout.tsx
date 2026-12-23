@@ -352,6 +352,7 @@ const ROUTE_LABELS: Record<AppRoute, string> = {
   judges: 'Judges Result Entry',
   reporting: '23/12/2026 Reporting & Verification Desk',
   'verify-coupon': 'Food Coupon QR Verification',
+  'verify-certificate': 'Digital Certificate Verification & Download',
   'coupon-sheet-12x18': '12×18" Food Coupon Sheet (25/Sheet)',
   'authorized-login': 'Sports Department Login',
   admin: 'Admin Console',

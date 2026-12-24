@@ -37,6 +37,10 @@ import {
   subdivisionLoginIdToAuthEmail,
 } from '../data/defaults';
 import {
+  DEFAULT_PORTAL_DETAILS,
+  type PortalDetailsConfig,
+} from '../data/dpscPortalData';
+import {
   getLastOfflineSyncTime,
   loadCachedCallingDeskAlerts,
   loadCachedGuestWelcome,
@@ -128,6 +132,7 @@ interface FirebaseContextValue {
   callingDeskAlerts: CallingDeskAlertRecord[];
   nowPlayingMatches: NowPlayingMatchRecord[];
   homeDignitaries: HomeDignitaryRecord[];
+  portalDetails: PortalDetailsConfig;
   panchayatLocks: Partial<Record<PanchayatId, PanchayatLockRecord>>;
   subdivisionAccounts: Partial<Record<PanchayatId, SubdivisionAccountRecord>>;
   lastSyncedAt: string | null;
@@ -182,6 +187,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     loadCachedNowPlayingMatches()
   );
   const [homeDignitaries, setHomeDignitaries] = useState<HomeDignitaryRecord[]>([]);
+  const [portalDetails, setPortalDetails] = useState<PortalDetailsConfig>(DEFAULT_PORTAL_DETAILS);
   const [panchayatLocks, setPanchayatLocks] = useState<Partial<Record<PanchayatId, PanchayatLockRecord>>>({});
   const [subdivisionAccounts, setSubdivisionAccounts] = useState<
     Partial<Record<PanchayatId, SubdivisionAccountRecord>>
@@ -353,6 +359,40 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       },
       (err) => {
         console.warn('homeDignitaries listener offline/error:', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, 'settings', 'portal_details'),
+      (snap) => {
+        if (snap.exists()) {
+          const raw = snap.data() as Partial<PortalDetailsConfig>;
+          setPortalDetails({
+            officeAddress: raw.officeAddress || DEFAULT_PORTAL_DETAILS.officeAddress,
+            officeHours: raw.officeHours || DEFAULT_PORTAL_DETAILS.officeHours,
+            helplinePhone: raw.helplinePhone || DEFAULT_PORTAL_DETAILS.helplinePhone,
+            officialEmail: raw.officialEmail || DEFAULT_PORTAL_DETAILS.officialEmail,
+            helpdeskNote: raw.helpdeskNote || DEFAULT_PORTAL_DETAILS.helpdeskNote,
+            visitingHours: raw.visitingHours || DEFAULT_PORTAL_DETAILS.visitingHours,
+            totalSchools: raw.totalSchools || DEFAULT_PORTAL_DETAILS.totalSchools,
+            totalTeachers: raw.totalTeachers || DEFAULT_PORTAL_DETAILS.totalTeachers,
+            totalStudents: raw.totalStudents || DEFAULT_PORTAL_DETAILS.totalStudents,
+            rtiOfficers:
+              Array.isArray(raw.rtiOfficers) && raw.rtiOfficers.length > 0
+                ? raw.rtiOfficers
+                : DEFAULT_PORTAL_DETAILS.rtiOfficers,
+            updatedBy: raw.updatedBy,
+            updatedAt: raw.updatedAt,
+          });
+        } else {
+          setPortalDetails(DEFAULT_PORTAL_DETAILS);
+        }
+      },
+      (err) => {
+        console.warn('portal_details listener offline/error:', err);
       }
     );
     return () => unsub();
@@ -1187,6 +1227,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         callingDeskAlerts,
         nowPlayingMatches,
         homeDignitaries,
+        portalDetails,
         panchayatLocks,
         subdivisionAccounts,
         lastSyncedAt,

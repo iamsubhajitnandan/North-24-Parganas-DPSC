@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   ArrowRight,
   BellRing,
+  Building2,
+  Calendar,
   CheckCircle2,
   Clock,
   Download,
@@ -20,6 +22,7 @@ import {
   LogOut,
   Mail,
   Megaphone,
+  MessageSquareWarning,
   Plus,
   Save,
   ShieldCheck,
@@ -27,6 +30,7 @@ import {
   Trash2,
   Trophy,
   Unlock,
+  UserCheck,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -96,6 +100,10 @@ import { JudgeSubmissionReviewModal } from '../components/admin/JudgeSubmissionR
 import { playCallingDeskChime } from '../lib/audioChime';
 import { HomeDignitariesManager } from '../components/admin/HomeDignitariesManager';
 import { DpscNoticesManager } from '../components/admin/DpscNoticesManager';
+import { ChairmanAppointmentsManager } from '../components/admin/ChairmanAppointmentsManager';
+import { GrievancesManager } from '../components/admin/GrievancesManager';
+import { PortalDetailsManager } from '../components/admin/PortalDetailsManager';
+import type { AppointmentSubmission, GrievanceSubmission } from '../data/dpscPortalData';
 import { PreSportsArrangementsPanel } from '../components/admin/PreSportsArrangementsPanel';
 import { ReportingDayManagerPanel } from '../components/admin/ReportingDayManagerPanel';
 import { SchoolModal, StudentModal } from '../components/admin/SchoolStudentModals';
@@ -187,6 +195,7 @@ export function AdminConsolePage({
     isSiOfficial,
     hasAdminConsoleAccess,
     portalConfig,
+    portalDetails,
     panchayatLocks,
     subdivisionAccounts,
     signInAsAdminWithGoogle,
@@ -197,15 +206,15 @@ export function AdminConsolePage({
     clearAuthError,
   } = useFirebase();
 
-  const [insideSports2026, setInsideSports2026] = useState(false);
+  const [activeAdminSection, setActiveAdminSection] = useState<
+    'menu' | 'notices' | 'appointments' | 'grievances' | 'dignitaries' | 'details' | 'sports'
+  >('menu');
   const [activeTab, setActiveTab] = useState<AdminTab>(() => {
     try {
       const target = sessionStorage.getItem('n24p_admin_target_tab') as AdminTab | null;
       if (target) {
         sessionStorage.removeItem('n24p_admin_target_tab');
-        if (target !== 'dpsc_notices' && target !== 'dignitaries') {
-          return target;
-        }
+        return target;
       }
     } catch {
       // ignore storage errors
@@ -229,6 +238,8 @@ export function AdminConsolePage({
   const [coAdmins, setCoAdmins] = useState<AdminUserRecord[]>([]);
   const [adminLiveNotices, setAdminLiveNotices] = useState<LiveNotice[]>([]);
   const [adminDpscNotices, setAdminDpscNotices] = useState<OfficialNoticeRecord[]>([]);
+  const [adminAppointments, setAdminAppointments] = useState<AppointmentSubmission[]>([]);
+  const [adminGrievances, setAdminGrievances] = useState<GrievanceSubmission[]>([]);
   const [districtOfficials, setDistrictOfficials] = useState<DistrictOfficialRecord[]>([]);
   const [homeDignitaries, setHomeDignitaries] = useState<HomeDignitaryRecord[]>([]);
   const [roomAllocations, setRoomAllocations] = useState<RoomAllocationRecord[]>([]);
@@ -382,8 +393,6 @@ export function AdminConsolePage({
 
   useEffect(() => {
     if ((activeTab === 'admins' || activeTab === 'activity') && !isAdmin) {
-      setActiveTab('overview');
-    } else if (activeTab === 'dpsc_notices' || activeTab === 'dignitaries') {
       setActiveTab('overview');
     }
   }, [activeTab, isAdmin]);
@@ -581,6 +590,28 @@ export function AdminConsolePage({
           );
         },
         (err) => handleFirestoreError(err, OperationType.LIST, 'homeDignitaries')
+      ),
+      onSnapshot(
+        query(collection(db, 'dpscAppointments'), limit(200)),
+        (snap) => {
+          setAdminAppointments(
+            snap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<AppointmentSubmission, 'id'>) }))
+              .sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''))
+          );
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'dpscAppointments')
+      ),
+      onSnapshot(
+        query(collection(db, 'dpscGrievances'), limit(200)),
+        (snap) => {
+          setAdminGrievances(
+            snap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<GrievanceSubmission, 'id'>) }))
+              .sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''))
+          );
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'dpscGrievances')
       ),
       onSnapshot(
         query(collection(db, 'roomAllocations'), limit(200)),
@@ -3351,10 +3382,63 @@ export function AdminConsolePage({
     );
   }
 
-  if (!insideSports2026) {
+  if (activeAdminSection === 'menu') {
     const pendingJudgeAlerts = judgeSubmissions.filter((s) => s.status === 'pending');
+    const pendingAppointments = adminAppointments.filter((a) => a.status === 'Pending Review').length;
+    const openGrievances = adminGrievances.filter((g) => g.status !== 'Resolved').length;
+    const activeNoticesCount = adminDpscNotices.filter((n) => n.isActive).length;
+    const activeDignitariesCount = homeDignitaries.filter((d) => d.active).length;
+
+    const portalCards = [
+      {
+        id: 'notices' as const,
+        icon: FileText,
+        eyebrow: 'Official Circulars & PDFs',
+        title: 'Notice Upload & Circulars',
+        desc: 'Publish new notices, circulars, memo numbers, and PDF download links directly to the homepage notice board.',
+        meta: `${activeNoticesCount} Active · ${adminDpscNotices.length} Total`,
+        badge: '',
+      },
+      {
+        id: 'appointments' as const,
+        icon: Calendar,
+        eyebrow: "Hon'ble Chairman Chamber",
+        title: 'Chairman Appointments',
+        desc: 'Review incoming booking requests, allot meeting dates & time slots, add chamber remarks, and download slips.',
+        meta: `${adminAppointments.length} Total Request(s)`,
+        badge: pendingAppointments > 0 ? `${pendingAppointments} Pending` : '',
+      },
+      {
+        id: 'grievances' as const,
+        icon: MessageSquareWarning,
+        eyebrow: 'Public Redressal Desk',
+        title: 'Online Grievances',
+        desc: 'View citizen & teacher complaints, update verification or resolution status, and publish action remarks.',
+        meta: `${adminGrievances.length} Total Submission(s)`,
+        badge: openGrievances > 0 ? `${openGrievances} Open` : '',
+      },
+      {
+        id: 'dignitaries' as const,
+        icon: UserCheck,
+        eyebrow: 'Chairman, Secretary & Patrons',
+        title: 'Leadership & Dignitaries',
+        desc: 'Upload official names, designations, portraits, greetings, and protocol order shown on the public homepage.',
+        meta: `${activeDignitariesCount} Live on Homepage`,
+        badge: '',
+      },
+      {
+        id: 'details' as const,
+        icon: Building2,
+        eyebrow: 'Portal Configuration',
+        title: 'Office & Website Details',
+        desc: 'Edit headquarters address, helpline phone, email, office & visiting hours, district statistics, and RTI officers.',
+        meta: 'Live Footer, Stats & RTI',
+        badge: '',
+      },
+    ];
+
     return (
-      <div className="mx-auto max-w-4xl w-full min-w-0 px-4 sm:px-6 py-10 sm:py-16 space-y-8">
+      <div className="mx-auto max-w-6xl w-full min-w-0 px-4 sm:px-6 py-8 sm:py-12 space-y-8">
         {/* Direct Admin Menu Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-line">
           <div>
@@ -3364,6 +3448,9 @@ export function AdminConsolePage({
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ochre-deep mt-0.5">
               Administrative Console
             </h1>
+            <p className="text-xs sm:text-sm text-ink-muted mt-1">
+              Manage official DPSC notices, Chairman appointments, public grievances, leadership details, office information, and Sports 2026.
+            </p>
           </div>
           <button
             type="button"
@@ -3375,10 +3462,61 @@ export function AdminConsolePage({
           </button>
         </div>
 
-        {/* Direct Admin Menu: ONLY Sports 2026 */}
-        <div className="grid grid-cols-1 max-w-2xl">
-          <div className="saffron-card rounded-2xl overflow-hidden bg-white border border-line">
-            <div className="relative h-44 sm:h-52 bg-ochre-dark overflow-hidden">
+        {/* Portal Administration Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {portalCards.map((card) => {
+            const Icon = card.icon;
+            return (
+              <button
+                key={card.id}
+                type="button"
+                onClick={() => {
+                  setActiveAdminSection(card.id);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="group text-left bg-white border border-line hover:border-saffron rounded-2xl p-6 flex flex-col justify-between gap-5 shadow-xs hover:shadow-md transition-all cursor-pointer"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="size-11 rounded-xl bg-saffron-soft border border-saffron/25 text-saffron flex items-center justify-center shrink-0">
+                      <Icon className="size-5" />
+                    </div>
+                    {card.badge ? (
+                      <span className="px-2.5 py-1 rounded-md bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900 whitespace-nowrap">
+                        {card.badge}
+                      </span>
+                    ) : (
+                      <ArrowRight className="size-4 text-ink-muted group-hover:text-saffron group-hover:translate-x-0.5 transition-all shrink-0 mt-1" />
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-saffron">
+                      {card.eyebrow}
+                    </p>
+                    <h2 className="font-display text-lg font-extrabold text-ochre-deep group-hover:text-saffron transition-colors mt-0.5 leading-snug">
+                      {card.title}
+                    </h2>
+                    <p className="text-xs text-ink-muted leading-relaxed mt-1.5">{card.desc}</p>
+                  </div>
+                </div>
+                <div className="pt-3 border-t border-line flex items-center justify-between text-xs">
+                  <span className="font-mono text-ink-muted tabular-nums">{card.meta}</span>
+                  <span className="font-bold text-saffron">Manage →</span>
+                </div>
+              </button>
+            );
+          })}
+
+          {/* Preserved Archive Card: Sports 2026 */}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveAdminSection('sports');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="group text-left bg-white border border-line hover:border-saffron rounded-2xl overflow-hidden flex flex-col justify-between shadow-xs hover:shadow-md transition-all cursor-pointer"
+          >
+            <div className="relative h-28 bg-ochre-dark overflow-hidden">
               <img
                 src={dpscSportsArchiveImg}
                 alt="42nd Annual Sports 2026 athletics track archive"
@@ -3388,78 +3526,150 @@ export function AdminConsolePage({
                 aria-hidden="true"
                 className="absolute inset-0 bg-gradient-to-t from-[#180b04]/95 via-[#261207]/55 to-transparent"
               />
-              <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 text-white space-y-1">
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-gold inline-flex items-center gap-1.5">
-                  <Trophy className="size-3.5 shrink-0" />
-                  42nd Annual District Sports · Concluded
+              <div className="absolute inset-x-0 bottom-0 px-5 pb-3.5 text-white">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gold inline-flex items-center gap-1">
+                  <Trophy className="size-3 shrink-0" />
+                  42nd Annual Sports · Concluded
                 </p>
-                <h2 className="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
+                <h2 className="font-display text-xl font-extrabold leading-tight">
                   Sports 2026
                 </h2>
               </div>
             </div>
-
-            <div className="p-6 sm:p-7 space-y-5">
-              <p className="text-sm text-ink-muted leading-relaxed">
-                All sports modules — registrations, reporting desk, room &amp; food arrangements, judges, results, live ground controls, PDF sheets, and certificates — are organized inside this workspace for archive reference and reuse in 2027.
+            <div className="p-5 space-y-3 flex-1 flex flex-col justify-between">
+              <p className="text-xs text-ink-muted leading-relaxed">
+                All sports modules, judges, live results, PDF sheets &amp; certificates — preserved for archive and 2027 reuse.
               </p>
-
-              <dl className="grid grid-cols-3 gap-4 py-4 border-y border-line">
-                <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                    Batches
-                  </dt>
-                  <dd className="font-mono text-xl font-extrabold text-ochre-deep tabular-nums mt-0.5">
-                    {loadingDb ? '—' : registrations.length}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                    Participants
-                  </dt>
-                  <dd className="font-mono text-xl font-extrabold text-ochre-deep tabular-nums mt-0.5">
-                    {loadingDb ? '—' : students.length}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                    Results
-                  </dt>
-                  <dd className="font-mono text-xl font-extrabold text-saffron tabular-nums mt-0.5">
-                    {loadingDb ? '—' : allResults.length}
-                  </dd>
-                </div>
-              </dl>
-
-              {pendingJudgeAlerts.length > 0 && (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
-                  <p className="text-xs font-bold text-amber-950">
-                    {pendingJudgeAlerts.length} judge result submission(s) awaiting review inside Sports 2026.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInsideSports2026(true);
-                      setReviewModalSubmissionId(pendingJudgeAlerts[0].id);
-                    }}
-                    className="text-xs font-extrabold text-amber-900 underline whitespace-nowrap cursor-pointer"
-                  >
-                    Review
-                  </button>
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setInsideSports2026(true)}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-saffron hover:bg-saffron-hover text-white text-sm font-bold shadow-[0_6px_18px_rgba(234,88,12,0.28)] transition-colors cursor-pointer"
-              >
-                <span>Open Sports 2026 Workspace</span>
-                <ArrowRight className="size-4 shrink-0" />
-              </button>
+              <div className="pt-3 border-t border-line flex items-center justify-between text-xs">
+                <span className="font-mono text-ink-muted tabular-nums">
+                  {loadingDb ? '—' : `${students.length} Participants · ${allResults.length} Results`}
+                </span>
+                {pendingJudgeAlerts.length > 0 ? (
+                  <span className="font-bold text-amber-800">{pendingJudgeAlerts.length} Alert</span>
+                ) : (
+                  <span className="font-bold text-saffron">Open →</span>
+                )}
+              </div>
             </div>
-          </div>
+          </button>
         </div>
+      </div>
+    );
+  }
+
+  if (activeAdminSection !== 'sports') {
+    const sectionMeta: Record<
+      'notices' | 'appointments' | 'grievances' | 'dignitaries' | 'details',
+      { title: string; subtitle: string; breadcrumb: string }
+    > = {
+      notices: {
+        breadcrumb: 'Notice Upload & Circulars',
+        title: 'Notice Upload & Official Circulars',
+        subtitle: 'Publish official notices, memo numbers, and PDF download links directly to the public homepage.',
+      },
+      appointments: {
+        breadcrumb: 'Chairman Appointments',
+        title: 'Chairman Appointment Desk',
+        subtitle: 'Review, schedule, add chamber remarks, and manage appointment requests from teachers and citizens.',
+      },
+      grievances: {
+        breadcrumb: 'Online Grievances',
+        title: 'Online Grievance Redressal Desk',
+        subtitle: 'Track, verify, and resolve citizen & educator grievances with live status syncing.',
+      },
+      dignitaries: {
+        breadcrumb: 'Leadership & Dignitaries',
+        title: 'Council Leadership & Dignitaries',
+        subtitle: 'Manage Chairman, Secretary, and patron names, portraits, designations, and messages.',
+      },
+      details: {
+        breadcrumb: 'Office & Website Details',
+        title: 'Website & Office Details',
+        subtitle: 'Update headquarters address, helpline phone, email, visiting hours, district statistics, and RTI officers.',
+      },
+    };
+    const meta = sectionMeta[activeAdminSection];
+
+    return (
+      <div className="mx-auto max-w-6xl w-full min-w-0 px-3 sm:px-6 py-6 sm:py-8 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-line">
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={() => setActiveAdminSection('menu')}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-saffron hover:text-saffron-hover transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="size-3.5 shrink-0" />
+              Back to Admin Menu
+            </button>
+            <p className="text-xs font-semibold text-ink-muted">
+              Admin Menu / <span className="text-saffron">{meta.breadcrumb}</span>
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ochre-deep">
+              {meta.title}
+            </h1>
+            <p className="text-xs text-ink-muted">{meta.subtitle}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void signOutUser()}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-red-200 bg-white text-xs font-bold text-red-700 hover:bg-red-50 whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
+          >
+            <LogOut className="size-3.5" />
+            Logout
+          </button>
+        </div>
+
+        {toast && (
+          <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-950 flex items-center justify-between gap-3">
+            <span>{toast.text}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="text-emerald-800 hover:underline font-bold cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {activeAdminSection === 'notices' && (
+          <DpscNoticesManager
+            notices={adminDpscNotices}
+            actorLabel={adminActorLabel}
+            onShowToast={(msg) => showToast(msg)}
+            onLogAction={(actionType, title, details) => logAdminAction(actionType, title, details)}
+          />
+        )}
+
+        {activeAdminSection === 'appointments' && (
+          <ChairmanAppointmentsManager
+            appointments={adminAppointments}
+            onShowToast={(msg) => showToast(msg)}
+            onLogAction={(actionType, title, details) => logAdminAction(actionType, title, details)}
+          />
+        )}
+
+        {activeAdminSection === 'grievances' && (
+          <GrievancesManager
+            grievances={adminGrievances}
+            onShowToast={(msg) => showToast(msg)}
+            onLogAction={(actionType, title, details) => logAdminAction(actionType, title, details)}
+          />
+        )}
+
+        {activeAdminSection === 'dignitaries' && (
+          <HomeDignitariesManager dignitaries={homeDignitaries} />
+        )}
+
+        {activeAdminSection === 'details' && (
+          <PortalDetailsManager
+            portalDetails={portalDetails}
+            actorUid={user?.uid || adminActorLabel}
+            onShowToast={(msg) => showToast(msg)}
+            onLogAction={(actionType, title, details) => logAdminAction(actionType, title, details)}
+          />
+        )}
       </div>
     );
   }
@@ -3471,7 +3681,7 @@ export function AdminConsolePage({
         <div className="space-y-1.5">
           <button
             type="button"
-            onClick={() => setInsideSports2026(false)}
+            onClick={() => setActiveAdminSection('menu')}
             className="inline-flex items-center gap-1.5 text-xs font-bold text-saffron hover:text-saffron-hover transition-colors cursor-pointer"
           >
             <ArrowLeft className="size-3.5 shrink-0" />

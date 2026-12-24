@@ -483,7 +483,7 @@ export function Footer({
   activeRoute?: AppRoute;
   onNavigate: NavHandler;
 }) {
-  const { portalConfig } = useFirebase();
+  const { portalConfig, portalDetails } = useFirebase();
   const { lang, visitorCount, openServiceModal } = usePortalUi();
   const t = PORTAL_TEXT[lang];
 
@@ -519,15 +519,11 @@ export function Footer({
               </p>
               <p className="flex items-start gap-2.5 leading-relaxed">
                 <MapPin className="size-4 text-[#FFA000] shrink-0 mt-1" aria-hidden="true" />
-                <span>
-                  Sikshabhaban, 97/97A, K.N.C. Road, Barasat, Kolkata – 700124, North 24 Parganas, West Bengal
-                </span>
+                <span>{portalDetails.officeAddress}</span>
               </p>
               <p className="flex items-start gap-2.5 text-xs text-slate-300">
                 <Clock className="size-4 text-[#FFA000] shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
-                  Office Hours: Monday – Friday, 10:30 AM to 5:30 PM (Closed on Saturdays, Sundays &amp; WB Govt. Holidays)
-                </span>
+                <span>{portalDetails.officeHours}</span>
               </p>
             </div>
           </div>
@@ -596,19 +592,19 @@ export function Footer({
             <div className="space-y-2.5 text-sm text-slate-200">
               <p className="flex items-center gap-2.5 font-mono text-xs sm:text-sm tabular-nums">
                 <Phone className="size-4 text-[#FFA000] shrink-0" aria-hidden="true" />
-                <span>033-2552-3194 / 3195</span>
+                <span>{portalDetails.helplinePhone}</span>
               </p>
               <p className="flex items-center gap-2.5 text-xs sm:text-sm">
                 <Mail className="size-4 text-[#FFA000] shrink-0" aria-hidden="true" />
                 <a
-                  href="mailto:dpscn24pgs@wb.gov.in"
+                  href={`mailto:${portalDetails.officialEmail}`}
                   className="hover:text-amber-300 transition-colors break-all"
                 >
-                  dpscn24pgs@wb.gov.in
+                  {portalDetails.officialEmail}
                 </a>
               </p>
               <p className="text-xs text-slate-300 leading-relaxed pt-1">
-                Pension &amp; GPF Helpdesk: Tuesdays &amp; Thursdays, 11:30 AM – 4:00 PM at Room No. 108, Sikshabhaban.
+                {portalDetails.helpdeskNote}
               </p>
             </div>
 

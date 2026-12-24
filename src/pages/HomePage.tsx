@@ -73,7 +73,7 @@ export function HomePage({
     scheduleTab?: ScheduleTabMode
   ) => void;
 }) {
-  const { portalConfig, publishedResults, dpscNotices, homeDignitaries } = useFirebase();
+  const { portalConfig, portalDetails, publishedResults, dpscNotices, homeDignitaries } = useFirebase();
   const {
     lang,
     globalSearch,
@@ -147,8 +147,8 @@ export function HomePage({
       message:
         chairmanRec?.message ||
         (lang === 'en'
-          ? 'Committed to strengthening foundational primary education, transparent administration, and teacher welfare across all 62 Circle Level Resource Centres of North 24 Parganas.'
-          : 'উত্তর ২৪ পরগনা জেলার ৬২টি চক্রের অধীনে প্রাথমিক শিক্ষার মানোন্নয়ন, স্বচ্ছ প্রশাসন এবং শিক্ষক কল্যাণে আমরা প্রতিশ্রুতিবদ্ধ।'),
+          ? 'Committed to strengthening foundational primary education, transparent administration, and teacher welfare across all 57 Circle Level Resource Centres of North 24 Parganas.'
+          : 'উত্তর ২৪ পরগনা জেলার ৫৭টি চক্রের অধীনে প্রাথমিক শিক্ষার মানোন্নয়ন, স্বচ্ছ প্রশাসন এবং শিক্ষক কল্যাণে আমরা প্রতিশ্রুতিবদ্ধ।'),
     },
     {
       id: 'secretary',
@@ -171,10 +171,10 @@ export function HomePage({
   ];
 
   const statsList = [
-    { value: '3,642', label: t.stats.schools, sub: t.stats.schoolsSub, icon: Building2 },
-    { value: '14,890+', label: t.stats.teachers, sub: t.stats.teachersSub, icon: Users },
-    { value: '62', label: t.stats.circles, sub: t.stats.circlesSub, icon: MapPin },
-    { value: '4,18,500+', label: t.stats.students, sub: t.stats.studentsSub, icon: School },
+    { value: portalDetails.totalSchools, label: t.stats.schools, sub: t.stats.schoolsSub, icon: Building2 },
+    { value: portalDetails.totalTeachers, label: t.stats.teachers, sub: t.stats.teachersSub, icon: Users },
+    { value: '57', label: t.stats.circles, sub: t.stats.circlesSub, icon: MapPin },
+    { value: portalDetails.totalStudents, label: t.stats.students, sub: t.stats.studentsSub, icon: School },
   ];
 
   const serviceModules: Array<{
@@ -197,8 +197,8 @@ export function HomePage({
       id: 'circles',
       title: 'Circle Offices Directory (CLRC)',
       titleBn: 'চক্র কার্যালয় ডিরেক্টরি (CLRC)',
-      desc: 'Search SI of Schools offices across Barasat, Barrackpore, Basirhat, Bongaon, and Bidhannagar sub-divisions with contact details.',
-      meta: '62 CLRCs · 5 Sub-Divisions',
+      desc: 'Browse all 57 official circles across Barasat, Barrackpore, Basirhat, and Bongaon sub-divisions.',
+      meta: '57 Circles · 4 Sub-Divisions',
       icon: Building2,
     },
     {
@@ -819,12 +819,12 @@ export function HomePage({
                   <MapPin className="size-4 shrink-0" aria-hidden="true" />
                   <span>
                     {lang === 'en'
-                      ? 'Administrative Jurisdiction (5 Sub-Divisions)'
-                      : 'প্রশাসনিক আওতাভুক্ত ৫টি মহকুমা'}
+                      ? 'Administrative Jurisdiction (4 Sub-Divisions)'
+                      : 'প্রশাসনিক আওতাভুক্ত ৪টি মহকুমা'}
                   </span>
                 </div>
                 <p className="mt-2 text-sm text-[#1E293B] hc:text-zinc-100 leading-relaxed">
-                  Barasat Sadar · Barrackpore · Basirhat · Bongaon · Bidhannagar
+                  Barasat · Barrackpore · Basirhat · Bongaon
                 </p>
               </div>
 
@@ -851,7 +851,7 @@ export function HomePage({
               >
                 <span>
                   {lang === 'en'
-                    ? 'Explore All 62 CLRC Circle Offices'
+                    ? 'Explore All 57 Official Circles (CLRC)'
                     : 'চক্র কার্যালয়ের (CLRC) ডিরেক্টরি দেখুন'}
                 </span>
               </button>

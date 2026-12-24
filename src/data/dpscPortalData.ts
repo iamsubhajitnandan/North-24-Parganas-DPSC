@@ -1,6 +1,11 @@
 import dpscPrimaryLearningImg from '../assets/images/dpsc_primary_learning_1798128584788.jpg';
 import dpscBookDistributionImg from '../assets/images/dpsc_book_distribution_1798141282098.jpg';
 import dpscClassroomLessonImg from '../assets/images/dpsc_classroom_lesson_1798141280609.jpg';
+import {
+  NORTH_24_PARGANAS_CIRCLES_BY_SUBDIVISION,
+  NORTH_24_PARGANAS_SUBDIVISIONS,
+  type North24ParganasSubDivision,
+} from './defaults';
 
 export type PortalLang = 'en' | 'bn';
 export type FontScale = 'sm' | 'md' | 'lg';
@@ -17,14 +22,14 @@ export type ServiceModalType =
 export interface ClrcCircle {
   id: string;
   name: string;
-  subDivision: 'Barasat Sadar' | 'Barrackpore' | 'Basirhat' | 'Bongaon' | 'Bidhannagar';
+  subDivision: North24ParganasSubDivision;
   circleCode: string;
   siDesignation: string;
-  address: string;
-  schoolsCount: number;
-  teachersCount: number;
-  phone: string;
-  email: string;
+  address?: string;
+  schoolsCount?: number;
+  teachersCount?: number;
+  phone?: string;
+  email?: string;
 }
 
 export interface PrescribedForm {
@@ -62,7 +67,21 @@ export interface GrievanceSubmission {
   subject: string;
   description: string;
   status: 'Registered & Forwarded' | 'Under Verification' | 'Resolved';
+  adminRemarks?: string;
   submittedAt: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface GrievanceStatusPublic {
+  trackingId: string;
+  status: 'Registered & Forwarded' | 'Under Verification' | 'Resolved';
+  category: string;
+  subDivision: string;
+  circle: string;
+  adminRemarks: string;
+  submittedAt: string;
+  updatedAt?: unknown;
 }
 
 export interface AppointmentSubmission {
@@ -74,179 +93,71 @@ export interface AppointmentSubmission {
   circle: string;
   phone: string;
   preferredDate: string;
+  allottedDate?: string;
   purpose: string;
   details: string;
   status: 'Pending Review' | 'Scheduled' | 'Completed';
+  adminRemarks?: string;
   submittedAt: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
-export const SUB_DIVISIONS = [
-  'All',
-  'Barasat Sadar',
-  'Barrackpore',
-  'Basirhat',
-  'Bongaon',
-  'Bidhannagar',
-] as const;
+export interface AppointmentStatusPublic {
+  refId: string;
+  status: 'Pending Review' | 'Scheduled' | 'Completed';
+  purpose: string;
+  circle: string;
+  preferredDate: string;
+  allottedDate: string;
+  adminRemarks: string;
+  submittedAt: string;
+  updatedAt?: unknown;
+}
 
-export const CLRC_CIRCLES: ClrcCircle[] = [
-  {
-    id: 'clrc-01',
-    name: 'Barasat East Circle',
-    subDivision: 'Barasat Sadar',
-    circleCode: 'N24-BRS-E',
-    siDesignation: 'SI of Schools, Barasat East',
-    address: 'CLRC Bhavan, Champadali More, Barasat, Kolkata - 700124',
-    schoolsCount: 74,
-    teachersCount: 318,
-    phone: '033-2552-4108',
-    email: 'si.barasateast@dpscn24pgs.gov.in',
-  },
-  {
-    id: 'clrc-02',
-    name: 'Barasat West Circle',
-    subDivision: 'Barasat Sadar',
-    circleCode: 'N24-BRS-W',
-    siDesignation: 'SI of Schools, Barasat West',
-    address: 'Jessore Road, Dakbungalow More, Barasat, Kolkata - 700124',
-    schoolsCount: 68,
-    teachersCount: 294,
-    phone: '033-2552-6821',
-    email: 'si.barasatwest@dpscn24pgs.gov.in',
-  },
-  {
-    id: 'clrc-03',
-    name: 'Habra Circle',
-    subDivision: 'Barasat Sadar',
-    circleCode: 'N24-HBR-01',
-    siDesignation: 'SI of Schools, Habra',
-    address: 'Station Road, Near Habra Municipality, Habra - 743263',
-    schoolsCount: 82,
-    teachersCount: 342,
-    phone: '03216-237412',
-    email: 'si.habra@dpscn24pgs.gov.in',
-  },
-  {
-    id: 'clrc-04',
-    name: 'Barrackpore North Circle',
-    subDivision: 'Barrackpore',
-    circleCode: 'N24-BKP-N',
-    siDesignation: 'SI of Schools, Barrackpore North',
-    address: 'S.N. Banerjee Road, Chiriamore, Barrackpore, Kolkata - 700120',
-    schoolsCount: 79,
-    teachersCount: 365,
-    phone: '033-2592-1940',
-    email: 'si.barrackporen@dpscn24pgs.gov.in',
-  },
-  {
-    id: 'clrc-05',
-    name: 'Panihati Circle',
-    subDivision: 'Barrackpore',
-    circleCode: 'N24-PNH-01',
-    siDesignation: 'SI of Schools, Panihati',
-    address: 'B.T. Road, Sodepur Traffic More, Kolkata - 700110',
-    schoolsCount: 64,
-    teachersCount: 286,
-    phone: '033-2565-3310',
-    email: 'si.panihati@dpscn24pgs.gov.in',
-  },
-  {
-    id: 'clrc-06',
-    name: 'Dum Dum Circle',
-    subDivision: 'Barrackpore',
-    circleCode: 'N24-DMD-01',
-    siDesignation: 'SI of Schools, Dum Dum',
-    address: 'Nagerbazar, Jessore Road, South Dum Dum, Kolkata - 700074',
-    schoolsCount: 71,
-    teachersCount: 334,
-    phone: '033-2551-7724',
-    email: 'si.dumdum@dpscn24pgs.gov.in',
-  },
-  {
-    id: 'clrc-07',
-    name: 'Basirhat South Circle',
-    subDivision: 'Basirhat',
-    circleCode: 'N24-BSR-S',
-    siDesignation: 'SI of Schools, Basirhat South',
-    address: 'College Para, Itinda Road, Basirhat - 743411',
-    schoolsCount: 88,
-    teachersCount: 356,
-    phone: '03217-265219',
-    email: 'si.basirhats@dpscn24pgs.gov.in',
-  },
-  {
-    id: 'clrc-08',
-    name: 'Baduria Circle',
-    subDivision: 'Basirhat',
-    circleCode: 'N24-BDR-01',
-    siDesignation: 'SI of Schools, Baduria',
-    address: 'Baduria Block Development Complex, Baduria - 743401',
-    schoolsCount: 76,
-    teachersCount: 310,
-    phone: '03217-234105',
-    email: 'si.baduria@dpscn24pgs.gov.in',
-  },
-  {
-    id: 'clrc-09',
-    name: 'Hasnabad Circle',
-    subDivision: 'Basirhat',
-    circleCode: 'N24-HSN-01',
-    siDesignation: 'SI of Schools, Hasnabad',
-    address: 'Taki Road, Near Hasnabad BDO Office, Hasnabad - 743426',
-    schoolsCount: 69,
-    teachersCount: 274,
-    phone: '03217-236890',
-    email: 'si.hasnabad@dpscn24pgs.gov.in',
-  },
-  {
-    id: 'clrc-10',
-    name: 'Bongaon North Circle',
-    subDivision: 'Bongaon',
-    circleCode: 'N24-BNG-N',
-    siDesignation: 'SI of Schools, Bongaon North',
-    address: 'Court Road, Motiganj, Bongaon - 743235',
-    schoolsCount: 84,
-    teachersCount: 348,
-    phone: '03215-255418',
-    email: 'si.bongaonn@dpscn24pgs.gov.in',
-  },
-  {
-    id: 'clrc-11',
-    name: 'Gaighata Circle',
-    subDivision: 'Bongaon',
-    circleCode: 'N24-GGH-01',
-    siDesignation: 'SI of Schools, Gaighata',
-    address: 'Chandpara Bazar, Jessore Road, Gaighata - 743245',
-    schoolsCount: 72,
-    teachersCount: 298,
-    phone: '03215-251042',
-    email: 'si.gaighata@dpscn24pgs.gov.in',
-  },
-  {
-    id: 'clrc-12',
-    name: 'Bidhannagar Circle',
-    subDivision: 'Bidhannagar',
-    circleCode: 'N24-BDN-01',
-    siDesignation: 'SI of Schools, Bidhannagar',
-    address: 'Bikash Bhavan Annex, Sector-II, Salt Lake, Kolkata - 700091',
-    schoolsCount: 54,
-    teachersCount: 268,
-    phone: '033-2337-4910',
-    email: 'si.bidhannagar@dpscn24pgs.gov.in',
-  },
-  {
-    id: 'clrc-13',
-    name: 'Rajarhat Circle',
-    subDivision: 'Bidhannagar',
-    circleCode: 'N24-RJH-01',
-    siDesignation: 'SI of Schools, Rajarhat',
-    address: 'Rajarhat Chowmatha, Near Block Office, Kolkata - 700135',
-    schoolsCount: 66,
-    teachersCount: 304,
-    phone: '033-2573-6120',
-    email: 'si.rajarhat@dpscn24pgs.gov.in',
-  },
-];
+export interface RtiOfficerInfo {
+  role: string;
+  designation: string;
+  room: string;
+  phone: string;
+}
+
+export interface PortalDetailsConfig {
+  officeAddress: string;
+  officeHours: string;
+  helplinePhone: string;
+  officialEmail: string;
+  helpdeskNote: string;
+  visitingHours: string;
+  totalSchools: string;
+  totalTeachers: string;
+  totalStudents: string;
+  rtiOfficers: RtiOfficerInfo[];
+  updatedBy?: string;
+  updatedAt?: unknown;
+}
+
+export const SUB_DIVISIONS = ['All', ...NORTH_24_PARGANAS_SUBDIVISIONS] as const;
+
+const SUB_DIVISION_CODE_PREFIX: Record<North24ParganasSubDivision, string> = {
+  Barasat: 'BRST',
+  Barrackpore: 'BKP',
+  Basirhat: 'BSRH',
+  Bongaon: 'BNGN',
+};
+
+export const CLRC_CIRCLES: ClrcCircle[] = NORTH_24_PARGANAS_SUBDIVISIONS.flatMap(
+  (subDivision) => {
+    const prefix = SUB_DIVISION_CODE_PREFIX[subDivision];
+    return NORTH_24_PARGANAS_CIRCLES_BY_SUBDIVISION[subDivision].map((circleName, idx) => ({
+      id: `clrc-${prefix.toLowerCase()}-${String(idx + 1).padStart(2, '0')}`,
+      name: circleName,
+      subDivision,
+      circleCode: `N24-${prefix}-${String(idx + 1).padStart(2, '0')}`,
+      siDesignation: `SI of Schools, ${circleName}`,
+    }));
+  }
+);
 
 export const PRESCRIBED_FORMS: PrescribedForm[] = [
   {
@@ -358,12 +269,12 @@ export const GALLERY_ITEMS: GalleryItem[] = [
   {
     id: 'gal-1',
     src: dpscPrimaryLearningImg,
-    title: 'Foundational Reading Circle — Barasat Sadar Primary Cluster',
-    titleBn: 'বুনিয়াদি পাঠচক্র — বারাসাত সদর প্রাথমিক ক্লাস্টার',
+    title: 'Foundational Reading Circle — Barasat Primary Cluster',
+    titleBn: 'বুনিয়াদি পাঠচক্র — বারাসাত প্রাথমিক ক্লাস্টার',
     caption:
       'Students participating in morning open-veranda reading sessions using state-issued illustrated Bengali textbooks under the Foundational Literacy & Numeracy (FLN) drive.',
     date: '14 March 2026',
-    location: 'Barasat East CLRC, North 24 Parganas',
+    location: 'BARASAT Circle, North 24 Parganas',
   },
   {
     id: 'gal-2',
@@ -373,7 +284,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     caption:
       'Primary educators handing over fresh sets of "Amar Boi" and "Butterfly" textbooks to young learners on the inaugural day of the academic session.',
     date: '02 January 2026',
-    location: 'Basirhat South Circle, North 24 Parganas',
+    location: 'BASIRHAT SOUTH Circle, North 24 Parganas',
   },
   {
     id: 'gal-3',
@@ -383,7 +294,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     caption:
       'Interactive environmental studies ("Amader Paribesh") lesson conducted with illustrated chalkboard diagrams and regional maps across government primary classrooms.',
     date: '19 February 2026',
-    location: 'Barrackpore North CLRC, North 24 Parganas',
+    location: 'BARRACKPORE Circle, North 24 Parganas',
   },
 ];
 
@@ -404,7 +315,7 @@ export const MDM_WEEKLY_MENU = [
   { day: 'Saturday', menu: 'Steamed Rice, Cholar Dal / Mixed Curry & Seasonal Fruit (as per grant)' },
 ];
 
-export const RTI_OFFICERS = [
+export const RTI_OFFICERS: RtiOfficerInfo[] = [
   {
     role: 'First Appellate Authority (FAA)',
     designation: 'Chairman, North 24 Parganas DPSC',
@@ -424,6 +335,22 @@ export const RTI_OFFICERS = [
     phone: '033-2552-3195 (Ext. 12)',
   },
 ];
+
+export const DEFAULT_PORTAL_DETAILS: PortalDetailsConfig = {
+  officeAddress:
+    'Sikshabhaban, 97/97A, K.N.C. Road, Barasat, Kolkata – 700124, North 24 Parganas, West Bengal',
+  officeHours:
+    'Office Hours: Monday – Friday, 10:30 AM to 5:30 PM (Closed on Saturdays, Sundays & WB Govt. Holidays)',
+  helplinePhone: '033-2552-3194 / 3195',
+  officialEmail: 'dpscn24pgs@wb.gov.in',
+  helpdeskNote:
+    'Pension & GPF Helpdesk: Tuesdays & Thursdays, 11:30 AM – 4:00 PM at Room No. 108, Sikshabhaban.',
+  visitingHours: 'Mon–Fri, 12:30 PM – 4:00 PM at Sikshabhaban, Barasat.',
+  totalSchools: '3,642',
+  totalTeachers: '14,890+',
+  totalStudents: '4,18,500+',
+  rtiOfficers: RTI_OFFICERS,
+};
 
 export const PORTAL_TEXT = {
   en: {
@@ -452,7 +379,7 @@ export const PORTAL_TEXT = {
     heroKicker: 'Statutory Body under West Bengal Primary Education Act, 1973',
     heroTitle: 'Advancing Equitable Primary Education Across North 24 Parganas',
     heroDesc:
-      'Administering 3,642 government-aided primary schools across 62 Circle Level Resource Centres with transparent teacher governance, free textbooks, and universal midday nutrition.',
+      'Administering 3,642 government-aided primary schools across 57 Circle Level Resource Centres with transparent teacher governance, free textbooks, and universal midday nutrition.',
     heroPrimaryCta: 'Browse Notices & Orders',
     heroAppointmentCta: 'Appointment with Chairman',
     heroSportsCta: '42nd Annual Sports 2026',
@@ -480,7 +407,7 @@ export const PORTAL_TEXT = {
       teachers: 'Total Teachers',
       teachersSub: 'Head & Assistant Teachers',
       circles: 'Total Circles (CLRC)',
-      circlesSub: 'Across 5 Sub-Divisions',
+      circlesSub: 'Across 4 Sub-Divisions',
       students: 'Total Students',
       studentsSub: 'Enrolled Classes PP–V',
     },
@@ -494,9 +421,9 @@ export const PORTAL_TEXT = {
       'Guided by statutory accountability and dedicated to strengthening foundational education in every block and municipality of North 24 Parganas.',
     aboutTitle: 'About North 24 Parganas DPSC',
     aboutBody1:
-      'Constituted under the West Bengal Primary Education Act, 1973, the North 24 Parganas District Primary School Council (headquartered at Sikshabhaban, Barasat) oversees primary education administration across five sub-divisions: Barasat Sadar, Barrackpore, Basirhat, Bongaon, and Bidhannagar.',
+      'Constituted under the West Bengal Primary Education Act, 1973, the North 24 Parganas District Primary School Council (headquartered at Sikshabhaban, Barasat) oversees primary education administration across four sub-divisions: Barasat, Barrackpore, Basirhat, and Bongaon.',
     aboutBody2:
-      'Working in close coordination with the Department of School Education, West Bengal Board of Primary Education (WBBPE), and 62 Circle Level Resource Centres (CLRCs), the Council manages school recognition, teacher establishment, service welfare, pension sanction, textbook distribution, and PM POSHAN monitoring.',
+      'Working in close coordination with the Department of School Education, West Bengal Board of Primary Education (WBBPE), and 57 Circle Level Resource Centres (CLRCs), the Council manages school recognition, teacher establishment, service welfare, pension sanction, textbook distribution, and PM POSHAN monitoring.',
     servicesTitle: 'Official Services & Public Works',
     servicesSub:
       'Direct digital access to circle directories, teacher service resources, nutrition monitoring, statutory disclosures, and citizen grievance redressal.',
@@ -535,7 +462,7 @@ export const PORTAL_TEXT = {
     heroKicker: 'পশ্চিমবঙ্গ প্রাথমিক শিক্ষা আইন, ১৯৭৩-এর অধীনে সংবিধিবদ্ধ সংস্থা',
     heroTitle: 'উত্তর ২৪ পরগনা জুড়ে সমমানের প্রাথমিক শিক্ষার প্রসারে প্রতিশ্রুতিবদ্ধ',
     heroDesc:
-      '৬২টি চক্র স্তরীয় সম্পদ কেন্দ্রের (CLRC) মাধ্যমে ৩,৬৪২টি সরকারি সাহায্যপ্রাপ্ত প্রাথমিক বিদ্যালয়ের স্বচ্ছ পরিচালনা, বিনামূল্যে পাঠ্যপুস্তক বিতরণ এবং পিএম পোষণ তদারকি।',
+      '৫৭টি চক্র স্তরীয় সম্পদ কেন্দ্রের (CLRC) মাধ্যমে ৩,৬৪২টি সরকারি সাহায্যপ্রাপ্ত প্রাথমিক বিদ্যালয়ের স্বচ্ছ পরিচালনা, বিনামূল্যে পাঠ্যপুস্তক বিতরণ এবং পিএম পোষণ তদারকি।',
     heroPrimaryCta: 'বিজ্ঞপ্তি ও নির্দেশ দেখুন',
     heroAppointmentCta: 'সভাপতির সাক্ষাতের আবেদন',
     heroSportsCta: '৪২তম বার্ষিক ক্রীড়া ২০২৬',
@@ -563,7 +490,7 @@ export const PORTAL_TEXT = {
       teachers: 'মোট শিক্ষক-শিক্ষিকা',
       teachersSub: 'প্রধান ও সহকারী শিক্ষক',
       circles: 'মোট চক্র (CLRC)',
-      circlesSub: '৫টি মহকুমা জুড়ে',
+      circlesSub: '৪টি মহকুমা জুড়ে',
       students: 'মোট শিক্ষার্থী',
       studentsSub: 'প্রাক-প্রাথমিক থেকে পঞ্চম শ্রেণি',
     },
@@ -577,9 +504,9 @@ export const PORTAL_TEXT = {
       'উত্তর ২৪ পরগনার প্রতিটি ব্লক ও পুরসভায় প্রাথমিক শিক্ষার বুনিয়াদ সুদৃঢ় করতে স্বচ্ছ ও দায়িত্বশীল প্রশাসন।',
     aboutTitle: 'উত্তর ২৪ পরগনা জেলা প্রাথমিক বিদ্যালয় সংসদ সম্পর্কে',
     aboutBody1:
-      'পশ্চিমবঙ্গ প্রাথমিক শিক্ষা আইন, ১৯৭৩ অনুসারে গঠিত উত্তর ২৪ পরগনা জেলা প্রাথমিক বিদ্যালয় সংসদ (সদর দপ্তর: শিক্ষাভবন, বারাসাত) জেলার ৫টি মহকুমা—বারাসাত সদর, ব্যারাকপুর, বসিরহাট, বনগাঁ ও বিধাননগরে প্রাথমিক শিক্ষা প্রশাসন পরিচালনা করে।',
+      'পশ্চিমবঙ্গ প্রাথমিক শিক্ষা আইন, ১৯৭৩ অনুসারে গঠিত উত্তর ২৪ পরগনা জেলা প্রাথমিক বিদ্যালয় সংসদ (সদর দপ্তর: শিক্ষাভবন, বারাসাত) জেলার ৪টি মহকুমা—বারাসাত, ব্যারাকপুর, বসিরহাট ও বনগাঁ-তে প্রাথমিক শিক্ষা প্রশাসন পরিচালনা করে।',
     aboutBody2:
-      'বিদ্যালয় শিক্ষা বিভাগ, পশ্চিমবঙ্গ প্রাথমিক শিক্ষা পর্ষদ (WBBPE) এবং ৬২টি চক্রের (CLRC) সমন্বয়ে বিদ্যালয় অনুমোদন, শিক্ষক নিয়োগ ও বদলি, বেতন-পেনশন নিষ্পত্তি, পাঠ্যপুস্তক বিতরণ এবং পিএম পোষণ তদারকি করা হয়।',
+      'বিদ্যালয় শিক্ষা বিভাগ, পশ্চিমবঙ্গ প্রাথমিক শিক্ষা পর্ষদ (WBBPE) এবং ৫৭টি চক্রের (CLRC) সমন্বয়ে বিদ্যালয় অনুমোদন, শিক্ষক নিয়োগ ও বদলি, বেতন-পেনশন নিষ্পত্তি, পাঠ্যপুস্তক বিতরণ এবং পিএম পোষণ তদারকি করা হয়।',
     servicesTitle: 'সরকারি পরিষেবা ও জনকল্যাণমূলক কাজ',
     servicesSub:
       'চক্র ডিরেক্টরি, শিক্ষক পরিষেবা, মিড-ডে মিল তদারকি, আরটিআই প্রকাশনা ও অভিযোগ নিষ্পত্তির সরাসরি ডিজিটাল মাধ্যম।',

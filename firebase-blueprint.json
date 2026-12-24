@@ -67,6 +67,105 @@
       },
       "required": ["title", "date", "category", "isActive", "createdAt", "updatedAt"]
     },
+    "DpscAppointment": {
+      "title": "DpscAppointment",
+      "description": "Chairman appointment requests submitted by citizens/teachers (contains phone PII — public create, District Admin & DPSC Official read/update/delete).",
+      "type": "object",
+      "properties": {
+        "refId": { "type": "string", "minLength": 10, "maxLength": 32, "pattern": "^N24P-APT-[0-9]{4}-[0-9]{3,6}$" },
+        "applicantName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "designation": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "schoolOrOrg": { "type": "string", "maxLength": 160 },
+        "circle": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 24 },
+        "preferredDate": { "type": "string", "maxLength": 20 },
+        "allottedDate": { "type": "string", "maxLength": 40 },
+        "purpose": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "details": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["Pending Review", "Scheduled", "Completed"] },
+        "adminRemarks": { "type": "string", "maxLength": 500 },
+        "submittedAt": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refId", "applicantName", "designation", "schoolOrOrg", "circle", "phone", "preferredDate", "allottedDate", "purpose", "details", "status", "adminRemarks", "submittedAt", "createdAt", "updatedAt"]
+    },
+    "DpscAppointmentStatus": {
+      "title": "DpscAppointmentStatus",
+      "description": "Public non-PII status tracking projection for Chairman appointment requests keyed by Reference ID.",
+      "type": "object",
+      "properties": {
+        "refId": { "type": "string", "minLength": 10, "maxLength": 32, "pattern": "^N24P-APT-[0-9]{4}-[0-9]{3,6}$" },
+        "status": { "type": "string", "enum": ["Pending Review", "Scheduled", "Completed"] },
+        "purpose": { "type": "string", "maxLength": 180 },
+        "circle": { "type": "string", "maxLength": 100 },
+        "preferredDate": { "type": "string", "maxLength": 20 },
+        "allottedDate": { "type": "string", "maxLength": 40 },
+        "adminRemarks": { "type": "string", "maxLength": 500 },
+        "submittedAt": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refId", "status", "purpose", "circle", "preferredDate", "allottedDate", "adminRemarks", "submittedAt", "updatedAt"]
+    },
+    "DpscGrievance": {
+      "title": "DpscGrievance",
+      "description": "Online grievance submissions (contains phone/email PII — public create, District Admin & DPSC Official read/update/delete).",
+      "type": "object",
+      "properties": {
+        "trackingId": { "type": "string", "minLength": 10, "maxLength": 32, "pattern": "^N24P-GRV-[0-9]{4}-[0-9]{3,6}$" },
+        "applicantName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "designation": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 24 },
+        "email": { "type": "string", "maxLength": 160 },
+        "subDivision": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "circle": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "status": { "type": "string", "enum": ["Registered & Forwarded", "Under Verification", "Resolved"] },
+        "adminRemarks": { "type": "string", "maxLength": 500 },
+        "submittedAt": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trackingId", "applicantName", "designation", "phone", "email", "subDivision", "circle", "category", "subject", "description", "status", "adminRemarks", "submittedAt", "createdAt", "updatedAt"]
+    },
+    "DpscGrievanceStatus": {
+      "title": "DpscGrievanceStatus",
+      "description": "Public non-PII status tracking projection for online grievances keyed by Tracking ID.",
+      "type": "object",
+      "properties": {
+        "trackingId": { "type": "string", "minLength": 10, "maxLength": 32, "pattern": "^N24P-GRV-[0-9]{4}-[0-9]{3,6}$" },
+        "status": { "type": "string", "enum": ["Registered & Forwarded", "Under Verification", "Resolved"] },
+        "category": { "type": "string", "maxLength": 100 },
+        "subDivision": { "type": "string", "maxLength": 60 },
+        "circle": { "type": "string", "maxLength": 100 },
+        "adminRemarks": { "type": "string", "maxLength": 500 },
+        "submittedAt": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trackingId", "status", "category", "subDivision", "circle", "adminRemarks", "submittedAt", "updatedAt"]
+    },
+    "PortalDetails": {
+      "title": "PortalDetails",
+      "description": "Editable public website details stored at settings/portal_details (address, office hours, helpline, visiting hours, district statistics, and RTI officers).",
+      "type": "object",
+      "properties": {
+        "officeAddress": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "officeHours": { "type": "string", "maxLength": 240 },
+        "helplinePhone": { "type": "string", "maxLength": 80 },
+        "officialEmail": { "type": "string", "maxLength": 160 },
+        "helpdeskNote": { "type": "string", "maxLength": 300 },
+        "visitingHours": { "type": "string", "maxLength": 200 },
+        "totalSchools": { "type": "string", "maxLength": 24 },
+        "totalTeachers": { "type": "string", "maxLength": 24 },
+        "totalStudents": { "type": "string", "maxLength": 24 },
+        "rtiOfficers": { "type": "array" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeAddress", "officeHours", "helplinePhone", "officialEmail", "helpdeskNote", "visitingHours", "totalSchools", "totalTeachers", "totalStudents", "rtiOfficers", "updatedBy", "updatedAt"]
+    },
     "Registration": {
       "title": "Registration",
       "description": "Participating Circle participant batch submission (direct Circle Convenor creation when open; District Admin & DPSC Official read, approval, edit, and delete).",
@@ -920,6 +1019,22 @@
     "/teacherCertificates/{certCode}": {
       "schema": { "$ref": "#/entities/TeacherCertificate" },
       "description": "Volunteer Teacher Certificates of Appreciation from Chairman (approved certificates publicly verifiable via QR code; Admin & DPSC Official create, approve, and delete)."
+    },
+    "/dpscAppointments/{refId}": {
+      "schema": { "$ref": "#/entities/DpscAppointment" },
+      "description": "Private Chairman appointment requests containing contact phone PII (public create; District Admin & DPSC Official read/list/update/delete)."
+    },
+    "/dpscAppointmentStatus/{refId}": {
+      "schema": { "$ref": "#/entities/DpscAppointmentStatus" },
+      "description": "Non-PII public status tracking projection for Chairman appointments (public single-doc get by refId; created atomically with dpscAppointments)."
+    },
+    "/dpscGrievances/{trackingId}": {
+      "schema": { "$ref": "#/entities/DpscGrievance" },
+      "description": "Private online grievance submissions containing contact PII (public create; District Admin & DPSC Official read/list/update/delete)."
+    },
+    "/dpscGrievanceStatus/{trackingId}": {
+      "schema": { "$ref": "#/entities/DpscGrievanceStatus" },
+      "description": "Non-PII public status tracking projection for online grievances (public single-doc get by trackingId; created atomically with dpscGrievances)."
     }
   }
 }

@@ -23,11 +23,13 @@ import {
   CLRC_CIRCLES,
   GALLERY_ITEMS,
   MDM_WEEKLY_MENU,
-  RTI_OFFICERS,
   SUB_DIVISIONS,
+  type AppointmentStatusPublic,
   type AppointmentSubmission,
+  type GrievanceStatusPublic,
   type GrievanceSubmission,
 } from '../data/dpscPortalData';
+import { useFirebase } from '../context/FirebaseContext';
 import { usePortalUi } from '../context/PortalUiContext';
 import type { OfficialNoticeRecord } from '../types/sports';
 
@@ -172,14 +174,17 @@ function downloadSlipText(title: string, lines: string[], filename: string) {
 }
 
 export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void }) {
+  const { portalDetails } = useFirebase();
   const {
     activeServiceModal,
     closeServiceModal,
     lang,
     grievances,
     addGrievance,
+    lookupGrievanceStatus,
     appointments,
     addAppointment,
+    lookupAppointmentStatus,
   } = usePortalUi();
 
   // Circles directory state
@@ -195,12 +200,15 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
   // Appointment form + tracker
   const [aptTab, setAptTab] = useState<'book' | 'track'>('book');
   const [aptTrackQuery, setAptTrackQuery] = useState('');
+  const [aptSaving, setAptSaving] = useState(false);
+  const [aptLookupBusy, setAptLookupBusy] = useState(false);
+  const [aptLookupResult, setAptLookupResult] = useState<AppointmentStatusPublic | null | undefined>(undefined);
   const [lastApt, setLastApt] = useState<AppointmentSubmission | null>(null);
   const [aptForm, setAptForm] = useState({
     applicantName: '',
     designation: 'Assistant Teacher',
     schoolOrOrg: '',
-    circle: 'Barasat East Circle',
+    circle: 'BARASAT',
     phone: '',
     preferredDate: '',
     purpose: 'Service / Transfer Representation',
@@ -210,25 +218,36 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
   // Grievance form + tracker
   const [grvTab, setGrvTab] = useState<'lodge' | 'track'>('lodge');
   const [grvTrackQuery, setGrvTrackQuery] = useState('');
+  const [grvSaving, setGrvSaving] = useState(false);
+  const [grvLookupBusy, setGrvLookupBusy] = useState(false);
+  const [grvLookupResult, setGrvLookupResult] = useState<GrievanceStatusPublic | null | undefined>(undefined);
   const [lastGrv, setLastGrv] = useState<GrievanceSubmission | null>(null);
   const [grvForm, setGrvForm] = useState({
     applicantName: '',
     designation: 'Primary Teacher',
     phone: '',
     email: '',
-    subDivision: 'Barasat Sadar',
-    circle: 'Barasat East Circle',
+    subDivision: 'Barasat',
+    circle: 'BARASAT',
     category: 'Salary / Arrear / i-OSMS',
     subject: '',
     description: '',
   });
+
+  const subDivisionCounts = useMemo(() => {
+    const counts: Record<string, number> = { All: CLRC_CIRCLES.length };
+    for (const c of CLRC_CIRCLES) {
+      counts[c.subDivision] = (counts[c.subDivision] || 0) + 1;
+    }
+    return counts;
+  }, []);
 
   const filteredCircles = useMemo(() => {
     const q = circleQuery.trim().toLowerCase();
     return CLRC_CIRCLES.filter((c) => {
       if (circleSubDiv !== 'All' && c.subDivision !== circleSubDiv) return false;
       if (q) {
-        const hay = `${c.name} ${c.circleCode} ${c.subDivision} ${c.address} ${c.siDesignation}`.toLowerCase();
+        const hay = `${c.name} ${c.circleCode} ${c.subDivision} ${c.address ?? ''} ${c.siDesignation}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -268,22 +287,67 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
     },
   };
 
-  const handleBookAppointment = (e: React.FormEvent) => {
+  const handleBookAppointment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!aptForm.applicantName.trim() || !aptForm.phone.trim()) return;
-    const saved = addAppointment(aptForm);
-    setLastApt(saved);
-    setAptForm((prev) => ({ ...prev, applicantName: '', schoolOrOrg: '', phone: '', preferredDate: '', details: '' }));
-    onNotify(`Appointment request ${saved.refId} submitted successfully.`);
+    if (!aptForm.applicantName.trim() || !aptForm.phone.trim() || aptSaving) return;
+    setAptSaving(true);
+    try {
+      const saved = await addAppointment(aptForm);
+      setLastApt(saved);
+      setAptForm((prev) => ({
+        ...prev,
+        applicantName: '',
+        schoolOrOrg: '',
+        phone: '',
+        preferredDate: '',
+        details: '',
+      }));
+      onNotify(`Appointment request ${saved.refId} submitted to Chairman's Office.`);
+    } catch {
+      onNotify('Could not submit appointment request right now. Please try again.');
+    } finally {
+      setAptSaving(false);
+    }
   };
 
-  const handleSubmitGrievance = (e: React.FormEvent) => {
+  const handleLookupAppointment = async () => {
+    const q = aptTrackQuery.trim();
+    if (!q) return;
+    setAptLookupBusy(true);
+    try {
+      const res = await lookupAppointmentStatus(q);
+      setAptLookupResult(res);
+    } finally {
+      setAptLookupBusy(false);
+    }
+  };
+
+  const handleSubmitGrievance = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!grvForm.applicantName.trim() || !grvForm.subject.trim() || !grvForm.phone.trim()) return;
-    const saved = addGrievance(grvForm);
-    setLastGrv(saved);
-    setGrvForm((prev) => ({ ...prev, applicantName: '', phone: '', email: '', subject: '', description: '' }));
-    onNotify(`Grievance registered with Tracking ID ${saved.trackingId}.`);
+    if (!grvForm.applicantName.trim() || !grvForm.subject.trim() || !grvForm.phone.trim() || grvSaving) return;
+    setGrvSaving(true);
+    try {
+      const saved = await addGrievance(grvForm);
+      setLastGrv(saved);
+      setGrvForm((prev) => ({ ...prev, applicantName: '', phone: '', email: '', subject: '', description: '' }));
+      onNotify(`Grievance registered with Tracking ID ${saved.trackingId}.`);
+    } catch {
+      onNotify('Could not submit grievance right now. Please try again.');
+    } finally {
+      setGrvSaving(false);
+    }
+  };
+
+  const handleLookupGrievance = async () => {
+    const q = grvTrackQuery.trim();
+    if (!q) return;
+    setGrvLookupBusy(true);
+    try {
+      const res = await lookupGrievanceStatus(q);
+      setGrvLookupResult(res);
+    } finally {
+      setGrvLookupBusy(false);
+    }
   };
 
   const matchedAppointments = appointments.filter((a) =>
@@ -409,7 +473,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                     </div>
                   )}
 
-                  <form onSubmit={handleBookAppointment} className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white border border-amber-200/80 rounded-lg p-5">
+                  <form onSubmit={(e) => void handleBookAppointment(e)} className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white border border-amber-200/80 rounded-lg p-5">
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-slate-700">Full Name *</label>
                       <input
@@ -453,7 +517,9 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                         className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm focus:border-[#E65100] focus:outline-none bg-white"
                       >
                         {CLRC_CIRCLES.map((c) => (
-                          <option key={c.id}>{c.name}</option>
+                          <option key={c.id} value={c.name}>
+                            {c.name} ({c.subDivision})
+                          </option>
                         ))}
                       </select>
                     </div>
@@ -496,35 +562,77 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                         placeholder="Briefly state the matter for the meeting..."
                       />
                     </div>
-                    <div className="sm:col-span-2 flex items-center justify-between gap-3 pt-2">
+                    <div className="sm:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
                       <p className="text-xs text-slate-500">
-                        Visiting Hours: Mon–Fri, 12:30 PM – 4:00 PM at Sikshabhaban, Barasat.
+                        Visiting Hours: {portalDetails.visitingHours}
                       </p>
                       <button
                         type="submit"
-                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-[#E65100] hover:bg-[#BF360C] text-white text-sm font-semibold cursor-pointer"
+                        disabled={aptSaving}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-md bg-[#E65100] hover:bg-[#BF360C] text-white text-sm font-semibold disabled:opacity-60 cursor-pointer shrink-0"
                       >
                         <Send className="size-4" />
-                        Submit Request
+                        {aptSaving ? 'Submitting…' : 'Submit Request'}
                       </button>
                     </div>
                   </form>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="relative">
-                    <Search className="size-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={aptTrackQuery}
-                      onChange={(e) => setAptTrackQuery(e.target.value)}
-                      placeholder="Search by Reference ID, Name, or Mobile..."
-                      className="w-full pl-9 pr-3 py-2.5 rounded-md border border-slate-300 bg-white text-sm focus:border-[#E65100] focus:outline-none"
-                    />
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <div className="relative flex-1">
+                      <Search className="size-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={aptTrackQuery}
+                        onChange={(e) => setAptTrackQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void handleLookupAppointment();
+                        }}
+                        placeholder="Enter Reference ID (e.g. N24P-APT-2026-12345)..."
+                        className="w-full pl-9 pr-3 py-2.5 rounded-md border border-slate-300 bg-white text-sm focus:border-[#E65100] focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={aptLookupBusy || !aptTrackQuery.trim()}
+                      onClick={() => void handleLookupAppointment()}
+                      className="px-4 py-2.5 rounded-md bg-[#1E293B] hover:bg-[#E65100] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                    >
+                      {aptLookupBusy ? 'Checking…' : 'Check Live Status'}
+                    </button>
                   </div>
+
+                  {aptLookupResult !== undefined && (
+                    aptLookupResult ? (
+                      <div className="bg-emerald-50 border border-emerald-300 rounded-lg p-4 space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-bold text-[#BF360C]">{aptLookupResult.refId}</span>
+                          <span className="text-xs font-bold text-emerald-800">{aptLookupResult.status}</span>
+                        </div>
+                        <p className="text-sm font-semibold text-[#1E293B]">{aptLookupResult.purpose}</p>
+                        <p className="text-xs text-slate-600">
+                          Circle: {aptLookupResult.circle} · Submitted {formatNiceDate(aptLookupResult.submittedAt)}
+                        </p>
+                        {aptLookupResult.allottedDate && (
+                          <p className="text-xs font-bold text-emerald-900 pt-1">
+                            Allotted Slot: {aptLookupResult.allottedDate}
+                          </p>
+                        )}
+                        {aptLookupResult.adminRemarks && (
+                          <p className="text-xs text-slate-700 pt-0.5">{aptLookupResult.adminRemarks}</p>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+                        No live appointment record found for that Reference ID. Verify the full ID (format: N24P-APT-YYYY-XXXXX).
+                      </p>
+                    )
+                  )}
+
                   {matchedAppointments.length === 0 ? (
                     <p className="text-sm text-slate-600 text-center py-8 bg-white border border-amber-200 rounded-lg">
-                      No appointment requests found in this browser session.
+                      Enter your Reference ID above to check live status from any device.
                     </p>
                   ) : (
                     <div className="space-y-3">
@@ -559,7 +667,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                     type="text"
                     value={circleQuery}
                     onChange={(e) => setCircleQuery(e.target.value)}
-                    placeholder="Search Circle name, code, SI office, or address..."
+                    placeholder="Search Circle name, code, sub-division, or SI office..."
                     className="w-full pl-9 pr-3 py-2.5 rounded-md border border-slate-300 bg-white text-sm focus:border-[#E65100] focus:outline-none"
                   />
                 </div>
@@ -577,48 +685,66 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                         : 'bg-white border border-amber-200 text-slate-700 hover:bg-[#FFF3E0]'
                     }`}
                   >
-                    {sub}
+                    {sub} ({subDivisionCounts[sub] ?? 0})
                   </button>
                 ))}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {filteredCircles.map((circle) => (
-                  <article
-                    key={circle.id}
-                    className="bg-white border border-amber-200/80 rounded-lg p-4 space-y-2 hover:border-[#E65100] transition-colors"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-mono text-[11px] font-semibold text-[#BF360C]">
-                          {circle.circleCode} · {circle.subDivision}
-                        </p>
-                        <h3 className="font-serif text-base font-bold text-[#1E293B] mt-0.5">
-                          {circle.name}
-                        </h3>
+              {filteredCircles.length === 0 ? (
+                <p className="text-sm text-slate-600 text-center py-8 bg-white border border-amber-200 rounded-lg">
+                  {lang === 'en'
+                    ? 'No matching circles found for the current search.'
+                    : 'এই অনুসন্ধানের সাথে মিলে এমন কোনো চক্র পাওয়া যায়নি।'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  {filteredCircles.map((circle) => (
+                    <article
+                      key={circle.id}
+                      className="bg-white border border-amber-200/80 rounded-lg p-4 space-y-1.5 hover:border-[#E65100] transition-colors"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-mono text-[11px] font-semibold text-[#BF360C]">
+                            {circle.circleCode} · {circle.subDivision}
+                          </p>
+                          <h3 className="font-serif text-base font-bold text-[#1E293B] mt-0.5">
+                            {circle.name}
+                          </h3>
+                        </div>
+                        {typeof circle.schoolsCount === 'number' && (
+                          <span className="font-mono text-xs text-slate-500 tabular-nums shrink-0">
+                            {circle.schoolsCount} schools
+                          </span>
+                        )}
                       </div>
-                      <span className="font-mono text-xs text-slate-500 tabular-nums shrink-0">
-                        {circle.schoolsCount} schools
-                      </span>
-                    </div>
-                    <p className="text-xs font-medium text-slate-700">{circle.siDesignation}</p>
-                    <p className="text-xs text-slate-600 flex items-start gap-1.5">
-                      <MapPin className="size-3.5 text-[#E65100] shrink-0 mt-0.5" />
-                      <span>{circle.address}</span>
-                    </p>
-                    <div className="pt-2 border-t border-amber-100 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                        <Phone className="size-3 text-[#E65100]" />
-                        {circle.phone}
-                      </span>
-                      <span className="inline-flex items-center gap-1 break-all">
-                        <Mail className="size-3 text-[#E65100]" />
-                        {circle.email}
-                      </span>
-                    </div>
-                  </article>
-                ))}
-              </div>
+                      <p className="text-xs font-medium text-slate-700">{circle.siDesignation}</p>
+                      {circle.address && (
+                        <p className="text-xs text-slate-600 flex items-start gap-1.5">
+                          <MapPin className="size-3.5 text-[#E65100] shrink-0 mt-0.5" />
+                          <span>{circle.address}</span>
+                        </p>
+                      )}
+                      {(circle.phone || circle.email) && (
+                        <div className="pt-2 border-t border-amber-100 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                          {circle.phone && (
+                            <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                              <Phone className="size-3 text-[#E65100]" />
+                              {circle.phone}
+                            </span>
+                          )}
+                          {circle.email && (
+                            <span className="inline-flex items-center gap-1 break-all">
+                              <Mail className="size-3 text-[#E65100]" />
+                              {circle.email}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -750,7 +876,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                     </div>
                   )}
 
-                  <form onSubmit={handleSubmitGrievance} className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white border border-amber-200/80 rounded-lg p-5">
+                  <form onSubmit={(e) => void handleSubmitGrievance(e)} className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white border border-amber-200/80 rounded-lg p-5">
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-slate-700">Applicant Name *</label>
                       <input
@@ -775,7 +901,12 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                       <label className="text-xs font-semibold text-slate-700">Sub-Division</label>
                       <select
                         value={grvForm.subDivision}
-                        onChange={(e) => setGrvForm({ ...grvForm, subDivision: e.target.value })}
+                        onChange={(e) => {
+                          const nextSub = e.target.value;
+                          const firstCircle =
+                            CLRC_CIRCLES.find((c) => c.subDivision === nextSub)?.name || '';
+                          setGrvForm({ ...grvForm, subDivision: nextSub, circle: firstCircle });
+                        }}
                         className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm bg-white focus:border-[#E65100] focus:outline-none"
                       >
                         {SUB_DIVISIONS.filter((s) => s !== 'All').map((sub) => (
@@ -821,29 +952,66 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                     <div className="sm:col-span-2 flex justify-end pt-1">
                       <button
                         type="submit"
-                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-[#E65100] hover:bg-[#BF360C] text-white text-sm font-semibold cursor-pointer"
+                        disabled={grvSaving}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-[#E65100] hover:bg-[#BF360C] text-white text-sm font-semibold disabled:opacity-60 cursor-pointer"
                       >
                         <Send className="size-4" />
-                        Submit Grievance
+                        {grvSaving ? 'Submitting…' : 'Submit Grievance'}
                       </button>
                     </div>
                   </form>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="relative">
-                    <Search className="size-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={grvTrackQuery}
-                      onChange={(e) => setGrvTrackQuery(e.target.value)}
-                      placeholder="Search by Tracking ID, Name, or Mobile..."
-                      className="w-full pl-9 pr-3 py-2.5 rounded-md border border-slate-300 bg-white text-sm focus:border-[#E65100] focus:outline-none"
-                    />
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <div className="relative flex-1">
+                      <Search className="size-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={grvTrackQuery}
+                        onChange={(e) => setGrvTrackQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void handleLookupGrievance();
+                        }}
+                        placeholder="Enter Tracking ID (e.g. N24P-GRV-2026-12345)..."
+                        className="w-full pl-9 pr-3 py-2.5 rounded-md border border-slate-300 bg-white text-sm focus:border-[#E65100] focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={grvLookupBusy || !grvTrackQuery.trim()}
+                      onClick={() => void handleLookupGrievance()}
+                      className="px-4 py-2.5 rounded-md bg-[#1E293B] hover:bg-[#E65100] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                    >
+                      {grvLookupBusy ? 'Checking…' : 'Check Live Status'}
+                    </button>
                   </div>
+
+                  {grvLookupResult !== undefined && (
+                    grvLookupResult ? (
+                      <div className="bg-emerald-50 border border-emerald-300 rounded-lg p-4 space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-bold text-[#BF360C]">{grvLookupResult.trackingId}</span>
+                          <span className="text-xs font-bold text-emerald-800">{grvLookupResult.status}</span>
+                        </div>
+                        <p className="text-xs text-slate-600">
+                          {grvLookupResult.category} · {grvLookupResult.subDivision}
+                          {grvLookupResult.circle ? ` · ${grvLookupResult.circle}` : ''} · Submitted {formatNiceDate(grvLookupResult.submittedAt)}
+                        </p>
+                        {grvLookupResult.adminRemarks && (
+                          <p className="text-xs text-slate-800 pt-1">{grvLookupResult.adminRemarks}</p>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+                        No live grievance record found for that Tracking ID. Verify the full ID (format: N24P-GRV-YYYY-XXXXX).
+                      </p>
+                    )
+                  )}
+
                   {matchedGrievances.length === 0 ? (
                     <p className="text-sm text-slate-600 text-center py-8 bg-white border border-amber-200 rounded-lg">
-                      No grievances submitted in this browser session yet.
+                      Enter your Tracking ID above to check live grievance status from any device.
                     </p>
                   ) : (
                     <div className="space-y-3">
@@ -873,7 +1041,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                 Statutory proactive disclosure under <strong>Section 4(1)(b) of the Right to Information Act, 2005</strong> for the North 24 Parganas District Primary School Council.
               </p>
               <div className="grid grid-cols-1 gap-4">
-                {RTI_OFFICERS.map((off) => (
+                {portalDetails.rtiOfficers.map((off) => (
                   <div key={off.role} className="bg-white border border-amber-200/80 rounded-lg p-4 space-y-1">
                     <p className="text-xs font-bold uppercase tracking-wide text-[#E65100]">{off.role}</p>
                     <h3 className="font-serif text-base font-bold text-[#1E293B]">{off.designation}</h3>

@@ -24,6 +24,12 @@ import {
   OFFICIAL_VERIFY_BASE_URL,
   type CertificateEntry,
 } from '../lib/certificateGenerator';
+import {
+  DEFAULT_STUDENT_CERT_LAYOUT,
+  fetchStudentCertLayout,
+  loadStudentCertLayoutLocal,
+  type StudentCertificateLayout,
+} from '../lib/certificateLayout';
 import { normalizeChestNumberForLookup } from '../lib/certificateIssuer';
 import {
   buildTeacherCertVerifyUrl,
@@ -116,9 +122,22 @@ export function CertificateVerifyPage() {
   const [foundCerts, setFoundCerts] = useState<IssuedCertificateRecord[]>([]);
   const [selectedCertId, setSelectedCertId] = useState<string | null>(null);
   const [foundTeacherCert, setFoundTeacherCert] = useState<TeacherAppreciationCertificateRecord | null>(null);
+  const [studentCertLayout, setStudentCertLayout] = useState<StudentCertificateLayout>(
+    () => loadStudentCertLayoutLocal() ?? DEFAULT_STUDENT_CERT_LAYOUT
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const teacherCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchStudentCertLayout().then(({ layout }) => {
+      if (active) setStudentCertLayout(layout);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Camera QR Scanner state
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -288,6 +307,7 @@ export function CertificateVerifyPage() {
       ...DEFAULT_CERTIFICATE_OPTIONS,
       printMode: 'full',
       eventDate: activeCert.issueDate || '24/12/2026',
+      layout: studentCertLayout,
     }).catch(() => {
       if (!cancelled) {
         // Ignore transient paint failure
@@ -296,7 +316,7 @@ export function CertificateVerifyPage() {
     return () => {
       cancelled = true;
     };
-  }, [activeCert]);
+  }, [activeCert, studentCertLayout]);
 
   // Paint live official Teacher Certificate of Appreciation preview when found
   useEffect(() => {
@@ -391,6 +411,7 @@ export function CertificateVerifyPage() {
         ...DEFAULT_CERTIFICATE_OPTIONS,
         printMode: 'full',
         eventDate: activeCert.issueDate || '24/12/2026',
+        layout: studentCertLayout,
       });
       showToast({
         title: 'Digital Certificate Downloaded',

@@ -2,6 +2,13 @@ import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { OFFICIAL_32_EVENT_SLOTS } from '../data/defaults';
 import type { CertificatePlace, EventResultRecord, Gender, GroupCode, PortalConfig } from '../types/sports';
+import {
+  DEFAULT_STUDENT_CERT_LAYOUT,
+  loadStudentCertLayoutLocal,
+  normalizeStudentCertLayout,
+  type CertBoxPlacement,
+  type StudentCertificateLayout,
+} from './certificateLayout';
 
 export const OFFICIAL_CERT_TEMPLATE_URL = '/assets/aistudio/IMG_20261223_001905_5e94faad.png';
 export const OFFICIAL_VERIFY_BASE_URL = 'https://www.n24pgsdpsc.in/verify-certificate';
@@ -39,6 +46,7 @@ export interface CertificateDesignOptions {
   offsetXMm?: number; // printer calibration for preprinted stock
   offsetYMm?: number;
   verifyBaseUrl?: string; // defaults to https://www.n24pgsdpsc.in/verify-certificate
+  layout?: StudentCertificateLayout; // optional saved drag-and-drop preprinted field layout
 }
 
 export const DEFAULT_CERTIFICATE_OPTIONS: CertificateDesignOptions = {
@@ -58,20 +66,6 @@ export const DEFAULT_CERTIFICATE_OPTIONS: CertificateDesignOptions = {
 // Exact 4:3 dimensions matching /public/assets/aistudio/IMG_20261223_001905_5e94faad.png (4096x3072)
 export const CERT_WIDTH = 1600;
 export const CERT_HEIGHT = 1200;
-
-// Measured coordinates on the 4096x3072 official certificate PNG (normalized 0..1)
-const CERT_LAYOUT = {
-  qrBox: { x: 0.1089, y: 0.5625, w: 0.1104, h: 0.179 },
-  photoBox: { x: 0.7837, y: 0.5632, w: 0.1084, h: 0.1797 },
-  studentName: { x1: 0.476, x2: 0.74, lineY: 0.5693 },
-  schoolName: { x1: 0.33, x2: 0.611, lineY: 0.5999 },
-  circleName: { x1: 0.301, x2: 0.491, lineY: 0.6309 },
-  eventName: { x1: 0.304, x2: 0.74, lineY: 0.6621 },
-  groupLabel: { x1: 0.308, x2: 0.489, lineY: 0.6921 },
-  positionLabel: { x1: 0.566, x2: 0.74, lineY: 0.6921 },
-  slNo: { x1: 0.305, x2: 0.405, lineY: 0.7946 },
-  date: { x1: 0.654, x2: 0.74, lineY: 0.7946 },
-} as const;
 
 let cachedTemplateImgPromise: Promise<HTMLImageElement> | null = null;
 
@@ -231,7 +225,7 @@ export function buildCertificateVerifyUrl(certNo: string, baseUrl?: string): str
   return `${cleanBase}?code=${encodeURIComponent(certNo)}`;
 }
 
-function buildCompactSerial(entry: CertificateEntry | null, certNo: string): string {
+export function buildCompactSerial(entry: CertificateEntry | null, certNo: string): string {
   if (entry?.slNo?.trim()) return entry.slNo.trim();
   const slotObj = entry
     ? OFFICIAL_32_EVENT_SLOTS.find((s) => s.eventId === entry.eventId && s.gender === entry.gender)
@@ -243,7 +237,7 @@ function buildCompactSerial(entry: CertificateEntry | null, certNo: string): str
   return certNo.replace(/^N24P-/, '');
 }
 
-function cleanSchoolForBlank(raw?: string): string {
+export function cleanSchoolForBlank(raw?: string): string {
   return (raw || '')
     .trim()
     .replace(/\s+(primary|pry\.?)\s+school\s*$/i, '')
@@ -251,7 +245,7 @@ function cleanSchoolForBlank(raw?: string): string {
     .trim();
 }
 
-function cleanCircleForBlank(raw?: string): string {
+export function cleanCircleForBlank(raw?: string): string {
   return (raw || '').trim().replace(/\s+circle\s*$/i, '').trim();
 }
 
@@ -321,12 +315,13 @@ function drawFittedFieldText(
 async function drawLeftQrInsideFrame(
   ctx: CanvasRenderingContext2D,
   certNo: string,
-  verifyUrl: string
+  verifyUrl: string,
+  box: CertBoxPlacement
 ) {
-  const boxX = CERT_LAYOUT.qrBox.x * CERT_WIDTH;
-  const boxY = CERT_LAYOUT.qrBox.y * CERT_HEIGHT;
-  const boxW = CERT_LAYOUT.qrBox.w * CERT_WIDTH;
-  const boxH = CERT_LAYOUT.qrBox.h * CERT_HEIGHT;
+  const boxX = box.x * CERT_WIDTH;
+  const boxY = box.y * CERT_HEIGHT;
+  const boxW = box.w * CERT_WIDTH;
+  const boxH = box.h * CERT_HEIGHT;
 
   const qrCanvas = document.createElement('canvas');
   await QRCode.toCanvas(qrCanvas, verifyUrl, {
@@ -339,14 +334,14 @@ async function drawLeftQrInsideFrame(
     },
   });
 
-  const qrSide = Math.min(boxW - 18, boxH - 48);
+  const qrSide = Math.max(40, Math.min(boxW - 18, boxH - 48));
   const qrX = boxX + (boxW - qrSide) / 2;
   const qrY = boxY + 10;
 
   ctx.save();
   // Clean white base inside frame so scanner contrast is always crisp
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(boxX + 3, boxY + 3, boxW - 6, boxH - 6);
+  ctx.fillRect(boxX + 3, boxY + 3, Math.max(10, boxW - 6), Math.max(10, boxH - 6));
   ctx.drawImage(qrCanvas, qrX, qrY, qrSide, qrSide);
 
   // Verification caption & certificate code right below QR inside the ornate left box
@@ -363,7 +358,7 @@ async function drawLeftQrInsideFrame(
     codeSize -= 0.5;
     ctx.font = `700 ${codeSize}px "JetBrains Mono", ui-monospace, monospace`;
   }
-  ctx.fillText(certNo, boxX + boxW / 2, qrY + qrSide + 21, boxW - 10);
+  ctx.fillText(certNo, boxX + boxW / 2, qrY + qrSide + 21, Math.max(20, boxW - 10));
   ctx.restore();
 }
 
@@ -371,17 +366,18 @@ async function drawRightPhotoInsideFrame(
   ctx: CanvasRenderingContext2D,
   photoDataUrl: string | undefined,
   studentName: string,
-  preprintedMode: boolean
+  preprintedMode: boolean,
+  box: CertBoxPlacement
 ) {
-  const boxX = CERT_LAYOUT.photoBox.x * CERT_WIDTH;
-  const boxY = CERT_LAYOUT.photoBox.y * CERT_HEIGHT;
-  const boxW = CERT_LAYOUT.photoBox.w * CERT_WIDTH;
-  const boxH = CERT_LAYOUT.photoBox.h * CERT_HEIGHT;
+  const boxX = box.x * CERT_WIDTH;
+  const boxY = box.y * CERT_HEIGHT;
+  const boxW = box.w * CERT_WIDTH;
+  const boxH = box.h * CERT_HEIGHT;
   const inset = 5;
   const ix = boxX + inset;
   const iy = boxY + inset;
-  const iw = boxW - inset * 2;
-  const ih = boxH - inset * 2;
+  const iw = Math.max(20, boxW - inset * 2);
+  const ih = Math.max(20, boxH - inset * 2);
 
   const img = await loadImageElement((photoDataUrl || '').trim());
 
@@ -479,28 +475,38 @@ export async function drawCertificateOnCanvas(
     return;
   }
 
+  const layout = options.layout
+    ? normalizeStudentCertLayout(options.layout)
+    : loadStudentCertLayoutLocal() ?? DEFAULT_STUDENT_CERT_LAYOUT;
+
   const certNo = buildUniqueCertificateNumber(entry, false);
   const verifyUrl = buildCertificateVerifyUrl(certNo, options.verifyBaseUrl);
   const slNoDisplay = buildCompactSerial(entry, certNo);
   const issueDateDisplay = (entry?.issueDate || options.eventDate || '24/12/2026').trim();
 
   // 1. Left ornate frame: Verifiable QR Code + Certificate Code
-  await drawLeftQrInsideFrame(ctx, certNo, verifyUrl);
+  await drawLeftQrInsideFrame(ctx, certNo, verifyUrl, layout.qrBox);
 
   // 2. Right ornate frame: Student Portrait Photo
-  await drawRightPhotoInsideFrame(ctx, entry?.photoDataUrl, entry?.studentName || '', isPreprinted);
+  await drawRightPhotoInsideFrame(
+    ctx,
+    entry?.photoDataUrl,
+    entry?.studentName || '',
+    isPreprinted,
+    layout.photoBox
+  );
 
-  // 3. Fill exact blank lines inside the official certificate artwork
+  // 3. Fill blank lines using saved (or default) layout coordinates & font sizes
   drawFittedFieldText(
     ctx,
     entry?.studentName || '',
-    CERT_LAYOUT.studentName.x1,
-    CERT_LAYOUT.studentName.x2,
-    CERT_LAYOUT.studentName.lineY,
+    layout.studentName.x1,
+    layout.studentName.x2,
+    layout.studentName.lineY,
     {
       color: '#101d5c',
-      maxPx: 30,
-      minPx: 16,
+      maxPx: layout.studentName.fontSize,
+      minPx: 12,
       bold: true,
       fontFamily: '"Playfair Display", "Cormorant Garamond", Georgia, serif',
     }
@@ -509,58 +515,58 @@ export async function drawCertificateOnCanvas(
   drawFittedFieldText(
     ctx,
     cleanSchoolForBlank(entry?.schoolName),
-    CERT_LAYOUT.schoolName.x1,
-    CERT_LAYOUT.schoolName.x2,
-    CERT_LAYOUT.schoolName.lineY,
-    { color: '#1a275e', maxPx: 23, minPx: 13, bold: true }
+    layout.schoolName.x1,
+    layout.schoolName.x2,
+    layout.schoolName.lineY,
+    { color: '#1a275e', maxPx: layout.schoolName.fontSize, minPx: 11, bold: true }
   );
 
   drawFittedFieldText(
     ctx,
     cleanCircleForBlank(entry?.circleName || entry?.panchayatName),
-    CERT_LAYOUT.circleName.x1,
-    CERT_LAYOUT.circleName.x2,
-    CERT_LAYOUT.circleName.lineY,
-    { color: '#1a275e', maxPx: 22, minPx: 13, bold: true }
+    layout.circleName.x1,
+    layout.circleName.x2,
+    layout.circleName.lineY,
+    { color: '#1a275e', maxPx: layout.circleName.fontSize, minPx: 11, bold: true }
   );
 
   drawFittedFieldText(
     ctx,
     entry?.eventName || '',
-    CERT_LAYOUT.eventName.x1,
-    CERT_LAYOUT.eventName.x2,
-    CERT_LAYOUT.eventName.lineY,
-    { color: '#101d5c', maxPx: 25, minPx: 14, bold: true }
+    layout.eventName.x1,
+    layout.eventName.x2,
+    layout.eventName.lineY,
+    { color: '#101d5c', maxPx: layout.eventName.fontSize, minPx: 12, bold: true }
   );
 
   drawFittedFieldText(
     ctx,
     entry?.groupLabel || (entry ? `Group ${entry.groupCode} (${entry.gender})` : ''),
-    CERT_LAYOUT.groupLabel.x1,
-    CERT_LAYOUT.groupLabel.x2,
-    CERT_LAYOUT.groupLabel.lineY,
-    { color: '#1a275e', maxPx: 22, minPx: 13, bold: true }
+    layout.groupLabel.x1,
+    layout.groupLabel.x2,
+    layout.groupLabel.lineY,
+    { color: '#1a275e', maxPx: layout.groupLabel.fontSize, minPx: 11, bold: true }
   );
 
   drawFittedFieldText(
     ctx,
     entry ? `${entry.place} Place` : '',
-    CERT_LAYOUT.positionLabel.x1,
-    CERT_LAYOUT.positionLabel.x2,
-    CERT_LAYOUT.positionLabel.lineY,
-    { color: '#991b1b', maxPx: 25, minPx: 15, bold: true }
+    layout.positionLabel.x1,
+    layout.positionLabel.x2,
+    layout.positionLabel.lineY,
+    { color: '#991b1b', maxPx: layout.positionLabel.fontSize, minPx: 12, bold: true }
   );
 
   drawFittedFieldText(
     ctx,
     slNoDisplay,
-    CERT_LAYOUT.slNo.x1,
-    CERT_LAYOUT.slNo.x2,
-    CERT_LAYOUT.slNo.lineY,
+    layout.slNo.x1,
+    layout.slNo.x2,
+    layout.slNo.lineY,
     {
       color: '#142159',
-      maxPx: 19,
-      minPx: 11,
+      maxPx: layout.slNo.fontSize,
+      minPx: 10,
       bold: true,
       fontFamily: '"JetBrains Mono", ui-monospace, monospace',
     }
@@ -569,13 +575,13 @@ export async function drawCertificateOnCanvas(
   drawFittedFieldText(
     ctx,
     issueDateDisplay,
-    CERT_LAYOUT.date.x1,
-    CERT_LAYOUT.date.x2,
-    CERT_LAYOUT.date.lineY,
+    layout.date.x1,
+    layout.date.x2,
+    layout.date.lineY,
     {
       color: '#142159',
-      maxPx: 19,
-      minPx: 12,
+      maxPx: layout.date.fontSize,
+      minPx: 10,
       bold: true,
       fontFamily: '"JetBrains Mono", ui-monospace, monospace',
     }

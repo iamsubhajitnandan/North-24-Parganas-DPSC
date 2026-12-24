@@ -10,6 +10,7 @@ import {
   Eye,
   FileText,
   Image as ImageIcon,
+  Move,
   Printer,
   Sparkles,
 } from 'lucide-react';
@@ -30,6 +31,14 @@ import {
   matchStudentForPodium,
   syncAllIssuedCertificates,
 } from '../../lib/certificateIssuer';
+import {
+  DEFAULT_STUDENT_CERT_LAYOUT,
+  fetchStudentCertLayout,
+  isCustomStudentCertLayout,
+  loadStudentCertLayoutLocal,
+  type StudentCertificateLayout,
+} from '../../lib/certificateLayout';
+import { CertificateLayoutEditor } from './CertificateLayoutEditor';
 import { useFirebase } from '../../context/FirebaseContext';
 import { useToast } from '../../context/ToastContext';
 import { recordActivityLog, resolveActivityActor } from '../../lib/activityLogger';
@@ -81,8 +90,28 @@ export function CertificateGeneratorPanel({
   const [busyMode, setBusyMode] = useState<'all' | 'single' | 'blank' | 'sync' | null>(null);
   const [copiedVerify, setCopiedVerify] = useState(false);
   const [syncSummary, setSyncSummary] = useState<string | null>(null);
+  const [certLayout, setCertLayout] = useState<StudentCertificateLayout>(
+    () => loadStudentCertLayoutLocal() ?? DEFAULT_STUDENT_CERT_LAYOUT
+  );
+  const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchStudentCertLayout().then(({ layout }) => {
+      if (active) setCertLayout(layout);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const hasCustomLayout = useMemo(() => isCustomStudentCertLayout(certLayout), [certLayout]);
+  const effectiveOptions = useMemo<CertificateDesignOptions>(
+    () => ({ ...options, layout: certLayout }),
+    [options, certLayout]
+  );
 
   const printMode: CertificatePrintMode = options.printMode === 'preprinted' ? 'preprinted' : 'full';
 
@@ -132,7 +161,7 @@ export function CertificateGeneratorPanel({
     if (!canvas) return;
     let cancelled = false;
     const targetEntry = options.blankMode ? null : previewTarget;
-    void drawCertificateOnCanvas(canvas, targetEntry, options).catch(() => {
+    void drawCertificateOnCanvas(canvas, targetEntry, effectiveOptions).catch(() => {
       if (!cancelled) {
         // Ignore transient canvas paint cancellation
       }
@@ -140,7 +169,7 @@ export function CertificateGeneratorPanel({
     return () => {
       cancelled = true;
     };
-  }, [previewTarget, options]);
+  }, [previewTarget, effectiveOptions]);
 
   const handleGenerateAll = async () => {
     if (matchingWinners.length === 0) return;
@@ -155,7 +184,7 @@ export function CertificateGeneratorPanel({
       const modeTag = printMode === 'preprinted' ? 'Preprinted' : 'Full';
       await generateWinnerCertificatesPdf(
         matchingWinners,
-        { ...options, blankMode: false, printMode },
+        { ...effectiveOptions, blankMode: false, printMode },
         `DPSC-North-24-Parganas-${modeTag}-Certificates-${tag}-${matchingWinners.length}Winners.pdf`
       );
       const actor = resolveActivityActor({ user, isSiOfficial, isAdmin, staffAccess });
@@ -179,7 +208,7 @@ export function CertificateGeneratorPanel({
   const handleGenerateSingle = async () => {
     setBusyMode('single');
     try {
-      await generateSingleCertificatePdf(previewTarget, { ...options, blankMode: false, printMode });
+      await generateSingleCertificatePdf(previewTarget, { ...effectiveOptions, blankMode: false, printMode });
       const actor = resolveActivityActor({ user, isSiOfficial, isAdmin, staffAccess });
       if (actor) {
         void recordActivityLog({
@@ -201,7 +230,7 @@ export function CertificateGeneratorPanel({
     try {
       await generateWinnerCertificatesPdf(
         [],
-        { ...options, blankMode: true, printMode: 'full' },
+        { ...effectiveOptions, blankMode: true, printMode: 'full' },
         'DPSC-North-24-Parganas-Blank-Certificate-of-Honour.pdf'
       );
       const actor = resolveActivityActor({ user, isSiOfficial, isAdmin, staffAccess });
@@ -385,6 +414,32 @@ export function CertificateGeneratorPanel({
                 </p>
               </div>
             )}
+
+            {/* Word-like Visual Drag & Drop Layout Calibration */}
+            <div className="pt-2 border-t border-saffron/20 space-y-1.5">
+              <button
+                type="button"
+                onClick={() => setLayoutEditorOpen(true)}
+                className={`w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+                  printMode === 'preprinted'
+                    ? 'bg-ochre-deep hover:bg-ochre-dark text-white shadow-xs'
+                    : 'bg-white hover:bg-saffron-soft border border-saffron/45 text-ochre-deep'
+                }`}
+              >
+                <Move className="size-3.5" />
+                Drag &amp; Drop Adjust Positions (Like Word)
+              </button>
+              <div className="flex items-center justify-between gap-2 text-[10px]">
+                <span className="text-ink-muted">
+                  Adjust once &amp; save — applies to all Preprinted &amp; Full PDFs.
+                </span>
+                {hasCustomLayout && (
+                  <span className="font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded whitespace-nowrap">
+                    Custom Saved
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
 
           {/* Issue Date */}
@@ -615,6 +670,17 @@ export function CertificateGeneratorPanel({
           )}
         </div>
       </div>
+
+      {layoutEditorOpen && (
+        <CertificateLayoutEditor
+          initialLayout={certLayout}
+          previewEntry={previewTarget}
+          options={effectiveOptions}
+          actorUid={user?.uid}
+          onSaved={(savedLayout) => setCertLayout(savedLayout)}
+          onClose={() => setLayoutEditorOpen(false)}
+        />
+      )}
     </div>
   );
 }

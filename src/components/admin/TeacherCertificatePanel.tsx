@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  Move,
   Printer,
   Search,
   Sparkles,
@@ -41,6 +42,14 @@ import {
   generateSingleTeacherCertificatePdf,
   type TeacherCertificateEntry,
 } from '../../lib/teacherCertificateGenerator';
+import {
+  DEFAULT_TEACHER_CERT_LAYOUT,
+  fetchTeacherCertLayout,
+  isCustomTeacherCertLayout,
+  loadTeacherCertLayoutLocal,
+  type TeacherCertificateLayout,
+} from '../../lib/teacherCertificateLayout';
+import { TeacherCertificateLayoutEditor } from './TeacherCertificateLayoutEditor';
 import type { TeacherAppreciationCertificateRecord, TeacherAttendanceRecord } from '../../types/sports';
 
 const SAMPLE_TEACHER_CERT: TeacherCertificateEntry = {
@@ -83,8 +92,24 @@ export function TeacherCertificatePanel({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [certLayout, setCertLayout] = useState<TeacherCertificateLayout>(
+    () => loadTeacherCertLayoutLocal() ?? DEFAULT_TEACHER_CERT_LAYOUT
+  );
+  const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchTeacherCertLayout().then(({ layout }) => {
+      if (active) setCertLayout(layout);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const hasCustomLayout = useMemo(() => isCustomTeacherCertLayout(certLayout), [certLayout]);
 
   useEffect(() => {
     const q = query(collection(db, 'teacherCertificates'), limit(500));
@@ -185,6 +210,7 @@ export function TeacherCertificatePanel({
       blankMode,
       offsetXMm,
       offsetYMm,
+      layout: certLayout,
     }).catch(() => {
       if (!cancelled) {
         // Ignore transient paint cancellation
@@ -193,7 +219,7 @@ export function TeacherCertificatePanel({
     return () => {
       cancelled = true;
     };
-  }, [activePreviewEntry, printMode, blankMode, offsetXMm, offsetYMm]);
+  }, [activePreviewEntry, printMode, blankMode, offsetXMm, offsetYMm, certLayout]);
 
   const handleQuickPickTeacher = (teacherId: string) => {
     if (!teacherId) return;
@@ -365,7 +391,7 @@ export function TeacherCertificatePanel({
           circleOrSubDivision: rec.circleOrSubDivision,
           issueDate: rec.issueDate || DEFAULT_TEACHER_CERT_DATE,
         },
-        { printMode, offsetXMm, offsetYMm, blankMode: false }
+        { printMode, offsetXMm, offsetYMm, blankMode: false, layout: certLayout }
       );
       showToast({
         title: `${printMode === 'preprinted' ? 'Preprinted' : 'Full'} Certificate Downloaded`,
@@ -390,7 +416,7 @@ export function TeacherCertificatePanel({
           circleOrSubDivision: r.circleOrSubDivision,
           issueDate: r.issueDate || DEFAULT_TEACHER_CERT_DATE,
         })),
-        { printMode, offsetXMm, offsetYMm, blankMode: false },
+        { printMode, offsetXMm, offsetYMm, blankMode: false, layout: certLayout },
         `DPSC-North-24-Parganas-Volunteer-Teacher-${modeTag}-${approvedRecords.length}Certs.pdf`
       );
       showToast({
@@ -670,6 +696,32 @@ export function TeacherCertificatePanel({
               </div>
             )}
 
+            {/* Word-like Visual Drag & Drop Layout Calibration */}
+            <div className="pt-2 border-t border-saffron/20 space-y-1.5">
+              <button
+                type="button"
+                onClick={() => setLayoutEditorOpen(true)}
+                className={`w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+                  printMode === 'preprinted'
+                    ? 'bg-ochre-deep hover:bg-ochre-dark text-white shadow-xs'
+                    : 'bg-white hover:bg-saffron-soft border border-saffron/45 text-ochre-deep'
+                }`}
+              >
+                <Move className="size-3.5" />
+                Drag &amp; Drop Adjust Positions (Like Word)
+              </button>
+              <div className="flex items-center justify-between gap-2 text-[10px]">
+                <span className="text-ink-muted">
+                  Adjust once &amp; save — applies to all Preprinted &amp; Full PDFs.
+                </span>
+                {hasCustomLayout && (
+                  <span className="font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded whitespace-nowrap">
+                    Custom Saved
+                  </span>
+                )}
+              </div>
+            </div>
+
             <div className="flex flex-wrap gap-2 pt-2 border-t border-saffron/20">
               {previewRecord && (
                 <button
@@ -948,6 +1000,17 @@ export function TeacherCertificatePanel({
           </div>
         )}
       </div>
+
+      {layoutEditorOpen && (
+        <TeacherCertificateLayoutEditor
+          initialLayout={certLayout}
+          previewEntry={activePreviewEntry ?? SAMPLE_TEACHER_CERT}
+          options={{ printMode, offsetXMm, offsetYMm, layout: certLayout }}
+          actorUid={user?.uid}
+          onSaved={(savedLayout) => setCertLayout(savedLayout)}
+          onClose={() => setLayoutEditorOpen(false)}
+        />
+      )}
     </div>
   );
 }

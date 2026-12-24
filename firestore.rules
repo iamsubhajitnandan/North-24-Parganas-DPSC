@@ -1811,7 +1811,7 @@ service cloud.firestore {
     }
 
     // 32. Big Screen Ceremonial Settings (settings/guest_welcome & settings/tv_stage; public get for real-time TV sync; Admin & SI write)
-    function isValidStudentCertLayout(data) {
+    function isValidCertLayout(data) {
       return data.keys().hasAll(['layoutJson', 'updatedBy', 'updatedAt'])
         && data.keys().hasOnly(['layoutJson', 'updatedBy', 'updatedAt'])
         && data.layoutJson is string && data.layoutJson.size() >= 10 && data.layoutJson.size() <= 8000
@@ -1820,15 +1820,15 @@ service cloud.firestore {
     }
 
     match /settings/{settingId} {
-      allow get: if settingId in ['guest_welcome', 'tv_stage', 'student_cert_layout'];
+      allow get: if settingId in ['guest_welcome', 'tv_stage', 'student_cert_layout', 'teacher_cert_layout'];
       allow list: if isAdminOrSi();
       allow create, update: if isAdminOrSi()
         && (
           (settingId == 'guest_welcome' && isValidGuestWelcome(incoming()))
           || (settingId == 'tv_stage' && isValidTvStage(incoming()))
-          || (settingId == 'student_cert_layout' && isValidStudentCertLayout(incoming()))
+          || (settingId in ['student_cert_layout', 'teacher_cert_layout'] && isValidCertLayout(incoming()))
         );
-      allow delete: if isAdmin() && settingId in ['guest_welcome', 'tv_stage', 'student_cert_layout'];
+      allow delete: if isAdmin() && settingId in ['guest_welcome', 'tv_stage', 'student_cert_layout', 'teacher_cert_layout'];
     }
 
     // 33. Verifiable One-Time Bengali Food Coupons (non-PII single-doc get for QR scan; Admin/SI generate; Admin/SI/Staff/Reporting redeem)

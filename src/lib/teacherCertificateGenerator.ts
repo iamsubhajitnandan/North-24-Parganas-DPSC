@@ -1,6 +1,12 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { OFFICIAL_VERIFY_BASE_URL, type CertificatePrintMode } from './certificateGenerator';
+import {
+  DEFAULT_TEACHER_CERT_LAYOUT,
+  loadTeacherCertLayoutLocal,
+  normalizeTeacherCertLayout,
+  type TeacherCertificateLayout,
+} from './teacherCertificateLayout';
 
 export const OFFICIAL_TEACHER_CERT_TEMPLATE_URL =
   '/assets/aistudio/CERTIFICATE_OF_APPRECIATION_20261223_001450_0000_fc90e770.png';
@@ -26,20 +32,6 @@ export const ASSIGNED_WORK_PRESETS = [
   'Volunteer Coordinator',
 ];
 
-// Measured coordinates on the 6400x4800 official Certificate of Appreciation PNG (normalized 0..1)
-const TEACHER_CERT_LAYOUT = {
-  // Ornate horizontal name line (x: 0.268..0.732, y: 0.6442)
-  teacherName: { x1: 0.292, x2: 0.708, lineY: 0.6442 },
-  // "and valuable contribution as ___________________" (x: 0.430..0.800, y: 0.6942)
-  assignedWork: { x1: 0.438, x2: 0.785, lineY: 0.6942 },
-  // Bottom left "Date: _______________" (x: 0.270..0.420, y: 0.8771)
-  issueDate: { x1: 0.274, x2: 0.418, lineY: 0.8771 },
-  // Bottom left "Certificate ID: _________" (x: 0.321..0.420, y: 0.9108)
-  certCode: { x1: 0.324, x2: 0.419, lineY: 0.9108 },
-  // Pure clear parchment zone bottom-center between left labels and Chairman signature
-  qrBox: { x: 0.445, y: 0.818, w: 0.0705, h: 0.094 },
-} as const;
-
 export interface TeacherCertificateEntry {
   certCode: string;
   teacherName: string;
@@ -55,6 +47,7 @@ export interface TeacherCertificateOptions {
   offsetYMm?: number;
   blankMode?: boolean;
   verifyBaseUrl?: string;
+  layout?: TeacherCertificateLayout; // optional saved drag-and-drop preprinted field layout
 }
 
 let cachedTeacherTemplatePromise: Promise<HTMLImageElement> | null = null;
@@ -192,6 +185,10 @@ export async function drawTeacherCertificateOnCanvas(
 
   if (options.blankMode || !entry) return;
 
+  const layout = options.layout
+    ? normalizeTeacherCertLayout(options.layout)
+    : loadTeacherCertLayoutLocal() ?? DEFAULT_TEACHER_CERT_LAYOUT;
+
   const certCode = entry.certCode || buildTeacherCertCode(entry.teacherName, entry.assignedWork);
   const issueDate = (entry.issueDate || DEFAULT_TEACHER_CERT_DATE).trim();
 
@@ -199,13 +196,13 @@ export async function drawTeacherCertificateOnCanvas(
   drawFittedText(
     ctx,
     entry.teacherName,
-    TEACHER_CERT_LAYOUT.teacherName.x1,
-    TEACHER_CERT_LAYOUT.teacherName.x2,
-    TEACHER_CERT_LAYOUT.teacherName.lineY,
+    layout.teacherName.x1,
+    layout.teacherName.x2,
+    layout.teacherName.lineY,
     {
       color: '#5C1B0C',
-      maxPx: 46,
-      minPx: 22,
+      maxPx: layout.teacherName.fontSize,
+      minPx: 14,
       bold: true,
       italic: true,
       fontFamily: '"Playfair Display", Georgia, serif',
@@ -218,13 +215,13 @@ export async function drawTeacherCertificateOnCanvas(
   drawFittedText(
     ctx,
     entry.assignedWork,
-    TEACHER_CERT_LAYOUT.assignedWork.x1,
-    TEACHER_CERT_LAYOUT.assignedWork.x2,
-    TEACHER_CERT_LAYOUT.assignedWork.lineY,
+    layout.assignedWork.x1,
+    layout.assignedWork.x2,
+    layout.assignedWork.lineY,
     {
       color: '#1A2B5E',
-      maxPx: 26,
-      minPx: 14,
+      maxPx: layout.assignedWork.fontSize,
+      minPx: 11,
       bold: true,
       fontFamily: '"Inter", system-ui, sans-serif',
       baselineOffsetPx: 6,
@@ -236,13 +233,13 @@ export async function drawTeacherCertificateOnCanvas(
   drawFittedText(
     ctx,
     issueDate,
-    TEACHER_CERT_LAYOUT.issueDate.x1,
-    TEACHER_CERT_LAYOUT.issueDate.x2,
-    TEACHER_CERT_LAYOUT.issueDate.lineY,
+    layout.issueDate.x1,
+    layout.issueDate.x2,
+    layout.issueDate.lineY,
     {
       color: '#142159',
-      maxPx: 20,
-      minPx: 12,
+      maxPx: layout.issueDate.fontSize,
+      minPx: 9,
       bold: true,
       fontFamily: '"JetBrains Mono", ui-monospace, monospace',
       baselineOffsetPx: 5,
@@ -254,13 +251,13 @@ export async function drawTeacherCertificateOnCanvas(
   drawFittedText(
     ctx,
     certCode,
-    TEACHER_CERT_LAYOUT.certCode.x1,
-    TEACHER_CERT_LAYOUT.certCode.x2,
-    TEACHER_CERT_LAYOUT.certCode.lineY,
+    layout.certCode.x1,
+    layout.certCode.x2,
+    layout.certCode.lineY,
     {
       color: '#142159',
-      maxPx: 15,
-      minPx: 9,
+      maxPx: layout.certCode.fontSize,
+      minPx: 8,
       bold: true,
       fontFamily: '"JetBrains Mono", ui-monospace, monospace',
       baselineOffsetPx: 5,
@@ -268,12 +265,12 @@ export async function drawTeacherCertificateOnCanvas(
     }
   );
 
-  // 5) System-generated scannable QR Code (bottom-center clear parchment zone)
-  const qrX = TEACHER_CERT_LAYOUT.qrBox.x * TEACHER_CERT_WIDTH;
-  const qrY = TEACHER_CERT_LAYOUT.qrBox.y * TEACHER_CERT_HEIGHT;
-  const qrW = TEACHER_CERT_LAYOUT.qrBox.w * TEACHER_CERT_WIDTH;
-  const qrH = TEACHER_CERT_LAYOUT.qrBox.h * TEACHER_CERT_HEIGHT;
-  const qrSide = Math.min(qrW, qrH);
+  // 5) System-generated scannable QR Code
+  const qrX = layout.qrBox.x * TEACHER_CERT_WIDTH;
+  const qrY = layout.qrBox.y * TEACHER_CERT_HEIGHT;
+  const qrW = layout.qrBox.w * TEACHER_CERT_WIDTH;
+  const qrH = layout.qrBox.h * TEACHER_CERT_HEIGHT;
+  const qrSide = Math.max(36, Math.min(qrW, qrH));
   const drawX = qrX + (qrW - qrSide) / 2;
   const drawY = qrY + (qrH - qrSide) / 2;
 

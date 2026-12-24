@@ -37,6 +37,12 @@ import {
   generateSingleTeacherCertificatePdf,
   type TeacherCertificateEntry,
 } from '../lib/teacherCertificateGenerator';
+import {
+  DEFAULT_TEACHER_CERT_LAYOUT,
+  fetchTeacherCertLayout,
+  loadTeacherCertLayoutLocal,
+  type TeacherCertificateLayout,
+} from '../lib/teacherCertificateLayout';
 import { useToast } from '../context/ToastContext';
 import type {
   IssuedCertificateRecord,
@@ -125,6 +131,9 @@ export function CertificateVerifyPage() {
   const [studentCertLayout, setStudentCertLayout] = useState<StudentCertificateLayout>(
     () => loadStudentCertLayoutLocal() ?? DEFAULT_STUDENT_CERT_LAYOUT
   );
+  const [teacherCertLayout, setTeacherCertLayout] = useState<TeacherCertificateLayout>(
+    () => loadTeacherCertLayoutLocal() ?? DEFAULT_TEACHER_CERT_LAYOUT
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const teacherCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -133,6 +142,9 @@ export function CertificateVerifyPage() {
     let active = true;
     void fetchStudentCertLayout().then(({ layout }) => {
       if (active) setStudentCertLayout(layout);
+    });
+    void fetchTeacherCertLayout().then(({ layout }) => {
+      if (active) setTeacherCertLayout(layout);
     });
     return () => {
       active = false;
@@ -334,6 +346,7 @@ export function CertificateVerifyPage() {
     void drawTeacherCertificateOnCanvas(canvas, entry, {
       printMode: 'full',
       blankMode: false,
+      layout: teacherCertLayout,
     }).catch(() => {
       if (!cancelled) {
         // Ignore transient paint failure
@@ -342,7 +355,7 @@ export function CertificateVerifyPage() {
     return () => {
       cancelled = true;
     };
-  }, [foundTeacherCert]);
+  }, [foundTeacherCert, teacherCertLayout]);
 
   const startCamera = async () => {
     setScannerError(null);
@@ -781,7 +794,7 @@ export function CertificateVerifyPage() {
                           circleOrSubDivision: foundTeacherCert.circleOrSubDivision,
                           issueDate: foundTeacherCert.issueDate || '24/12/2026',
                         },
-                        { printMode: 'full', blankMode: false }
+                        { printMode: 'full', blankMode: false, layout: teacherCertLayout }
                       );
                       showToast({
                         title: 'Certificate Downloaded',

@@ -68,6 +68,7 @@ export default defineConfig(({command}) => {
           globIgnores: [
             'assets/aistudio/IMG_20261219_191911_4a116357.png',
             'assets/aistudio/IMG_20261223_001905_5e94faad.png',
+            'assets/aistudio/CERTIFICATE_OF_APPRECIATION_20261223_001450_0000_fc90e770.png',
           ],
           navigateFallback: isBuild ? '/index.html' : null,
           navigateFallbackDenylist: [/^\/api\//],

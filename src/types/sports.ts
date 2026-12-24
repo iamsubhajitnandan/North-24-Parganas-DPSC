@@ -899,3 +899,19 @@ export interface IssuedCertificateRecord {
   createdAt?: unknown;
   updatedAt?: unknown;
 }
+
+export interface TeacherAppreciationCertificateRecord {
+  id: string;
+  certCode: string;
+  teacherName: string;
+  assignedWork: string;
+  schoolOrUnit: string;
+  circleOrSubDivision: string;
+  issueDate: string;
+  status: 'pending' | 'approved';
+  published: boolean;
+  approvedBy: string;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}

@@ -50,6 +50,7 @@ import {
 } from '../../lib/pdfExport';
 import { BengaliFoodCouponStudio } from './BengaliFoodCouponStudio';
 import { CertificateGeneratorPanel } from './CertificateGeneratorPanel';
+import { TeacherCertificatePanel } from './TeacherCertificatePanel';
 import { CIRCLE_TEACHER_DIRECTORY } from '../../data/teacherDirectory';
 import type {
   EventResultRecord,
@@ -619,6 +620,9 @@ export function PrintCenter({
 
       {/* FEATURED: Auto Certificate of Honour Generator for 1st, 2nd & 3rd Position Holders */}
       <CertificateGeneratorPanel portalConfig={portalConfig} allResults={allResults} students={students} />
+
+      {/* FEATURED: Volunteer (Teacher) Only — Chairman's Certificate of Appreciation */}
+      <TeacherCertificatePanel teachers={teachers} />
 
       {/* FEATURED: Stylish Judge Marking Sheet & Call Sheet Studio (Logo + QR on Every Page + Selectable Font Style) */}
       <div className="bg-white border-2 border-saffron/35 rounded-xl p-6 space-y-5">

@@ -1964,6 +1964,43 @@ service cloud.firestore {
         && isValidIssuedCertificate(incoming(), certCode);
       allow delete: if isAdminOrSi() && isValidId(certCode);
     }
+
+    // ==================== TEACHER / VOLUNTEER CERTIFICATE OF APPRECIATION ====================
+    function isValidTeacherCertificate(data, certCode) {
+      return data.keys().hasAll([
+          'certCode', 'teacherName', 'assignedWork', 'schoolOrUnit',
+          'circleOrSubDivision', 'issueDate', 'status', 'published',
+          'approvedBy', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'certCode', 'teacherName', 'assignedWork', 'schoolOrUnit',
+          'circleOrSubDivision', 'issueDate', 'status', 'published',
+          'approvedBy', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.certCode == certCode
+        && data.certCode is string && data.certCode.size() >= 6 && data.certCode.size() <= 48 && data.certCode.matches('^[A-Z0-9\\-]+$')
+        && data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 140
+        && data.assignedWork is string && data.assignedWork.size() >= 2 && data.assignedWork.size() <= 180
+        && data.schoolOrUnit is string && data.schoolOrUnit.size() <= 160
+        && data.circleOrSubDivision is string && data.circleOrSubDivision.size() <= 120
+        && data.issueDate is string && data.issueDate.size() >= 4 && data.issueDate.size() <= 40
+        && data.status in ['pending', 'approved']
+        && data.published is bool
+        && (data.published == false || data.status == 'approved')
+        && data.approvedBy is string && data.approvedBy.size() <= 128
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /teacherCertificates/{certCode} {
+      allow get: if isValidId(certCode) && (existing().published == true || isAdminOrSi());
+      allow list: if resource.data.published == true || isAdminOrSi();
+      allow create, update: if isAdminOrSi()
+        && isValidId(certCode)
+        && isValidTeacherCertificate(incoming(), certCode);
+      allow delete: if isAdminOrSi() && isValidId(certCode);
+    }
   }
 }
 

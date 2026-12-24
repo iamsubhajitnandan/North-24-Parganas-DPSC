@@ -25,8 +25,17 @@ import {
   type CertificateEntry,
 } from '../lib/certificateGenerator';
 import { normalizeChestNumberForLookup } from '../lib/certificateIssuer';
+import {
+  buildTeacherCertVerifyUrl,
+  drawTeacherCertificateOnCanvas,
+  generateSingleTeacherCertificatePdf,
+  type TeacherCertificateEntry,
+} from '../lib/teacherCertificateGenerator';
 import { useToast } from '../context/ToastContext';
-import type { IssuedCertificateRecord } from '../types/sports';
+import type {
+  IssuedCertificateRecord,
+  TeacherAppreciationCertificateRecord,
+} from '../types/sports';
 
 type LookupMode = 'chest' | 'code';
 
@@ -106,8 +115,10 @@ export function CertificateVerifyPage() {
   const [notFoundText, setNotFoundText] = useState<string | null>(null);
   const [foundCerts, setFoundCerts] = useState<IssuedCertificateRecord[]>([]);
   const [selectedCertId, setSelectedCertId] = useState<string | null>(null);
+  const [foundTeacherCert, setFoundTeacherCert] = useState<TeacherAppreciationCertificateRecord | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const teacherCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   // Camera QR Scanner state
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -134,9 +145,10 @@ export function CertificateVerifyPage() {
   const verifyByCode = useCallback(async (rawCode: string) => {
     const cleaned = extractCertCodeFromQr(rawCode);
     if (cleaned.length < 6) {
-      setErrorMsg('Please enter a valid Certificate ID (for example: N24P-2026-E01-1ST-XXXX).');
+      setErrorMsg('Please enter a valid Certificate ID (for example: N24P-2026-E01-1ST-XXXX or N24P-VOL-2026-XXXXXX).');
       setNotFoundText(null);
       setFoundCerts([]);
+      setFoundTeacherCert(null);
       return;
     }
     setLookupMode('code');
@@ -145,22 +157,56 @@ export function CertificateVerifyPage() {
     setErrorMsg(null);
     setNotFoundText(null);
     try {
+      const prefersTeacher = cleaned.startsWith('N24P-VOL-');
+      if (prefersTeacher) {
+        const tSnap = await getDoc(doc(db, 'teacherCertificates', cleaned));
+        if (tSnap.exists()) {
+          const rec: TeacherAppreciationCertificateRecord = {
+            id: tSnap.id,
+            ...(tSnap.data() as Omit<TeacherAppreciationCertificateRecord, 'id'>),
+          };
+          setFoundCerts([]);
+          setSelectedCertId(null);
+          setFoundTeacherCert(rec);
+          return;
+        }
+      }
+
       const snap = await getDoc(doc(db, 'issuedCertificates', cleaned));
-      if (!snap.exists()) {
-        setFoundCerts([]);
-        setSelectedCertId(null);
-        setNotFoundText(`No issued certificate was found for code "${cleaned}".`);
+      if (snap.exists()) {
+        const record: IssuedCertificateRecord = {
+          id: snap.id,
+          ...(snap.data() as Omit<IssuedCertificateRecord, 'id'>),
+        };
+        setFoundTeacherCert(null);
+        setFoundCerts([record]);
+        setSelectedCertId(record.id);
         return;
       }
-      const record: IssuedCertificateRecord = {
-        id: snap.id,
-        ...(snap.data() as Omit<IssuedCertificateRecord, 'id'>),
-      };
-      setFoundCerts([record]);
-      setSelectedCertId(record.id);
+
+      // Fallback check in teacherCertificates for non-VOL custom teacher codes
+      if (!prefersTeacher) {
+        const tSnap = await getDoc(doc(db, 'teacherCertificates', cleaned));
+        if (tSnap.exists()) {
+          const rec: TeacherAppreciationCertificateRecord = {
+            id: tSnap.id,
+            ...(tSnap.data() as Omit<TeacherAppreciationCertificateRecord, 'id'>),
+          };
+          setFoundCerts([]);
+          setSelectedCertId(null);
+          setFoundTeacherCert(rec);
+          return;
+        }
+      }
+
+      setFoundCerts([]);
+      setSelectedCertId(null);
+      setFoundTeacherCert(null);
+      setNotFoundText(`No issued certificate was found for code "${cleaned}".`);
     } catch (err) {
       setFoundCerts([]);
       setSelectedCertId(null);
+      setFoundTeacherCert(null);
       setErrorMsg(
         err instanceof Error
           ? err.message
@@ -185,6 +231,7 @@ export function CertificateVerifyPage() {
     setLoading(true);
     setErrorMsg(null);
     setNotFoundText(null);
+    setFoundTeacherCert(null);
     try {
       const q = query(
         collection(db, 'issuedCertificates'),
@@ -250,6 +297,32 @@ export function CertificateVerifyPage() {
       cancelled = true;
     };
   }, [activeCert]);
+
+  // Paint live official Teacher Certificate of Appreciation preview when found
+  useEffect(() => {
+    const canvas = teacherCanvasRef.current;
+    if (!canvas || !foundTeacherCert) return;
+    let cancelled = false;
+    const entry: TeacherCertificateEntry = {
+      certCode: foundTeacherCert.certCode,
+      teacherName: foundTeacherCert.teacherName,
+      assignedWork: foundTeacherCert.assignedWork,
+      schoolOrUnit: foundTeacherCert.schoolOrUnit,
+      circleOrSubDivision: foundTeacherCert.circleOrSubDivision,
+      issueDate: foundTeacherCert.issueDate || '24/12/2026',
+    };
+    void drawTeacherCertificateOnCanvas(canvas, entry, {
+      printMode: 'full',
+      blankMode: false,
+    }).catch(() => {
+      if (!cancelled) {
+        // Ignore transient paint failure
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [foundTeacherCert]);
 
   const startCamera = async () => {
     setScannerError(null);
@@ -624,6 +697,120 @@ export function CertificateVerifyPage() {
                 ref={canvasRef}
                 className="w-full h-auto block"
                 aria-label={`Official Certificate for ${activeCert.studentName}`}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Verified Volunteer Teacher Certificate of Appreciation + Preview + Download */}
+      {foundTeacherCert && (
+        <div className="space-y-6">
+          <div className="bg-emerald-50/90 border-2 border-emerald-500/45 rounded-2xl p-5 sm:p-6">
+            <div className="flex flex-col md:flex-row gap-5 items-start md:items-center justify-between">
+              <div className="flex items-start gap-4">
+                <div className="size-16 sm:size-20 rounded-xl bg-amber-100 border-2 border-white shadow-sm flex items-center justify-center shrink-0">
+                  <Award className="size-8 text-amber-800" />
+                </div>
+
+                <div className="space-y-1.5 min-w-0">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+                    {foundTeacherCert.published ? (
+                      <>
+                        <CheckCircle2 className="size-4 text-emerald-600" />
+                        <span>Verified Certificate of Appreciation · Volunteer (Teacher)</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck className="size-4 text-amber-700" />
+                        <span className="text-amber-800">Pending Admin Approval (Draft)</span>
+                      </>
+                    )}
+                  </div>
+                  <h2 className="font-display text-2xl font-extrabold text-ochre-deep">
+                    {foundTeacherCert.teacherName}
+                  </h2>
+                  <p className="text-sm font-semibold text-ink">
+                    Assigned Work: <span className="text-ochre-deep">{foundTeacherCert.assignedWork}</span>
+                  </p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted pt-1">
+                    {foundTeacherCert.schoolOrUnit && <span>{foundTeacherCert.schoolOrUnit}</span>}
+                    <span className="font-mono font-bold text-ochre-deep">
+                      ID: {foundTeacherCert.certCode}
+                    </span>
+                    <span className="font-mono">Date: {foundTeacherCert.issueDate}</span>
+                    <span>Issued by: Chairman, DPSC North 24 Parganas</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap md:flex-col gap-2 shrink-0 w-full md:w-auto">
+                <button
+                  type="button"
+                  disabled={downloading}
+                  onClick={async () => {
+                    setDownloading(true);
+                    try {
+                      await generateSingleTeacherCertificatePdf(
+                        {
+                          certCode: foundTeacherCert.certCode,
+                          teacherName: foundTeacherCert.teacherName,
+                          assignedWork: foundTeacherCert.assignedWork,
+                          schoolOrUnit: foundTeacherCert.schoolOrUnit,
+                          circleOrSubDivision: foundTeacherCert.circleOrSubDivision,
+                          issueDate: foundTeacherCert.issueDate || '24/12/2026',
+                        },
+                        { printMode: 'full', blankMode: false }
+                      );
+                      showToast({
+                        title: 'Certificate Downloaded',
+                        message: `${foundTeacherCert.teacherName} — ${foundTeacherCert.certCode}`,
+                      });
+                    } finally {
+                      setDownloading(false);
+                    }
+                  }}
+                  className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-ochre-deep hover:bg-ochre-dark text-white text-sm font-bold shadow-sm disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                >
+                  {downloading ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+                  {downloading ? 'Preparing PDF...' : 'Download Certificate PDF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const url = buildTeacherCertVerifyUrl(foundTeacherCert.certCode);
+                    try {
+                      await navigator.clipboard.writeText(url);
+                      setCopiedLink(true);
+                      window.setTimeout(() => setCopiedLink(false), 2500);
+                      showToast({ title: 'Verification Link Copied', message: foundTeacherCert.certCode });
+                    } catch {
+                      showToast({ title: 'Copy Failed', message: url, variant: 'warning' });
+                    }
+                  }}
+                  className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-emerald-300 text-emerald-900 text-xs font-bold hover:bg-emerald-100/60 whitespace-nowrap cursor-pointer"
+                >
+                  {copiedLink ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                  {copiedLink ? 'Link Copied' : 'Copy Verify Link'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white border border-line rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-ochre-deep">
+                Official Certificate of Appreciation Preview (A4 Landscape)
+              </span>
+              <span className="font-mono text-[11px] font-semibold text-ink-muted bg-surface border border-line px-2.5 py-1 rounded-md">
+                ID: {foundTeacherCert.certCode}
+              </span>
+            </div>
+            <div className="rounded-xl overflow-hidden border border-line bg-amber-50/40">
+              <canvas
+                ref={teacherCanvasRef}
+                className="w-full h-auto block"
+                aria-label={`Certificate of Appreciation for ${foundTeacherCert.teacherName}`}
               />
             </div>
           </div>

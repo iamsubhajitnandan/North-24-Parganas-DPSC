@@ -170,6 +170,35 @@ function loadOfficialLogoImage(): Promise<HTMLImageElement | null> {
   return cachedLogoPromise;
 }
 
+let cachedLogoDataUrlPromise: Promise<string | null> | null = null;
+
+function loadOfficialLogoDataUrl(): Promise<string | null> {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (!cachedLogoDataUrlPromise) {
+    cachedLogoDataUrlPromise = loadOfficialLogoImage().then((img) => {
+      if (!img) return null;
+      try {
+        const size = 320;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.clearRect(0, 0, size, size);
+        // Fit proportionally centered inside transparent square
+        const ratio = Math.min(size / (img.naturalWidth || size), size / (img.naturalHeight || size));
+        const dw = (img.naturalWidth || size) * ratio;
+        const dh = (img.naturalHeight || size) * ratio;
+        ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
+        return canvas.toDataURL('image/png');
+      } catch {
+        return null;
+      }
+    });
+  }
+  return cachedLogoDataUrlPromise;
+}
+
 async function ensureSheetFontsLoaded(theme: PdfFontTheme): Promise<void> {
   if (typeof document === 'undefined' || !('fonts' in document)) return;
   try {
@@ -775,12 +804,67 @@ function drawVedicPageFrame(doc: jsPDF) {
   drawVedicCornerOrnament(doc, pw - mOuter, ph - mOuter, -1, -1);
 }
 
+function drawVedicLogoMedallion(
+  doc: jsPDF,
+  cx: number,
+  cy: number,
+  radius: number,
+  logoDataUrl?: string | null
+) {
+  // Subtle white disc framed by double antique gold & maroon Vedic ring
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(...VEDIC_MAROON);
+  doc.setLineWidth(0.5);
+  doc.circle(cx, cy, radius, 'FD');
+
+  doc.setDrawColor(...VEDIC_GOLD);
+  doc.setLineWidth(0.32);
+  doc.circle(cx, cy, radius - 0.85, 'S');
+
+  if (logoDataUrl) {
+    const imgSize = (radius - 1.35) * 1.85;
+    try {
+      doc.addImage(logoDataUrl, 'PNG', cx - imgSize / 2, cy - imgSize / 2, imgSize, imgSize);
+      return;
+    } catch {
+      // Fallback to lotus crest if image encoding fails
+    }
+  }
+  drawVedicLotusCrest(doc, cx, cy, radius / 9.5);
+}
+
+function drawVedicSealBadge(doc: jsPDF, cx: number, cy: number, radius: number, compact: boolean) {
+  doc.setFillColor(...VEDIC_PARCHMENT);
+  doc.setDrawColor(...VEDIC_GOLD);
+  doc.setLineWidth(0.45);
+  doc.circle(cx, cy, radius, 'FD');
+
+  doc.setDrawColor(...VEDIC_SAFFRON);
+  doc.setLineWidth(0.2);
+  doc.setLineDashPattern([0.7, 0.7], 0);
+  doc.circle(cx, cy, radius - 0.9, 'S');
+  doc.setLineDashPattern([], 0);
+
+  doc.setFont('times', 'bold');
+  doc.setTextColor(...VEDIC_MAROON);
+  doc.setFontSize(compact ? 6.2 : 8.2);
+  doc.text('42nd', cx, cy - (compact ? 0.6 : 1.0), { align: 'center' });
+  doc.setFont('times', 'bold');
+  doc.setTextColor(...VEDIC_SAFFRON);
+  doc.setFontSize(compact ? 5.2 : 6.8);
+  doc.text('SPORTS', cx, cy + (compact ? 1.5 : 1.9), { align: 'center' });
+  doc.setFont('times', 'bold');
+  doc.setTextColor(...VEDIC_MAROON);
+  doc.setFontSize(compact ? 5.4 : 7.0);
+  doc.text('2026', cx, cy + (compact ? 3.5 : 4.6), { align: 'center' });
+}
+
 function drawVedicHeader(
   doc: jsPDF,
   config: PortalConfig,
   title: string,
   subtitle?: string,
-  options?: { compact?: boolean }
+  options?: { compact?: boolean; logoDataUrl?: string | null }
 ): number {
   const pw = doc.internal.pageSize.getWidth();
   const cx = pw / 2;
@@ -790,19 +874,26 @@ function drawVedicHeader(
   const bandX = 7.4;
   const bandY = 7.4;
   const bandW = pw - 14.8;
-  const bandH = compact ? 16.4 : 26.2;
+  const bandH = compact ? 17.2 : 27.6;
   doc.setFillColor(...VEDIC_PARCHMENT);
   doc.setDrawColor(...VEDIC_GOLD_SOFT);
   doc.setLineWidth(0.35);
   doc.rect(bandX, bandY, bandW, bandH, 'FD');
 
+  // Official DPSC Logo Medallion (Left) & Symmetrical Sports Seal Badge (Right)
+  const logoR = compact ? 7.2 : 11.2;
+  const logoCx = bandX + (compact ? 10.6 : 15.6);
+  const logoCy = bandY + bandH / 2;
+  drawVedicLogoMedallion(doc, logoCx, logoCy, logoR, options?.logoDataUrl);
+  drawVedicSealBadge(doc, bandX + bandW - (compact ? 10.6 : 15.6), logoCy, logoR - (compact ? 0.6 : 1.0), compact);
+
   // Top miniature lotus crest flanked by delicate tapering lines
   if (compact) {
-    drawVedicLotusCrest(doc, cx, bandY + 2.9, 0.56);
+    drawVedicLotusCrest(doc, cx, bandY + 3.0, 0.54);
     doc.setDrawColor(...VEDIC_GOLD);
-    doc.setLineWidth(0.25);
-    doc.line(bandX + 18, bandY + 2.8, cx - 7, bandY + 2.8);
-    doc.line(cx + 7, bandY + 2.8, bandX + bandW - 18, bandY + 2.8);
+    doc.setLineWidth(0.24);
+    doc.line(bandX + 24, bandY + 2.9, cx - 7, bandY + 2.9);
+    doc.line(cx + 7, bandY + 2.9, bandX + bandW - 24, bandY + 2.9);
 
     const councilLabel = cleanAscii(
       (config.districtLabel || config.circleName || 'DISTRICT PRIMARY SCHOOL COUNCIL, NORTH 24 PARGANAS').toUpperCase()
@@ -810,30 +901,30 @@ function drawVedicHeader(
     doc.setFont('times', 'bold');
     doc.setFontSize(7.4);
     doc.setTextColor(...VEDIC_SAFFRON);
-    doc.text(`||  ${councilLabel}  ||`, cx, bandY + 6.9, { align: 'center' });
+    doc.text(`||  ${councilLabel}  ||`, cx, bandY + 7.2, { align: 'center' });
 
     doc.setFont('times', 'bold');
-    doc.setFontSize(12);
+    doc.setFontSize(11.8);
     doc.setTextColor(...VEDIC_MAROON);
-    doc.text(cleanAscii(title), cx, bandY + 11.4, { align: 'center' });
+    doc.text(cleanAscii(title), cx, bandY + 11.8, { align: 'center' });
 
     if (subtitle) {
       doc.setFont('times', 'italic');
-      doc.setFontSize(7.5);
+      doc.setFontSize(7.4);
       doc.setTextColor(...VEDIC_MUTED);
-      doc.text(cleanAscii(subtitle), cx, bandY + 14.6, { align: 'center' });
+      doc.text(cleanAscii(subtitle), cx, bandY + 15.2, { align: 'center' });
     }
 
     drawVedicDividerRule(doc, cx, bandY + bandH, 76);
-    return bandY + bandH + 2.2;
+    return bandY + bandH + 2.0;
   }
 
   // Full ceremonial Vedic header
-  drawVedicLotusCrest(doc, cx, bandY + 4.8, 0.85);
+  drawVedicLotusCrest(doc, cx, bandY + 5.0, 0.85);
   doc.setDrawColor(...VEDIC_GOLD);
   doc.setLineWidth(0.3);
-  doc.line(bandX + 14, bandY + 4.6, cx - 11, bandY + 4.6);
-  doc.line(cx + 11, bandY + 4.6, bandX + bandW - 14, bandY + 4.6);
+  doc.line(bandX + 32, bandY + 4.8, cx - 11, bandY + 4.8);
+  doc.line(cx + 11, bandY + 4.8, bandX + bandW - 32, bandY + 4.8);
 
   const councilText = cleanAscii(
     (config.districtLabel || config.circleName || 'DISTRICT PRIMARY SCHOOL COUNCIL, NORTH 24 PARGANAS').toUpperCase()
@@ -841,28 +932,28 @@ function drawVedicHeader(
   doc.setFont('times', 'bold');
   doc.setFontSize(9.2);
   doc.setTextColor(...VEDIC_SAFFRON);
-  doc.text(`||  ${councilText}  ||`, cx, bandY + 10.6, { align: 'center' });
+  doc.text(`||  ${councilText}  ||`, cx, bandY + 11.0, { align: 'center' });
 
   doc.setFont('times', 'bold');
-  doc.setFontSize(15.5);
+  doc.setFontSize(15.2);
   doc.setTextColor(...VEDIC_MAROON);
-  doc.text(cleanAscii(title), cx, bandY + 17.1, { align: 'center' });
+  doc.text(cleanAscii(title), cx, bandY + 17.6, { align: 'center' });
 
   if (subtitle) {
     doc.setFont('times', 'italic');
-    doc.setFontSize(8.8);
+    doc.setFontSize(8.7);
     doc.setTextColor(...VEDIC_MUTED);
-    doc.text(cleanAscii(subtitle), cx, bandY + 21.8, { align: 'center' });
+    doc.text(cleanAscii(subtitle), cx, bandY + 22.3, { align: 'center' });
   }
 
   const venueLine = cleanAscii(`${config.circleName.toUpperCase()} SPORTS MEET 2026  |  Venue: ${config.venue}  |  Dates: ${config.eventDates}`);
   doc.setFont('times', 'normal');
   doc.setFontSize(7.6);
   doc.setTextColor(...VEDIC_INK);
-  doc.text(venueLine, cx, bandY + 24.9, { align: 'center' });
+  doc.text(venueLine, cx, bandY + 25.8, { align: 'center' });
 
   drawVedicDividerRule(doc, cx, bandY + bandH, 92);
-  return bandY + bandH + 4.2;
+  return bandY + bandH + 4.0;
 }
 
 /**
@@ -1042,13 +1133,14 @@ function eventNamesForIds(ids: string[], config: PortalConfig): string {
     .join(', ');
 }
 
-// 1. Official 32-Slot Forwarding Format — 1st Position List (Vedic Heritage Design)
-export function generateOfficialCircleSheetPdf(
+// 1. Official 32-Slot Forwarding Format — 1st Position List (Vedic Heritage Design + DPSC Logo)
+export async function generateOfficialCircleSheetPdf(
   results: EventResultRecord[],
   students: StudentEntry[],
   config: PortalConfig,
   options: { mode: 'winners' | 'blank'; totalTeachers: number; panchayatFilter?: PanchayatId | 'ALL' }
 ) {
+  const logoDataUrl = await loadOfficialLogoDataUrl();
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }) as AutoTableDoc;
   const gpLabel =
     options.panchayatFilter && options.panchayatFilter !== 'ALL'
@@ -1065,7 +1157,7 @@ export function generateOfficialCircleSheetPdf(
     config,
     sheetTitle,
     `${gpLabel.toUpperCase()}  |  ${config.venue}  |  ${config.eventDates}`,
-    { compact: true }
+    { compact: true, logoDataUrl }
   );
 
   const filteredStudents =
@@ -1108,7 +1200,9 @@ export function generateOfficialCircleSheetPdf(
     let father = '';
     let dob = '';
     let pen = '';
-    let schoolAndGp = '';
+    let schoolName = '';
+    let circleName = '';
+    let subDivName = '';
 
     if (options.mode === 'winners') {
       const winner = findResult(slot.eventId, slot.groupCode, slot.gender, slot.eventName)?.firstPlace;
@@ -1122,8 +1216,9 @@ export function generateOfficialCircleSheetPdf(
           father = cleanAscii(stu?.fatherName || '');
           dob = cleanAscii(stu ? formatDobSlash(stu.dob) : '');
           pen = cleanAscii(stu?.penId || '');
-          const gpSuffix = winner.panchayatName || stu?.panchayatName;
-          schoolAndGp = cleanAscii(gpSuffix ? `${winner.schoolName} (${gpSuffix})` : winner.schoolName);
+          schoolName = cleanAscii(winner.schoolName || stu?.schoolName || '');
+          circleName = cleanAscii(stu?.circleName || '');
+          subDivName = cleanAscii(winner.panchayatName || stu?.panchayatName || '');
         }
       }
     }
@@ -1154,7 +1249,9 @@ export function generateOfficialCircleSheetPdf(
       { content: father, styles: { ...bg } },
       { content: dob, styles: { halign: 'center', ...bg } },
       { content: pen, styles: { halign: 'center', ...bg } },
-      { content: schoolAndGp, styles: { ...bg } }
+      { content: schoolName, styles: { ...bg } },
+      { content: circleName, styles: { halign: 'center', ...bg } },
+      { content: subDivName, styles: { halign: 'center', ...bg } }
     );
     body.push(row);
   });
@@ -1165,15 +1262,15 @@ export function generateOfficialCircleSheetPdf(
 
   body.push([
     { content: 'TOTAL PARTICIPANTS', colSpan: 5, styles: { halign: 'right', fontStyle: 'bold', fillColor: VEDIC_TINT, textColor: VEDIC_MAROON } },
-    { content: partStr, colSpan: 6, styles: { halign: 'left', fontStyle: 'bold', fillColor: VEDIC_TINT, textColor: VEDIC_INK } },
+    { content: partStr, colSpan: 8, styles: { halign: 'left', fontStyle: 'bold', fillColor: VEDIC_TINT, textColor: VEDIC_INK } },
   ]);
   body.push([
     { content: 'TOTAL TEACHERS', colSpan: 5, styles: { halign: 'right', fontStyle: 'bold', fillColor: VEDIC_TINT, textColor: VEDIC_MAROON } },
-    { content: teacherStr, colSpan: 6, styles: { halign: 'left', fontStyle: 'bold', fillColor: VEDIC_TINT, textColor: VEDIC_INK } },
+    { content: teacherStr, colSpan: 8, styles: { halign: 'left', fontStyle: 'bold', fillColor: VEDIC_TINT, textColor: VEDIC_INK } },
   ]);
   body.push([
     { content: 'ALL TOTAL', colSpan: 5, styles: { halign: 'right', fontStyle: 'bold', fillColor: VEDIC_GOLD_SOFT, textColor: VEDIC_MAROON } },
-    { content: grandTotal, colSpan: 6, styles: { halign: 'left', fontStyle: 'bold', fillColor: VEDIC_GOLD_SOFT, textColor: VEDIC_MAROON } },
+    { content: grandTotal, colSpan: 8, styles: { halign: 'left', fontStyle: 'bold', fillColor: VEDIC_GOLD_SOFT, textColor: VEDIC_MAROON } },
   ]);
 
   autoTable(doc, {
@@ -1189,7 +1286,9 @@ export function generateOfficialCircleSheetPdf(
       "Father's Name",
       'Date of Birth',
       'Banglarshiksha ID',
-      'School & Sub-Division',
+      'School Name',
+      'Circle',
+      'Sub-Division',
     ]],
     body: body as never,
     theme: 'grid',
@@ -1198,35 +1297,37 @@ export function generateOfficialCircleSheetPdf(
       fillColor: VEDIC_MAROON,
       textColor: [255, 250, 235],
       fontStyle: 'bold',
-      fontSize: 6.9,
+      fontSize: 6.4,
       halign: 'center',
       valign: 'middle',
       lineColor: VEDIC_GOLD,
       lineWidth: 0.3,
-      cellPadding: 1.25,
+      cellPadding: 1.05,
     },
     bodyStyles: {
       font: 'times',
-      fontSize: 6.6,
+      fontSize: 6.1,
       textColor: VEDIC_INK,
       lineColor: VEDIC_GRID,
       lineWidth: 0.22,
-      minCellHeight: 4.15,
-      cellPadding: 0.72,
+      minCellHeight: 4.05,
+      cellPadding: 0.62,
       valign: 'middle',
     },
     columnStyles: {
-      0: { cellWidth: 23 },
-      1: { cellWidth: 12.5 },
-      2: { cellWidth: 8.5 },
-      3: { cellWidth: 25 },
-      4: { cellWidth: 16 },
-      5: { cellWidth: 38 },
-      6: { cellWidth: 13.5 },
-      7: { cellWidth: 36 },
-      8: { cellWidth: 20.5 },
-      9: { cellWidth: 28 },
-      10: { cellWidth: 58 },
+      0: { cellWidth: 18 },
+      1: { cellWidth: 10.5 },
+      2: { cellWidth: 6.5 },
+      3: { cellWidth: 22 },
+      4: { cellWidth: 14 },
+      5: { cellWidth: 30 },
+      6: { cellWidth: 8.5 },
+      7: { cellWidth: 27 },
+      8: { cellWidth: 17.5 },
+      9: { cellWidth: 24 },
+      10: { cellWidth: 45 },
+      11: { cellWidth: 28 },
+      12: { cellWidth: 28 },
     },
   });
 
@@ -3124,8 +3225,13 @@ export function generateReportingDeskPdf(registrations: SchoolRegistration[], co
   return saveAndReturnPdf(doc, 'DPSC-North-24-Parganas-2026-Reporting-Desk.pdf');
 }
 
-// 8. Final Published Results & Championship Medal Tally PDF (Vedic Heritage Design)
-export function generateFinalResultsTallyPdf(results: EventResultRecord[], config: PortalConfig) {
+// 8. Final Published Results & Championship Medal Tally PDF (Vedic Heritage Design + DPSC Logo)
+export async function generateFinalResultsTallyPdf(
+  results: EventResultRecord[],
+  config: PortalConfig,
+  students: StudentEntry[] = []
+) {
+  const logoDataUrl = await loadOfficialLogoDataUrl();
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }) as AutoTableDoc;
   const sorted = [...results].sort((a, b) =>
     a.groupCode !== b.groupCode
@@ -3135,11 +3241,48 @@ export function generateFinalResultsTallyPdf(results: EventResultRecord[], confi
       : a.eventName.localeCompare(b.eventName)
   );
 
+  const findWinnerStudent = (podium: { studentName?: string; schoolName?: string; chestNumber?: string } | undefined) => {
+    if (!podium || !students.length) return undefined;
+    const cleanChest = (podium.chestNumber || '').trim().toUpperCase();
+    if (cleanChest) {
+      const byChest = students.find((s) => (s.chestNumber || '').trim().toUpperCase() === cleanChest);
+      if (byChest) return byChest;
+    }
+    const cleanName = (podium.studentName || '').trim().toLowerCase();
+    const cleanSchool = (podium.schoolName || '').trim().toLowerCase();
+    if (!cleanName) return undefined;
+    return students.find(
+      (s) =>
+        s.fullName.trim().toLowerCase() === cleanName &&
+        (!cleanSchool || s.schoolName.trim().toLowerCase() === cleanSchool)
+    );
+  };
+
+  const formatWinnerCell = (
+    podium: { studentName?: string; schoolName?: string; panchayatName?: string; chestNumber?: string } | undefined
+  ): string => {
+    if (!podium?.studentName?.trim()) return '-';
+    const stu = findWinnerStudent(podium);
+    const nameLine = cleanAscii(`${podium.studentName}${podium.chestNumber ? ` (${podium.chestNumber})` : ''}`);
+    const school = cleanAscii(podium.schoolName || stu?.schoolName || '-');
+    const circle = cleanAscii(stu?.circleName || '');
+    const subDiv = cleanAscii(podium.panchayatName || stu?.panchayatName || '');
+    const lines = [nameLine, `School: ${school}`];
+    if (circle || subDiv) {
+      const metaParts: string[] = [];
+      if (circle) metaParts.push(`Circle: ${circle}`);
+      if (subDiv) metaParts.push(`Sub-Div: ${subDiv}`);
+      lines.push(metaParts.join(' | '));
+    }
+    return lines.join('\n');
+  };
+
   const startY = drawVedicHeader(
     doc,
     config,
     'OFFICIAL COMPETITION RESULTS & CHAMPIONSHIP MEDAL TALLY',
-    'Scoring System: 1st Place (Gold) = 5 Points  |  2nd Place (Silver) = 3 Points  |  3rd Place (Bronze) = 2 Points'
+    'Scoring System: 1st Place (Gold) = 5 Points  |  2nd Place (Silver) = 3 Points  |  3rd Place (Bronze) = 2 Points',
+    { logoDataUrl }
   );
 
   const resultRows = sorted.map((r, i) => [
@@ -3147,9 +3290,9 @@ export function generateFinalResultsTallyPdf(results: EventResultRecord[], confi
     `Group ${r.groupCode}`,
     r.gender,
     cleanAscii(r.eventName),
-    r.firstPlace?.studentName ? cleanAscii(`${r.firstPlace.studentName} (${r.firstPlace.chestNumber || '-'}) - ${r.firstPlace.schoolName}`) : '-',
-    r.secondPlace?.studentName ? cleanAscii(`${r.secondPlace.studentName} (${r.secondPlace.chestNumber || '-'}) - ${r.secondPlace.schoolName}`) : '-',
-    r.thirdPlace?.studentName ? cleanAscii(`${r.thirdPlace.studentName} (${r.thirdPlace.chestNumber || '-'}) - ${r.thirdPlace.schoolName}`) : '-',
+    formatWinnerCell(r.firstPlace),
+    formatWinnerCell(r.secondPlace),
+    formatWinnerCell(r.thirdPlace),
   ]);
 
   autoTable(doc, {
@@ -3169,17 +3312,22 @@ export function generateFinalResultsTallyPdf(results: EventResultRecord[], confi
     },
     bodyStyles: {
       font: 'times',
-      fontSize: 7.8,
+      fontSize: 7.4,
       textColor: VEDIC_INK,
       lineColor: VEDIC_GRID,
       lineWidth: 0.25,
+      valign: 'middle',
+      cellPadding: 1.6,
     },
     alternateRowStyles: { fillColor: VEDIC_PARCHMENT },
     columnStyles: {
-      0: { halign: 'center', cellWidth: 10 },
-      1: { halign: 'center', cellWidth: 18 },
-      2: { halign: 'center', cellWidth: 17 },
-      3: { fontStyle: 'bold', textColor: VEDIC_MAROON, cellWidth: 36 },
+      0: { halign: 'center', cellWidth: 9 },
+      1: { halign: 'center', cellWidth: 16 },
+      2: { halign: 'center', cellWidth: 15 },
+      3: { fontStyle: 'bold', textColor: VEDIC_MAROON, cellWidth: 31 },
+      4: { cellWidth: 68.5 },
+      5: { cellWidth: 68.5 },
+      6: { cellWidth: 68.5 },
     },
   });
 
@@ -3233,7 +3381,8 @@ export function generateFinalResultsTallyPdf(results: EventResultRecord[], confi
       doc,
       config,
       'SUB-DIVISION CHAMPIONSHIP STANDINGS & MEDAL TALLY',
-      'Official Championship Rankings — 4 Sub-Divisions & Participating Primary Schools'
+      'Official Championship Rankings — 4 Sub-Divisions & Participating Primary Schools',
+      { logoDataUrl }
     );
     autoTable(doc, {
       startY: y2,

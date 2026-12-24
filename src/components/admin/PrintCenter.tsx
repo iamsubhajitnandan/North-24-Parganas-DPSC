@@ -2392,14 +2392,21 @@ export function PrintCenter({
 
       {/* 1. Official 32-Slot Forwarding Format */}
       <div className="bg-white border border-line rounded-xl p-6 space-y-4">
-        <div>
-          <p className="text-xs font-semibold text-saffron">Official Forwarding Format · 32 Slots (S.L. 1 – 32)</p>
-          <h3 className="font-display text-lg font-bold text-ochre-deep">
-            District Level Sports Meet-2026 — DPSC, North 24 Parganas Event Sheet PDF
-          </h3>
-          <p className="text-xs text-ink-muted mt-0.5">
-            Generates the official landscape 32-row forwarding sheet for Sub-Division / DPSC submission with Group A (8 slots), Group B (12 slots), and Group C (12 slots).
-          </p>
+        <div className="flex items-start gap-3.5">
+          <img
+            src={OFFICIAL_MEET_LOGO_PATH}
+            alt="DPSC North 24 Parganas Official Logo"
+            className="size-12 rounded-full object-contain border border-amber-300 bg-white p-0.5 shrink-0"
+          />
+          <div>
+            <p className="text-xs font-semibold text-saffron">Official Forwarding Format · 32 Slots (S.L. 1 – 32) · Vedic Style</p>
+            <h3 className="font-display text-lg font-bold text-ochre-deep">
+              District Level Sports Meet-2026 — DPSC, North 24 Parganas Event Sheet PDF
+            </h3>
+            <p className="text-xs text-ink-muted mt-0.5">
+              Generates the official landscape 32-row 1st Position sheet with the DPSC logo, each participant&apos;s School, Circle &amp; Sub-Division, and Secretary &amp; Chairman DPSC signatures.
+            </p>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
@@ -2433,7 +2440,7 @@ export function PrintCenter({
             <button
               type="button"
               onClick={() =>
-                generateOfficialCircleSheetPdf(allResults, students, portalConfig, {
+                void generateOfficialCircleSheetPdf(allResults, students, portalConfig, {
                   mode: 'winners',
                   totalTeachers: sheetTeachers,
                   panchayatFilter: sheetGpFilter,
@@ -2447,7 +2454,7 @@ export function PrintCenter({
             <button
               type="button"
               onClick={() =>
-                generateOfficialCircleSheetPdf(allResults, students, portalConfig, {
+                void generateOfficialCircleSheetPdf(allResults, students, portalConfig, {
                   mode: 'blank',
                   totalTeachers: 0,
                   panchayatFilter: sheetGpFilter,
@@ -2784,16 +2791,23 @@ export function PrintCenter({
 
         {/* 6. Reporting Desk & Final Results PDFs */}
         <div className="bg-white border border-line rounded-xl p-6 space-y-3 lg:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-ochre-deep">
-              <Trophy className="size-4 text-saffron" />
-              <h3 className="font-display font-bold text-base">
-                Reporting Desk Verification &amp; Final Medal Tally PDFs
-              </h3>
+          <div className="flex items-start gap-3.5">
+            <img
+              src={OFFICIAL_MEET_LOGO_PATH}
+              alt="DPSC North 24 Parganas Official Logo"
+              className="size-12 rounded-full object-contain border border-amber-300 bg-white p-0.5 shrink-0"
+            />
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-ochre-deep">
+                <Trophy className="size-4 text-saffron" />
+                <h3 className="font-display font-bold text-base">
+                  Reporting Desk Verification &amp; Final Medal Tally PDFs
+                </h3>
+              </div>
+              <p className="text-xs text-ink-muted">
+                Generate the full sports-day reporting sheet and the Vedic-style official competition results &amp; championship medal tally with the DPSC logo, each winner&apos;s School, Circle &amp; Sub-Division, and Secretary &amp; Chairman DPSC signatures.
+              </p>
             </div>
-            <p className="text-xs text-ink-muted">
-              Generate the full sports-day reporting sheet and the official final championship results &amp; tally document.
-            </p>
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">
             <button
@@ -2806,7 +2820,7 @@ export function PrintCenter({
             </button>
             <button
               type="button"
-              onClick={() => generateFinalResultsTallyPdf(allResults, portalConfig)}
+              onClick={() => void generateFinalResultsTallyPdf(allResults, portalConfig, students)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-saffron text-white text-xs font-semibold hover:bg-saffron-hover cursor-pointer"
             >
               <Download className="size-3.5" />

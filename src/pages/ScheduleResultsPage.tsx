@@ -1207,7 +1207,7 @@ export function ScheduleResultsPage({
           {publishedResults.length > 0 && (
             <button
               type="button"
-              onClick={() => generateFinalResultsTallyPdf(publishedResults, portalConfig)}
+              onClick={() => void generateFinalResultsTallyPdf(publishedResults, portalConfig)}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-saffron text-white text-sm font-bold hover:bg-saffron-hover shadow-[0_4px_14px_rgba(234,88,12,0.25)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="size-4" />

@@ -1,7 +1,26 @@
 import { useState } from 'react';
-import { ArrowLeft, ExternalLink, Home, Menu, ShieldCheck, Smartphone, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowUp,
+  Clock,
+  Contrast,
+  ExternalLink,
+  Globe,
+  Home,
+  Mail,
+  MapPin,
+  Menu,
+  MessageSquareWarning,
+  Phone,
+  Search,
+  ShieldCheck,
+  Smartphone,
+  X,
+} from 'lucide-react';
 import { ASSET_IMAGES, OFFICIAL_ANDROID_APP_URL } from '../data/defaults';
+import { PORTAL_TEXT, WB_GOVT_LINKS, type ServiceModalType } from '../data/dpscPortalData';
 import { useFirebase } from '../context/FirebaseContext';
+import { usePortalUi } from '../context/PortalUiContext';
 import { PWAInstallButton } from './PWAInstallButton';
 import type { ScheduleTabMode } from '../pages/ScheduleResultsPage';
 import type { AppRoute, PanchayatId } from '../types/sports';
@@ -14,31 +33,21 @@ type NavHandler = (
   nextScheduleTab?: ScheduleTabMode
 ) => void;
 
-type NavItem =
-  | { id: 'home'; label: string; type: 'route'; route: AppRoute }
-  | { id: 'notices'; label: string; type: 'section'; sectionId: string }
-  | { id: 'downloads'; label: string; type: 'section'; sectionId: string }
-  | { id: 'results'; label: string; type: 'results' }
-  | { id: 'sports-login'; label: string; type: 'route'; route: AppRoute };
+type CivicNavItem =
+  | { id: string; label: string; type: 'route'; route: AppRoute }
+  | { id: string; label: string; type: 'scroll'; sectionId: string }
+  | { id: string; label: string; type: 'modal'; modal: Exclude<ServiceModalType, null> };
 
-const PRIMARY_NAV: NavItem[] = [
-  { id: 'home', label: 'Home', type: 'route', route: 'home' },
-  { id: 'notices', label: 'Notices', type: 'section', sectionId: 'notices-board' },
-  { id: 'downloads', label: 'Downloads', type: 'section', sectionId: 'downloads-section' },
-  { id: 'results', label: 'Live Results', type: 'results' },
-  { id: 'sports-login', label: 'Sports Login', type: 'route', route: 'authorized-login' },
-];
-
-export function CircleCrest({ className = 'size-9' }: { className?: string }) {
+export function CircleCrest({ className = 'size-12' }: { className?: string }) {
   const [imgError, setImgError] = useState(false);
 
   if (imgError) {
     return (
       <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
-        <circle cx="20" cy="20" r="19" fill="#EA580C" />
-        <circle cx="20" cy="14" r="4" fill="#FBBF24" />
-        <circle cx="20" cy="20" r="15.5" fill="none" stroke="#261207" strokeWidth="2.5" />
-        <path d="M9 26c5.5-8 16.5-8 22 0" stroke="#F97316" strokeWidth="2.8" fill="none" strokeLinecap="round" />
+        <circle cx="20" cy="20" r="19" fill="#E65100" />
+        <circle cx="20" cy="14" r="4" fill="#FFA000" />
+        <circle cx="20" cy="20" r="15.5" fill="none" stroke="#1E293B" strokeWidth="2.5" />
+        <path d="M9 26c5.5-8 16.5-8 22 0" stroke="#FFF3E0" strokeWidth="2.8" fill="none" strokeLinecap="round" />
       </svg>
     );
   }
@@ -46,23 +55,21 @@ export function CircleCrest({ className = 'size-9' }: { className?: string }) {
   return (
     <img
       src={ASSET_IMAGES.crest}
-      alt="District Primary School Council (DPSC), North 24 Parganas official crest"
+      alt="North 24 Parganas District Primary School Council Official Seal"
       loading="eager"
       decoding="async"
       onError={() => setImgError(true)}
-      className={`${className} rounded-full object-contain p-[1px] ring-2 ring-saffron/45 bg-white shadow-xs shrink-0`}
+      className={`${className} rounded-full object-contain bg-white p-0.5 ring-1 ring-amber-300/80 shadow-xs shrink-0`}
     />
   );
 }
 
-function scrollToHomeSection(sectionId: string, activeRoute: AppRoute, onNavigate: NavHandler) {
+function scrollToSectionOnHome(sectionId: string, activeRoute: AppRoute, onNavigate: NavHandler) {
   if (activeRoute !== 'home') {
     onNavigate('home');
     window.setTimeout(() => {
       const target = document.getElementById(sectionId);
-      if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 120);
     return;
   }
@@ -89,264 +96,319 @@ export function Header({
     isActiveReportingOfficer,
     isActiveSubdivisionUser,
   } = useFirebase();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const {
+    lang,
+    toggleLang,
+    fontScale,
+    setFontScale,
+    highContrast,
+    toggleHighContrast,
+    globalSearch,
+    setGlobalSearch,
+    openServiceModal,
+  } = usePortalUi();
 
-  const go = (route: AppRoute, loginMode?: 'admin' | 'si', nextScheduleTab?: ScheduleTabMode) => {
-    onNavigate(route, undefined, undefined, loginMode, nextScheduleTab);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeNav, setActiveNav] = useState<string>('home');
+  const t = PORTAL_TEXT[lang];
+
+  const navItems: CivicNavItem[] = [
+    { id: 'home', label: t.nav.home, type: 'route', route: 'home' },
+    { id: 'about', label: t.nav.about, type: 'scroll', sectionId: 'about' },
+    { id: 'notices', label: t.nav.notices, type: 'scroll', sectionId: 'notices' },
+    { id: 'appointment', label: t.nav.appointment, type: 'modal', modal: 'appointment' },
+    { id: 'teachers', label: t.nav.teachers, type: 'modal', modal: 'teachers' },
+    { id: 'circles', label: t.nav.circles, type: 'modal', modal: 'circles' },
+    { id: 'downloads', label: t.nav.downloads, type: 'scroll', sectionId: 'downloads' },
+    { id: 'rti', label: t.nav.rti, type: 'modal', modal: 'rti' },
+    { id: 'sports-2026', label: t.nav.sports2026, type: 'route', route: 'sports-2026' },
+    { id: 'contact', label: t.nav.contact, type: 'scroll', sectionId: 'contact' },
+  ];
+
+  const go = (route: AppRoute, loginMode?: 'admin' | 'si') => {
+    onNavigate(route, undefined, undefined, loginMode);
     setMobileOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleNavItemClick = (item: NavItem) => {
+  const handleNavClick = (item: CivicNavItem) => {
+    setActiveNav(item.id);
     setMobileOpen(false);
-    if (item.type === 'section') {
-      scrollToHomeSection(item.sectionId, activeRoute, onNavigate);
-      return;
+    if (item.type === 'route') {
+      go(item.route);
+    } else if (item.type === 'scroll') {
+      scrollToSectionOnHome(item.sectionId, activeRoute, onNavigate);
+    } else {
+      openServiceModal(item.modal);
     }
-    if (item.type === 'results') {
-      go('schedule', undefined, 'results');
-      return;
-    }
-    go(item.route);
   };
 
-  const isNavItemActive = (item: NavItem) => {
-    if (item.id === 'home') return activeRoute === 'home';
-    if (item.id === 'results') return activeRoute === 'schedule';
-    if (item.id === 'sports-login') return activeRoute === 'authorized-login' || activeRoute === 'register';
-    return false;
+  const handleGlobalSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    setActiveNav('notices');
+    scrollToSectionOnHome('notices', activeRoute, onNavigate);
   };
 
-  // Single smart primary portal CTA adhering strictly to the 3-Zone Top Bar Contract
-  const primaryPortalAction = (() => {
-    if (isAdmin) {
-      return {
-        label: 'Admin Console',
-        onClick: () => go('admin', 'admin'),
-        showShield: true,
-      };
-    }
-    if (isSiOfficial) {
-      return {
-        label: 'DPSC Console',
-        onClick: () => go('admin', 'si'),
-        showShield: true,
-      };
-    }
-    if (isActiveReportingOfficer) {
-      return {
-        label: 'Reporting Desk',
-        onClick: () => go('reporting'),
-        showShield: true,
-      };
-    }
-    if (isActiveJudge) {
-      return {
-        label: 'Judges Desk',
-        onClick: () => go('judges'),
-        showShield: true,
-      };
-    }
-    if (isActiveStaff) {
-      return {
-        label: 'Field Staff Desk',
-        onClick: () => go('staff'),
-        showShield: true,
-      };
-    }
-    if (isActiveSubdivisionUser) {
-      return {
-        label: 'Sub-Division Entry',
-        onClick: () => go('register'),
-        showShield: true,
-      };
-    }
-    return {
-      label: 'Sports Login',
-      onClick: () => go('authorized-login'),
-      showShield: true,
-    };
+  const officialButton = (() => {
+    if (isAdmin) return { label: 'Admin Console', onClick: () => go('admin', 'admin') };
+    if (isSiOfficial) return { label: 'DPSC Console', onClick: () => go('admin', 'si') };
+    if (isActiveReportingOfficer) return { label: 'Reporting Desk', onClick: () => go('reporting') };
+    if (isActiveJudge) return { label: 'Judges Desk', onClick: () => go('judges') };
+    if (isActiveStaff) return { label: 'Field Staff Desk', onClick: () => go('staff') };
+    if (isActiveSubdivisionUser) return { label: 'Sub-Division Entry', onClick: () => go('register') };
+    return { label: t.officialLogin, onClick: () => go('authorized-login') };
   })();
 
-  const hasActiveOfficialSession =
-    isAdmin || isSiOfficial || isActiveReportingOfficer || isActiveJudge || isActiveStaff || isActiveSubdivisionUser;
+  const isActive = (item: CivicNavItem) => {
+    if (item.id === 'sports-2026') {
+      return (
+        activeRoute === 'sports-2026' ||
+        activeRoute === 'schedule' ||
+        activeRoute === 'verify-certificate'
+      );
+    }
+    if (item.id === 'home' && activeRoute === 'home' && activeNav === 'home') return true;
+    return activeRoute === 'home' && activeNav === item.id;
+  };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-line shadow-[0_1px_12px_rgba(38,18,7,0.05)] no-print">
-      {/* Radiant Saffron Signature Ribbon */}
-      <div className="h-[3px] w-full bg-gradient-to-r from-[#C2410C] via-[#EA580C] via-50% to-[#F59E0B]" />
+    <header id="home" className="w-full no-print">
+      {/* Tier 1: Govt Utility & Accessibility Bar */}
+      <div className="bg-[#1E293B] text-slate-100 border-b border-slate-700 hc:bg-black hc:border-amber-400 text-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="font-medium tracking-wide text-amber-200 hc:text-amber-300 truncate">
+              {t.govtTop}
+            </span>
+            <span className="hidden md:inline text-slate-500" aria-hidden="true">
+              |
+            </span>
+            <a
+              href="#main-content"
+              className="hidden md:inline text-slate-200 hover:text-amber-300 underline-offset-4 hover:underline transition-colors whitespace-nowrap shrink-0"
+            >
+              {t.skipToContent}
+            </a>
+          </div>
 
-      <div className="mx-auto max-w-6xl w-full px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4 lg:gap-6">
-        {/* Zone 1: Official DPSC Brand Wordmark */}
-        <button
-          type="button"
-          onClick={() => go('home')}
-          className="flex items-center gap-2 sm:gap-2.5 text-left min-w-0 shrink cursor-pointer group"
-        >
-          <CircleCrest className="size-9 sm:size-10 lg:size-11 transition-transform duration-200 group-hover:scale-105" />
-          <span className="font-display text-sm sm:text-base lg:text-[17px] font-extrabold tracking-tight text-ochre-deep truncate">
-            North 24 Parganas <span className="text-saffron">DPSC</span>
-          </span>
-        </button>
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            {/* Text Size A- / A / A+ */}
+            <div
+              className="flex items-center border border-slate-600 hc:border-amber-400 rounded overflow-hidden"
+              role="group"
+              aria-label="Text size controls"
+            >
+              {(['sm', 'md', 'lg'] as const).map((scale, idx) => (
+                <button
+                  key={scale}
+                  type="button"
+                  onClick={() => setFontScale(scale)}
+                  aria-pressed={fontScale === scale}
+                  className={`px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    idx === 1 ? 'border-x border-slate-600 hc:border-amber-400' : ''
+                  } ${
+                    fontScale === scale
+                      ? 'bg-[#FF6F00] text-white hc:bg-amber-400 hc:text-black'
+                      : 'text-slate-200 hover:bg-slate-700 hc:text-white hc:hover:bg-zinc-800'
+                  }`}
+                >
+                  {scale === 'sm' ? 'A-' : scale === 'md' ? 'A' : 'A+'}
+                </button>
+              ))}
+            </div>
 
-        {/* Zone 2: 5 Clean Single-line Navigation Links */}
-        <nav className="hidden lg:flex items-center gap-5 xl:gap-7 text-sm font-medium shrink-0" aria-label="Main navigation">
-          {PRIMARY_NAV.map((item) => {
-            const active = isNavItemActive(item);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNavItemClick(item)}
-                className={`relative py-5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  active ? 'text-ochre-deep font-bold' : 'text-ink-muted hover:text-saffron'
-                }`}
-              >
-                {item.label}
-                {active && (
-                  <span className="absolute inset-x-0 bottom-0 h-[2.5px] rounded-full bg-saffron" />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+            {/* High Contrast Toggle */}
+            <button
+              type="button"
+              onClick={toggleHighContrast}
+              aria-pressed={highContrast}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                highContrast
+                  ? 'bg-amber-400 text-black border-amber-300'
+                  : 'border-slate-600 text-slate-100 hover:bg-slate-700'
+              }`}
+            >
+              <Contrast className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {highContrast ? t.normalContrast : t.highContrast}
+              </span>
+            </button>
 
-        {/* Zone 3: Single Primary Action + Mobile Menu Toggle */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={primaryPortalAction.onClick}
-            className={`hidden sm:inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              activeRoute === 'admin' ||
-              activeRoute === 'staff' ||
-              activeRoute === 'judges' ||
-              activeRoute === 'reporting' ||
-              activeRoute === 'register' ||
-              activeRoute === 'authorized-login'
-                ? 'bg-ochre-deep text-white hover:bg-ochre-dark'
-                : 'bg-saffron text-white hover:bg-saffron-hover shadow-[0_4px_14px_rgba(234,88,12,0.22)]'
-            }`}
-          >
-            {primaryPortalAction.showShield && <ShieldCheck className="size-3.5 shrink-0" />}
-            {primaryPortalAction.label}
-          </button>
+            {/* EN / বাংলা Language Toggle */}
+            <button
+              type="button"
+              onClick={toggleLang}
+              aria-label="Toggle language between English and Bengali"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-amber-500/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 hc:border-amber-400 hc:bg-black hc:text-amber-300 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Globe className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{lang === 'en' ? 'বাংলা' : 'English'}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setMobileOpen((prev) => !prev)}
-            aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
-            className="lg:hidden inline-flex items-center justify-center size-10 rounded-xl text-ochre-deep hover:bg-saffron-soft transition-colors cursor-pointer"
-          >
-            {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
-          </button>
+            {/* Discreet Official Login */}
+            <button
+              type="button"
+              onClick={officialButton.onClick}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-[#E65100] hover:border-[#E65100] text-white hc:border-amber-400 hc:text-amber-300 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{officialButton.label}</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Clean Mobile Navigation Drawer */}
-      {mobileOpen && (
-        <div className="lg:hidden bg-white border-t border-line px-4 py-4 space-y-1 shadow-xl">
-          {PRIMARY_NAV.map((item) => {
-            const active = isNavItemActive(item);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNavItemClick(item)}
-                className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-saffron text-white font-bold shadow-[0_2px_10px_rgba(234,88,12,0.2)]'
-                    : 'text-ink hover:bg-saffron-soft hover:text-saffron'
-                }`}
-              >
-                {item.id === 'notices'
-                  ? 'Notices & Circulars'
-                  : item.id === 'downloads'
-                    ? 'Downloads & General Info'
-                    : item.id === 'sports-login'
-                      ? 'Sports Department Login'
-                      : item.label}
-              </button>
-            );
-          })}
-
-          {hasActiveOfficialSession && (
-            <div className="pt-3 mt-3 border-t border-line space-y-2">
-              <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-                Active Official Session
+      {/* Tier 2: Official Identity Band + Global Search */}
+      <div className="bg-white border-b border-amber-200/80 hc:bg-[#09090B] hc:border-amber-400">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveNav('home');
+              go('home');
+            }}
+            className="flex items-center gap-3.5 sm:gap-4 text-left group cursor-pointer focus:outline-none min-w-0"
+          >
+            <CircleCrest className="size-14 sm:size-16" />
+            <div className="min-w-0">
+              <p className="text-xs font-medium tracking-wide text-[#E65100] hc:text-amber-300">
+                {lang === 'en'
+                  ? 'Estd. under WB Primary Education Act, 1973'
+                  : 'পশ্চিমবঙ্গ প্রাথমিক শিক্ষা আইন, ১৯৭৩'}
               </p>
-              <div className="grid grid-cols-2 gap-2">
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => go('admin', 'admin')}
-                    className="col-span-2 px-3 py-2.5 rounded-xl text-xs font-bold text-center transition-colors cursor-pointer bg-ochre-deep text-white"
-                  >
-                    Open Admin Console
-                  </button>
-                )}
-                {isSiOfficial && !isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => go('admin', 'si')}
-                    className="col-span-2 px-3 py-2.5 rounded-xl text-xs font-bold text-center transition-colors cursor-pointer bg-ochre-deep text-white"
-                  >
-                    Open DPSC Console
-                  </button>
-                )}
-                {isActiveSubdivisionUser && (
-                  <button
-                    type="button"
-                    onClick={() => go('register')}
-                    className="col-span-2 px-3 py-2.5 rounded-xl text-xs font-bold text-center transition-colors cursor-pointer bg-saffron text-white"
-                  >
-                    Sub-Division Entry Portal
-                  </button>
-                )}
-                {isActiveReportingOfficer && (
-                  <button
-                    type="button"
-                    onClick={() => go('reporting')}
-                    className="px-3 py-2.5 rounded-xl text-xs font-bold text-center transition-colors cursor-pointer bg-surface border border-line text-ochre-deep"
-                  >
-                    Reporting Desk
-                  </button>
-                )}
-                {isActiveJudge && (
-                  <button
-                    type="button"
-                    onClick={() => go('judges')}
-                    className="px-3 py-2.5 rounded-xl text-xs font-bold text-center transition-colors cursor-pointer bg-surface border border-line text-ochre-deep"
-                  >
-                    Judges Desk
-                  </button>
-                )}
-                {isActiveStaff && (
-                  <button
-                    type="button"
-                    onClick={() => go('staff')}
-                    className="px-3 py-2.5 rounded-xl text-xs font-bold text-center transition-colors cursor-pointer bg-surface border border-line text-ochre-deep"
-                  >
-                    Field Staff Desk
-                  </button>
-                )}
-              </div>
+              <p className="font-serif text-lg sm:text-2xl font-bold text-[#1E293B] hc:text-white leading-tight mt-0.5 truncate">
+                {t.councilTitle}
+              </p>
+              <p className="text-xs sm:text-sm text-slate-600 hc:text-amber-200/90 mt-0.5 font-medium truncate">
+                {t.councilSubtitle}
+              </p>
             </div>
-          )}
+          </button>
 
-          <div className="pt-3 mt-2 border-t border-line">
-            <PWAInstallButton compact tone="light" />
+          <form
+            onSubmit={handleGlobalSearch}
+            className="w-full lg:w-[360px] shrink-0"
+            role="search"
+            aria-label="Search portal notices and circulars"
+          >
+            <div className="flex items-center rounded-md border border-amber-300/90 bg-[#FFFBF5] hc:bg-zinc-900 hc:border-amber-400 focus-within:ring-2 focus-within:ring-[#E65100] overflow-hidden transition-shadow">
+              <label htmlFor="header-portal-search" className="sr-only">
+                {t.searchPlaceholder}
+              </label>
+              <div className="pl-3 text-slate-500 hc:text-amber-300">
+                <Search className="size-4" aria-hidden="true" />
+              </div>
+              <input
+                id="header-portal-search"
+                type="search"
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+                placeholder={t.searchPlaceholder}
+                className="w-full bg-transparent px-2.5 py-2.5 text-sm text-[#1E293B] placeholder:text-slate-500 hc:text-white hc:placeholder:text-zinc-400 focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2.5 bg-[#E65100] hover:bg-[#BF360C] text-white hc:bg-amber-400 hc:text-black text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {t.searchButton}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {/* Tier 3: Sticky Saffron Primary Navigation Bar */}
+      <nav
+        aria-label="Primary Navigation"
+        className="sticky top-0 z-40 bg-[#E65100] text-white shadow-sm border-b border-[#BF360C] hc:bg-black hc:border-b-2 hc:border-amber-400"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-12">
+            <div className="hidden lg:flex items-center gap-0.5 w-full overflow-x-auto">
+              {navItems.map((item) => {
+                const active = isActive(item);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNavClick(item)}
+                    className={`relative px-3 py-3 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      active
+                        ? 'text-white bg-[#BF360C] hc:bg-amber-400 hc:text-black'
+                        : 'text-amber-50 hover:text-white hover:bg-[#D84315] hc:text-amber-100 hc:hover:bg-zinc-900 hc:hover:text-amber-300'
+                    }`}
+                  >
+                    {item.label}
+                    {active && (
+                      <span
+                        className="absolute bottom-0 left-0 right-0 h-[3px] bg-[#FFA000] hc:bg-white"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex lg:hidden items-center justify-between w-full">
+              <span className="text-sm font-semibold tracking-wide text-white hc:text-amber-300">
+                {lang === 'en' ? 'Portal Navigation' : 'পোর্টাল মেনু'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileOpen((prev) => !prev)}
+                aria-expanded={mobileOpen}
+                aria-controls="mobile-primary-nav"
+                aria-label="Toggle navigation menu"
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-[#BF360C] hover:bg-[#A62E09] text-white hc:bg-amber-400 hc:text-black text-sm font-medium cursor-pointer"
+              >
+                {mobileOpen ? <X className="size-4" /> : <Menu className="size-4" />}
+                <span>{mobileOpen ? 'Close' : 'Menu'}</span>
+              </button>
+            </div>
           </div>
         </div>
-      )}
+
+        {mobileOpen && (
+          <div
+            id="mobile-primary-nav"
+            className="lg:hidden bg-[#D84315] border-t border-[#BF360C] hc:bg-zinc-950 hc:border-amber-400"
+          >
+            <div className="px-4 py-2 space-y-1">
+              {navItems.map((item) => {
+                const active = isActive(item);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNavClick(item)}
+                    className={`w-full text-left block px-3 py-2.5 rounded text-sm font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#BF360C] text-white hc:bg-amber-400 hc:text-black'
+                        : 'text-amber-50 hover:bg-[#BF360C]/70 hover:text-white hc:text-amber-100 hc:hover:bg-zinc-900'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+              <div className="pt-2 mt-2 border-t border-white/20">
+                <PWAInstallButton compact tone="dark" />
+              </div>
+            </div>
+          </div>
+        )}
+      </nav>
     </header>
   );
 }
 
 const ROUTE_LABELS: Record<AppRoute, string> = {
   home: 'Home',
+  'sports-2026': '42nd Annual Sports 2026',
   register: 'Sub-Division Sports Entry',
   track: 'Track Status',
-  schedule: 'Live Results — Annual Sports 2026',
+  schedule: 'Results & Schedule — Annual Sports 2026',
   guide: 'Rules & Guide',
   staff: 'Staff & Certificate Desk',
   judges: 'Judges Result Entry',
@@ -354,7 +416,7 @@ const ROUTE_LABELS: Record<AppRoute, string> = {
   'verify-coupon': 'Food Coupon QR Verification',
   'verify-certificate': 'Digital Certificate Verification & Download',
   'coupon-sheet-12x18': '12×18" Food Coupon Sheet (25/Sheet)',
-  'authorized-login': 'Sports Department Login',
+  'authorized-login': 'Official Department Login',
   admin: 'Admin Console',
 };
 
@@ -373,24 +435,24 @@ export function PageBackBar({
   const currentLabel = ROUTE_LABELS[activeRoute];
 
   return (
-    <div className="sticky top-[67px] z-30 bg-canvas/95 backdrop-blur-sm border-b border-line no-print">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+    <div className="sticky top-[48px] z-30 bg-[#FFFBF5]/95 backdrop-blur-sm border-b border-amber-200/80 hc:bg-zinc-950 hc:border-amber-400 no-print">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-line text-ochre-deep hover:border-saffron hover:text-saffron text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white border border-amber-200 text-[#1E293B] hover:border-[#E65100] hover:text-[#E65100] hc:bg-black hc:border-amber-400 hc:text-amber-300 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ArrowLeft className="size-4 shrink-0" />
             <span>Back</span>
-            <span className="hidden sm:inline text-ink-muted font-normal">to {prevLabel}</span>
+            <span className="hidden sm:inline text-slate-500 font-normal">to {prevLabel}</span>
           </button>
 
           {previousRoute && previousRoute !== 'home' && (
             <button
               type="button"
               onClick={onGoHome}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium text-ink-muted hover:text-saffron hover:bg-white border border-transparent hover:border-line transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs sm:text-sm font-medium text-slate-600 hover:text-[#E65100] hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               aria-label="Go to Home page"
             >
               <Home className="size-3.5 shrink-0" />
@@ -399,16 +461,16 @@ export function PageBackBar({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 text-xs text-ink-muted truncate">
+        <div className="flex items-center gap-1.5 text-xs text-slate-500 truncate">
           <button
             type="button"
             onClick={onGoHome}
-            className="hover:text-saffron transition-colors cursor-pointer hidden sm:inline"
+            className="hover:text-[#E65100] transition-colors cursor-pointer hidden sm:inline"
           >
             Home
           </button>
-          <span className="hidden sm:inline text-line">/</span>
-          <span className="font-semibold text-ochre-deep truncate">{currentLabel}</span>
+          <span className="hidden sm:inline text-slate-300">/</span>
+          <span className="font-semibold text-[#1E293B] hc:text-white truncate">{currentLabel}</span>
         </div>
       </div>
     </div>
@@ -416,116 +478,199 @@ export function PageBackBar({
 }
 
 export function Footer({
-  activeRoute = 'home',
   onNavigate,
 }: {
   activeRoute?: AppRoute;
   onNavigate: NavHandler;
 }) {
   const { portalConfig } = useFirebase();
-  const go = (route: AppRoute, loginMode?: 'admin' | 'si', nextScheduleTab?: ScheduleTabMode) => {
-    onNavigate(route, undefined, undefined, loginMode, nextScheduleTab);
+  const { lang, visitorCount, openServiceModal } = usePortalUi();
+  const t = PORTAL_TEXT[lang];
+
+  const go = (route: AppRoute) => {
+    onNavigate(route);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
-    <footer className="bg-ochre-deep text-white/80 border-t-[3px] border-saffron no-print">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-14 grid grid-cols-1 md:grid-cols-12 gap-10">
-        <div className="md:col-span-5 space-y-4">
-          <div className="flex items-center gap-3.5">
-            <CircleCrest className="size-12 sm:size-14 ring-gold/70" />
-            <div>
-              <p className="font-display text-lg font-extrabold text-white leading-tight">
-                District Primary School Council
+    <footer
+      id="contact"
+      className="mt-14 bg-[#1E293B] text-slate-200 border-t-2 border-[#E65100] hc:bg-black hc:border-t-2 hc:border-amber-400 scroll-mt-16 no-print"
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">
+          {/* Column 1: Address */}
+          <div className="lg:col-span-5 space-y-4">
+            <div className="flex items-center gap-3.5">
+              <CircleCrest className="size-12" />
+              <div className="min-w-0">
+                <h2 className="font-serif text-lg font-bold text-white leading-snug">
+                  {t.councilTitle}
+                </h2>
+                <p className="text-xs text-amber-200 hc:text-amber-300 mt-0.5">
+                  {t.councilSubtitle}
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-2 space-y-2.5 text-sm text-slate-300 hc:text-zinc-200">
+              <p className="text-xs font-semibold tracking-wide text-[#FFA000] hc:text-amber-300">
+                {t.footerAddressTitle}
               </p>
-              <p className="text-xs font-semibold text-gold mt-0.5">
-                North 24 Parganas · n24pgsdpsc.in
+              <p className="flex items-start gap-2.5 leading-relaxed">
+                <MapPin className="size-4 text-[#FFA000] shrink-0 mt-1" aria-hidden="true" />
+                <span>
+                  Sikshabhaban, 97/97A, K.N.C. Road, Barasat, Kolkata – 700124, North 24 Parganas, West Bengal
+                </span>
+              </p>
+              <p className="flex items-start gap-2.5 text-xs text-slate-300">
+                <Clock className="size-4 text-[#FFA000] shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  Office Hours: Monday – Friday, 10:30 AM to 5:30 PM (Closed on Saturdays, Sundays &amp; WB Govt. Holidays)
+                </span>
               </p>
             </div>
           </div>
-          <p className="text-sm text-white/75 leading-relaxed max-w-sm">
-            Official web portal of the District Primary School Council (DPSC), North 24 Parganas, West Bengal — public notices, circulars, downloadable PDF documents, and Annual Sports 2026 live results.
-          </p>
-          <p className="text-xs text-white/60">
-            4 Sub-Divisions · 57 Official Circles · West Bengal
-          </p>
-        </div>
 
-        <div className="md:col-span-4 space-y-3.5">
-          <h3 className="font-display text-xs font-bold uppercase tracking-widest text-gold">Portal Links</h3>
-          <div className="grid grid-cols-1 gap-y-2.5 text-sm">
-            <button
-              type="button"
-              onClick={() => go('home')}
-              className="text-left hover:text-gold transition-colors cursor-pointer w-fit"
-            >
-              Home
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToHomeSection('notices-board', activeRoute, onNavigate)}
-              className="text-left hover:text-gold transition-colors cursor-pointer w-fit"
-            >
-              Notices &amp; Circulars Board
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToHomeSection('downloads-section', activeRoute, onNavigate)}
-              className="text-left hover:text-gold transition-colors cursor-pointer w-fit"
-            >
-              General Information &amp; Downloads
-            </button>
-            <button
-              type="button"
-              onClick={() => go('schedule', undefined, 'results')}
-              className="text-left hover:text-gold transition-colors cursor-pointer w-fit"
-            >
-              Annual Sports 2026 — Live Results
-            </button>
-            <button
-              type="button"
-              onClick={() => go('authorized-login')}
-              className="text-left text-gold hover:text-amber-200 font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 w-fit pt-1 border-t border-white/10"
-            >
-              <ShieldCheck className="size-3.5 shrink-0" />
-              Sports Department Login
-            </button>
+          {/* Column 2: WB Govt Links */}
+          <div className="lg:col-span-4 space-y-3.5">
+            <h3 className="text-xs font-semibold tracking-wide text-[#FFA000] hc:text-amber-300">
+              {t.footerLinksTitle}
+            </h3>
+            <ul className="space-y-2.5 text-sm">
+              {WB_GOVT_LINKS.map((link) => (
+                <li key={link.href}>
+                  <a
+                    href={link.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-slate-200 hover:text-amber-300 transition-colors"
+                  >
+                    <span>{link.label}</span>
+                    <ExternalLink className="size-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+
+            <div className="pt-3 border-t border-slate-700/80 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-300">
+              <button
+                type="button"
+                onClick={() => openServiceModal('circles')}
+                className="hover:text-amber-300 underline-offset-4 hover:underline cursor-pointer"
+              >
+                {lang === 'en' ? 'CLRC Directory' : 'চক্র ডিরেক্টরি'}
+              </button>
+              <span className="text-slate-600" aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => openServiceModal('rti')}
+                className="hover:text-amber-300 underline-offset-4 hover:underline cursor-pointer"
+              >
+                {lang === 'en' ? 'RTI Section 4(1)(b)' : 'আরটিআই প্রকাশনা'}
+              </button>
+              <span className="text-slate-600" aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => openServiceModal('gallery')}
+                className="hover:text-amber-300 underline-offset-4 hover:underline cursor-pointer"
+              >
+                {lang === 'en' ? 'Photo Gallery' : 'ফটো গ্যালারি'}
+              </button>
+              <span className="text-slate-600" aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => go('sports-2026')}
+                className="text-amber-200 hover:text-amber-300 font-semibold underline-offset-4 hover:underline cursor-pointer"
+              >
+                {lang === 'en' ? '42nd Sports 2026' : '৪২তম ক্রীড়া ২০২৬'}
+              </button>
+            </div>
+          </div>
+
+          {/* Column 3: Helpline & Grievance */}
+          <div className="lg:col-span-3 space-y-3.5">
+            <h3 className="text-xs font-semibold tracking-wide text-[#FFA000] hc:text-amber-300">
+              {t.footerHelplineTitle}
+            </h3>
+            <div className="space-y-2.5 text-sm text-slate-200">
+              <p className="flex items-center gap-2.5 font-mono text-xs sm:text-sm tabular-nums">
+                <Phone className="size-4 text-[#FFA000] shrink-0" aria-hidden="true" />
+                <span>033-2552-3194 / 3195</span>
+              </p>
+              <p className="flex items-center gap-2.5 text-xs sm:text-sm">
+                <Mail className="size-4 text-[#FFA000] shrink-0" aria-hidden="true" />
+                <a
+                  href="mailto:dpscn24pgs@wb.gov.in"
+                  className="hover:text-amber-300 transition-colors break-all"
+                >
+                  dpscn24pgs@wb.gov.in
+                </a>
+              </p>
+              <p className="text-xs text-slate-300 leading-relaxed pt-1">
+                Pension &amp; GPF Helpdesk: Tuesdays &amp; Thursdays, 11:30 AM – 4:00 PM at Room No. 108, Sikshabhaban.
+              </p>
+            </div>
+
+            <div className="pt-2 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => openServiceModal('grievance')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-[#E65100] hover:bg-[#FF6F00] text-white hc:bg-amber-400 hc:text-black text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <MessageSquareWarning className="size-4 shrink-0" aria-hidden="true" />
+                <span>{lang === 'en' ? 'Lodge Online Grievance' : 'অনলাইন অভিযোগ নথিভুক্ত করুন'}</span>
+              </button>
+
+              {portalConfig.appDownloadEnabled !== false &&
+                (portalConfig.appDownloadUrl || OFFICIAL_ANDROID_APP_URL) && (
+                  <div>
+                    <a
+                      href={(portalConfig.appDownloadUrl || OFFICIAL_ANDROID_APP_URL).trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 hover:text-emerald-200 transition-colors"
+                    >
+                      <Smartphone className="size-3.5 shrink-0" />
+                      <span>
+                        DPSC Android App
+                        {portalConfig.appDownloadVersion ? ` (${portalConfig.appDownloadVersion})` : ''}
+                      </span>
+                      <ExternalLink className="size-3 shrink-0" />
+                    </a>
+                  </div>
+                )}
+            </div>
           </div>
         </div>
 
-        <div className="md:col-span-3 space-y-3.5">
-          <h3 className="font-display text-xs font-bold uppercase tracking-widest text-gold">
-            Sub-Divisions
-          </h3>
-          <p className="text-sm text-white/85 leading-relaxed">
-            Barasat · Barrackpore · Basirhat · Bongaon
-          </p>
-          <p className="text-xs text-white/60 leading-relaxed">
-            Serving primary schools, teachers, and students across all 57 official Circles under North 24 Parganas DPSC.
-          </p>
-          {portalConfig.appDownloadEnabled !== false && (portalConfig.appDownloadUrl || OFFICIAL_ANDROID_APP_URL) && (
-            <a
-              href={(portalConfig.appDownloadUrl || OFFICIAL_ANDROID_APP_URL).trim()}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold transition-colors mt-1"
-            >
-              <Smartphone className="size-3.5 shrink-0" />
-              <span>
-                DPSC Android App{portalConfig.appDownloadVersion ? ` (${portalConfig.appDownloadVersion})` : ''}
-              </span>
-              <ExternalLink className="size-3 shrink-0 opacity-85" />
-            </a>
-          )}
-        </div>
-      </div>
+        {/* Bottom Copyright & Visitor Counter */}
+        <div className="mt-10 pt-6 border-t border-slate-700/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-300">
+          <div className="space-y-1">
+            <p>{t.copyright}</p>
+            <p className="text-slate-400">
+              GIGW Compliant Public Information Portal
+              {portalConfig.websiteDesigner ? ` · Designed by ${portalConfig.websiteDesigner}` : ''}
+            </p>
+          </div>
 
-      <div className="border-t border-white/10">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-white/60">
-          <span>© 2026 District Primary School Council (DPSC), North 24 Parganas · n24pgsdpsc.in</span>
-          {portalConfig.websiteDesigner && (
-            <span>Website Designed by {portalConfig.websiteDesigner}</span>
-          )}
+          <div className="flex flex-wrap items-center gap-4 shrink-0">
+            <div className="flex items-center gap-2 text-xs">
+              <span className="text-slate-400">{t.visitorCounter}:</span>
+              <span className="font-mono font-semibold text-amber-200 tabular-nums">
+                {visitorCount.toLocaleString('en-IN')}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              aria-label="Scroll back to top"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-slate-600 hover:border-amber-400 text-slate-200 hover:text-amber-300 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <ArrowUp className="size-3.5" aria-hidden="true" />
+              <span>{lang === 'en' ? 'Top' : 'উপরে'}</span>
+            </button>
+          </div>
         </div>
       </div>
     </footer>

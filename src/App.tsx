@@ -3,7 +3,9 @@ import { AdminLoginModal } from './components/AdminLoginModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer, Header, PageBackBar } from './components/Layout';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PortalModals } from './components/PortalModalsWrapper';
 import { FirebaseProvider, useFirebase } from './context/FirebaseContext';
+import { PortalUiProvider } from './context/PortalUiContext';
 import { ToastProvider } from './context/ToastContext';
 import { AdminConsolePage } from './pages/AdminConsolePage';
 import { AuthorizedLoginPage } from './pages/AuthorizedLoginPage';
@@ -16,11 +18,12 @@ import { JudgePortalPage } from './pages/JudgePortalPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ReportingPortalPage } from './pages/ReportingPortalPage';
 import { ScheduleResultsPage, type ScheduleTabMode } from './pages/ScheduleResultsPage';
+import { Sports2026Page } from './pages/Sports2026Page';
 import { StaffPortalPage } from './pages/StaffPortalPage';
 import { TrackPage } from './pages/TrackPage';
 import type { AppRoute, PanchayatId } from './types/sports';
 
-const VALID_ROUTES: AppRoute[] = ['home', 'register', 'track', 'schedule', 'guide', 'staff', 'judges', 'reporting', 'verify-coupon', 'verify-certificate', 'coupon-sheet-12x18', 'authorized-login', 'admin'];
+const VALID_ROUTES: AppRoute[] = ['home', 'sports-2026', 'register', 'track', 'schedule', 'guide', 'staff', 'judges', 'reporting', 'verify-coupon', 'verify-certificate', 'coupon-sheet-12x18', 'authorized-login', 'admin'];
 
 function isAdminHashLocation(): { isAdminTrigger: boolean; loginMode: 'admin' | 'si' } {
   if (typeof window === 'undefined') return { isAdminTrigger: false, loginMode: 'admin' };
@@ -90,6 +93,14 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
   if (hashClean === 'tally') {
     return { route: 'schedule', loginMode: 'admin', scheduleTab: 'tally' };
   }
+  if (
+    hashClean === 'sports-2026' ||
+    hashClean === 'sports2026' ||
+    hashClean === 'sports' ||
+    hashClean === 'annual-sports-2026'
+  ) {
+    return { route: 'sports-2026', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
   if (VALID_ROUTES.includes(hashClean as AppRoute)) {
     return { route: hashClean as AppRoute, loginMode: 'admin', scheduleTab: 'schedule' };
   }
@@ -130,6 +141,14 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
   }
   if (pathClean === 'result' || pathClean === 'results' || pathClean === 'live-results') {
     return { route: 'schedule', loginMode: 'admin', scheduleTab: 'results' };
+  }
+  if (
+    pathClean === 'sports-2026' ||
+    pathClean === 'sports2026' ||
+    pathClean === 'sports' ||
+    pathClean === 'annual-sports-2026'
+  ) {
+    return { route: 'sports-2026', loginMode: 'admin', scheduleTab: 'schedule' };
   }
   if (VALID_ROUTES.includes(pathClean as AppRoute)) {
     return { route: pathClean as AppRoute, loginMode: 'admin', scheduleTab: 'schedule' };
@@ -401,8 +420,9 @@ function AppShell() {
           onGoHome={() => handleNavigate('home')}
         />
       )}
-      <main className="flex-1 w-full min-w-0">
+      <main id="main-content" className="flex-1 w-full min-w-0">
         {activeRoute === 'home' && <HomePage onNavigate={handleNavigate} />}
+        {activeRoute === 'sports-2026' && <Sports2026Page onNavigate={handleNavigate} />}
         {activeRoute === 'register' && (
           <RegisterPage initialPanchayatId={preselectedPanchayatId} onNavigate={handleNavigate} />
         )}
@@ -441,6 +461,7 @@ function AppShell() {
           onOpenSchedule={() => handleNavigate('schedule', undefined, undefined, undefined, 'results')}
         />
       )}
+      <PortalModals />
       <AdminLoginModal
         open={adminModalOpen && !hasAdminConsoleAccess}
         initialMode={adminLoginMode}
@@ -455,9 +476,11 @@ export default function App() {
   return (
     <ErrorBoundary>
       <FirebaseProvider>
-        <ToastProvider>
-          <AppShell />
-        </ToastProvider>
+        <PortalUiProvider>
+          <ToastProvider>
+            <AppShell />
+          </ToastProvider>
+        </PortalUiProvider>
       </FirebaseProvider>
     </ErrorBoundary>
   );

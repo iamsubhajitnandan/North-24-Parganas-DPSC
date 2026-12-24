@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   BellRing,
   CheckCircle2,
   Clock,
@@ -23,10 +25,12 @@ import {
   ShieldCheck,
   Smartphone,
   Trash2,
+  Trophy,
   Unlock,
   UserPlus,
   Users,
 } from 'lucide-react';
+import dpscSportsArchiveImg from '../assets/images/dpsc_sports_archive_1798128632977.jpg';
 import {
   collection,
   deleteDoc,
@@ -193,12 +197,15 @@ export function AdminConsolePage({
     clearAuthError,
   } = useFirebase();
 
+  const [insideSports2026, setInsideSports2026] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>(() => {
     try {
       const target = sessionStorage.getItem('n24p_admin_target_tab') as AdminTab | null;
       if (target) {
         sessionStorage.removeItem('n24p_admin_target_tab');
-        return target;
+        if (target !== 'dpsc_notices' && target !== 'dignitaries') {
+          return target;
+        }
       }
     } catch {
       // ignore storage errors
@@ -375,6 +382,8 @@ export function AdminConsolePage({
 
   useEffect(() => {
     if ((activeTab === 'admins' || activeTab === 'activity') && !isAdmin) {
+      setActiveTab('overview');
+    } else if (activeTab === 'dpsc_notices' || activeTab === 'dignitaries') {
       setActiveTab('overview');
     }
   }, [activeTab, isAdmin]);
@@ -3342,20 +3351,140 @@ export function AdminConsolePage({
     );
   }
 
+  if (!insideSports2026) {
+    const pendingJudgeAlerts = judgeSubmissions.filter((s) => s.status === 'pending');
+    return (
+      <div className="mx-auto max-w-4xl w-full min-w-0 px-4 sm:px-6 py-10 sm:py-16 space-y-8">
+        {/* Direct Admin Menu Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-line">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-saffron">
+              North 24 Parganas DPSC · {isSiOfficial ? 'DPSC Official Menu' : 'Admin Menu'}
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ochre-deep mt-0.5">
+              Administrative Console
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => void signOutUser()}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-red-200 bg-white text-xs font-bold text-red-700 hover:bg-red-50 whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
+          >
+            <LogOut className="size-3.5" />
+            Logout
+          </button>
+        </div>
+
+        {/* Direct Admin Menu: ONLY Sports 2026 */}
+        <div className="grid grid-cols-1 max-w-2xl">
+          <div className="saffron-card rounded-2xl overflow-hidden bg-white border border-line">
+            <div className="relative h-44 sm:h-52 bg-ochre-dark overflow-hidden">
+              <img
+                src={dpscSportsArchiveImg}
+                alt="42nd Annual Sports 2026 athletics track archive"
+                className="w-full h-full object-cover object-center opacity-70"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-[#180b04]/95 via-[#261207]/55 to-transparent"
+              />
+              <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 text-white space-y-1">
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-gold inline-flex items-center gap-1.5">
+                  <Trophy className="size-3.5 shrink-0" />
+                  42nd Annual District Sports · Concluded
+                </p>
+                <h2 className="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
+                  Sports 2026
+                </h2>
+              </div>
+            </div>
+
+            <div className="p-6 sm:p-7 space-y-5">
+              <p className="text-sm text-ink-muted leading-relaxed">
+                All sports modules — registrations, reporting desk, room &amp; food arrangements, judges, results, live ground controls, PDF sheets, and certificates — are organized inside this workspace for archive reference and reuse in 2027.
+              </p>
+
+              <dl className="grid grid-cols-3 gap-4 py-4 border-y border-line">
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Batches
+                  </dt>
+                  <dd className="font-mono text-xl font-extrabold text-ochre-deep tabular-nums mt-0.5">
+                    {loadingDb ? '—' : registrations.length}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Participants
+                  </dt>
+                  <dd className="font-mono text-xl font-extrabold text-ochre-deep tabular-nums mt-0.5">
+                    {loadingDb ? '—' : students.length}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Results
+                  </dt>
+                  <dd className="font-mono text-xl font-extrabold text-saffron tabular-nums mt-0.5">
+                    {loadingDb ? '—' : allResults.length}
+                  </dd>
+                </div>
+              </dl>
+
+              {pendingJudgeAlerts.length > 0 && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
+                  <p className="text-xs font-bold text-amber-950">
+                    {pendingJudgeAlerts.length} judge result submission(s) awaiting review inside Sports 2026.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInsideSports2026(true);
+                      setReviewModalSubmissionId(pendingJudgeAlerts[0].id);
+                    }}
+                    className="text-xs font-extrabold text-amber-900 underline whitespace-nowrap cursor-pointer"
+                  >
+                    Review
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setInsideSports2026(true)}
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-saffron hover:bg-saffron-hover text-white text-sm font-bold shadow-[0_6px_18px_rgba(234,88,12,0.28)] transition-colors cursor-pointer"
+              >
+                <span>Open Sports 2026 Workspace</span>
+                <ArrowRight className="size-4 shrink-0" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-7xl w-full min-w-0 px-3 sm:px-6 py-6 sm:py-8 space-y-6">
       {/* Top Admin Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-line min-w-0">
-        <div>
-          <p className="text-xs font-semibold text-saffron">
-            {portalConfig.circleName} 42nd Annual Sports 2026 /{' '}
-            {isSiOfficial ? 'DPSC Official Console' : 'District Admin Console'}
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            onClick={() => setInsideSports2026(false)}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-saffron hover:text-saffron-hover transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="size-3.5 shrink-0" />
+            Back to Admin Menu
+          </button>
+          <p className="text-xs font-semibold text-ink-muted">
+            Admin Menu / <span className="text-saffron">Sports 2026</span> · Preserved for 2027 reuse
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ochre-deep">
-            {isSiOfficial ? 'North 24 Parganas DPSC Official Console' : 'District Sports Management Console'}
+            {isSiOfficial ? 'Sports 2026 — DPSC Official Console' : 'Sports 2026 — Management Workspace'}
           </h1>
           {isSiOfficial && (
-            <p className="text-xs text-ink-muted mt-1">
+            <p className="text-xs text-ink-muted">
               North 24 Parganas District Primary School Council · 42nd Annual Sports 2026
             </p>
           )}
@@ -3586,7 +3715,6 @@ export function AdminConsolePage({
             },
             { id: 'clashes', label: 'Track vs Jump Clash' },
             ...(isAdmin ? [{ id: 'activity' as AdminTab, label: `Activity Logs (${activityLogs.length})` }] : []),
-            { id: 'dpsc_notices', label: `Manage Notices & Info (${adminDpscNotices.length})` },
             { id: 'notices', label: `Live Notices (${adminLiveNotices.filter((n) => n.active).length})` },
             { id: 'pdfs', label: 'PDFs & Certificates' },
             {
@@ -3597,7 +3725,6 @@ export function AdminConsolePage({
                   : `Judges (${judgeAccounts.filter((j) => j.active).length})`,
             },
             { id: 'results', label: `Results (${allResults.length})` },
-            { id: 'dignitaries', label: `Dignitaries (${homeDignitaries.filter((d) => d.active).length})` },
             { id: 'committee', label: `Committee (${portalConfig.committeeMembers.length})` },
             { id: 'staff', label: isSiOfficial ? 'Ground Monitor' : 'Staff & Cert Desk' },
             {
@@ -3623,7 +3750,7 @@ export function AdminConsolePage({
                       ? 'bg-saffron text-white hover:bg-saffron-hover'
                       : tab.id === 'app_download'
                         ? 'bg-emerald-50 text-emerald-900 border border-emerald-300 hover:bg-emerald-100'
-                        : tab.id === 'id_cards' || tab.id === 'arrangements' || tab.id === 'reporting_day' || tab.id === 'dpsc_notices'
+                        : tab.id === 'id_cards' || tab.id === 'arrangements' || tab.id === 'reporting_day'
                           ? 'bg-saffron-soft text-ochre-deep border border-saffron/40 hover:bg-saffron/20'
                           : 'text-ink-muted hover:text-ink hover:bg-white'
             }`}
@@ -5099,24 +5226,6 @@ export function AdminConsolePage({
           {/* TAB 7: COMMITTEE & WEBSITE DESIGNER */}
           {activeTab === 'committee' && (
             <div className="space-y-6">
-              <div className="saffron-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-saffron-soft/50 border-saffron/30">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-saffron">
-                    Home Page Dignitary Photos
-                  </p>
-                  <p className="text-sm font-bold text-ochre-deep mt-0.5">
-                    Want to upload Official Dignitary Names &amp; Portraits (Chief Minister, Education Minister, DPSC Chairman)?
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('dignitaries')}
-                  className="px-4 py-2 rounded-xl bg-saffron text-white text-xs font-bold hover:bg-saffron-hover whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Open Home Dignitaries Uploader ({homeDignitaries.length}) →
-                </button>
-              </div>
-
               <div className="bg-white border border-line rounded-xl p-6 space-y-4">
                 <div>
                   <h2 className="font-display text-lg font-bold text-ochre-deep">

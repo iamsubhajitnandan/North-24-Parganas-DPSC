@@ -11,6 +11,7 @@ import {
   judgeLoginIdToAuthEmail,
   reportingLoginIdToAuthEmail,
   subdivisionLoginIdToAuthEmail,
+  verifierLoginIdToAuthEmail,
 } from '../data/defaults';
 import { OperationType } from '../types/sports';
 
@@ -22,6 +23,7 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 const JUDGE_PROVISION_APP_NAME = 'judge-account-provisioner';
 const REPORTING_PROVISION_APP_NAME = 'reporting-account-provisioner';
+const VERIFIER_PROVISION_APP_NAME = 'counseling-verifier-provisioner';
 const SUBDIVISION_PROVISION_APP_NAME = 'Secondary';
 
 /**
@@ -93,6 +95,34 @@ export async function createSubdivisionAuthAccount(
   const secondaryApp = existingApp ?? initializeApp(firebaseConfig, SUBDIVISION_PROVISION_APP_NAME);
   const secondaryAuth = getAuth(secondaryApp);
   const syntheticAuthEmail = subdivisionLoginIdToAuthEmail(userId);
+
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, syntheticAuthEmail, password);
+    const uid = cred.user.uid;
+    await firebaseSignOut(secondaryAuth);
+    return { uid };
+  } catch (err) {
+    try {
+      await firebaseSignOut(secondaryAuth);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
+  }
+}
+
+/**
+ * Provisions a Counseling Verification Desk officer account via a secondary
+ * Firebase App instance so the Admin remains signed in while issuing logins.
+ */
+export async function createCounselingVerifierAuthAccount(
+  loginId: string,
+  password: string
+): Promise<{ uid: string }> {
+  const existingApp = getApps().find((a) => a.name === VERIFIER_PROVISION_APP_NAME);
+  const secondaryApp = existingApp ?? initializeApp(firebaseConfig, VERIFIER_PROVISION_APP_NAME);
+  const secondaryAuth = getAuth(secondaryApp);
+  const syntheticAuthEmail = verifierLoginIdToAuthEmail(loginId);
 
   try {
     const cred = await createUserWithEmailAndPassword(secondaryAuth, syntheticAuthEmail, password);

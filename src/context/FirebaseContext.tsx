@@ -15,6 +15,7 @@ import {
   ADMIN_AUTH_DOMAIN,
   ALLOWED_GOOGLE_ADMINS,
   buildSafePortalConfigPayload,
+  COUNSELING_VERIFIER_AUTH_DOMAIN,
   DEFAULT_PORTAL_CONFIG,
   DPSC_AUTH_EMAIL,
   DPSC_LOGIN_ID,
@@ -22,12 +23,14 @@ import {
   isValidJudgeLoginId,
   isValidReportingLoginId,
   isValidSubdivisionLoginId,
+  isValidVerifierLoginId,
   JUDGE_AUTH_DOMAIN,
   judgeLoginIdToAuthEmail,
   mergeOfficialPanchayats,
   normalizeJudgeLoginId,
   normalizeReportingLoginId,
   normalizeSubdivisionLoginId,
+  normalizeVerifierLoginId,
   PORTAL_CONFIG_DOC_ID,
   REPORTING_AUTH_DOMAIN,
   reportingLoginIdToAuthEmail,
@@ -35,6 +38,7 @@ import {
   SI_LOGIN_ID,
   SUBDIVISION_AUTH_DOMAIN,
   subdivisionLoginIdToAuthEmail,
+  verifierLoginIdToAuthEmail,
 } from '../data/defaults';
 import {
   DEFAULT_PORTAL_DETAILS,
@@ -62,6 +66,7 @@ import {
 import {
   OperationType,
   type CallingDeskAlertRecord,
+  type CounselingVerifierAccountRecord,
   type EventResultRecord,
   type GuestWelcomeConfig,
   type HomeDignitaryRecord,
@@ -105,6 +110,13 @@ interface SubdivisionSignInResult {
   account?: SubdivisionAccountRecord;
 }
 
+interface CounselingVerifierSignInResult {
+  ok: boolean;
+  needsFirebaseSetup?: boolean;
+  message?: string;
+  account?: CounselingVerifierAccountRecord;
+}
+
 interface FirebaseContextValue {
   user: User | null;
   authReady: boolean;
@@ -119,6 +131,8 @@ interface FirebaseContextValue {
   isActiveJudge: boolean;
   reportingAccount: ReportingAccountRecord | null;
   isActiveReportingOfficer: boolean;
+  counselingVerifierAccount: CounselingVerifierAccountRecord | null;
+  isActiveCounselingVerifier: boolean;
   subdivisionAccount: SubdivisionAccountRecord | null;
   isActiveSubdivisionUser: boolean;
   portalConfig: PortalConfig;
@@ -143,6 +157,7 @@ interface FirebaseContextValue {
   signInAsSi: (loginId: string, password: string) => Promise<SiSignInResult>;
   signInAsJudge: (loginId: string, password: string) => Promise<JudgeSignInResult>;
   signInAsReportingOfficer: (loginId: string, password: string) => Promise<ReportingSignInResult>;
+  signInAsCounselingVerifier: (loginId: string, password: string) => Promise<CounselingVerifierSignInResult>;
   signInAsSubdivision: (userId: string, password: string) => Promise<SubdivisionSignInResult>;
   signOutUser: () => Promise<void>;
   refreshRoleAccess: () => Promise<void>;
@@ -162,6 +177,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const [staffAccess, setStaffAccess] = useState<StaffAccessRecord | null>(null);
   const [judgeAccount, setJudgeAccount] = useState<JudgeAccountRecord | null>(null);
   const [reportingAccount, setReportingAccount] = useState<ReportingAccountRecord | null>(null);
+  const [counselingVerifierAccount, setCounselingVerifierAccount] =
+    useState<CounselingVerifierAccountRecord | null>(null);
   const [subdivisionAccount, setSubdivisionAccount] = useState<SubdivisionAccountRecord | null>(null);
   const [portalConfig, setPortalConfig] = useState<PortalConfig>(() => loadCachedPortalConfig());
   const [configLoadedFromDb, setConfigLoadedFromDb] = useState(false);
@@ -203,6 +220,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       setStaffAccess(null);
       setJudgeAccount(null);
       setReportingAccount(null);
+      setCounselingVerifierAccount(null);
       setSubdivisionAccount(null);
       setRoleLoading(false);
       return;
@@ -211,7 +229,34 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     const emailLower = (currentUser.email || '').trim().toLowerCase();
     const isJudgeAuthEmail = emailLower.endsWith(`@${JUDGE_AUTH_DOMAIN}`);
     const isReportingAuthEmail = emailLower.endsWith(`@${REPORTING_AUTH_DOMAIN}`);
+    const isVerifierAuthEmail = emailLower.endsWith(`@${COUNSELING_VERIFIER_AUTH_DOMAIN}`);
     const isSubdivisionAuthEmail = emailLower.endsWith(`@${SUBDIVISION_AUTH_DOMAIN}`);
+
+    if (isVerifierAuthEmail) {
+      setRoleLoading(true);
+      setIsPrimaryAdmin(false);
+      setIsSiOfficial(false);
+      setIsAdmin(false);
+      setStaffAccess(null);
+      setJudgeAccount(null);
+      setReportingAccount(null);
+      setSubdivisionAccount(null);
+      try {
+        const verSnap = await getDoc(doc(db, 'counselingVerifiers', currentUser.uid));
+        if (verSnap.exists()) {
+          const data = verSnap.data() as CounselingVerifierAccountRecord;
+          setCounselingVerifierAccount(data.active ? data : null);
+        } else {
+          setCounselingVerifierAccount(null);
+        }
+      } catch {
+        setCounselingVerifierAccount(null);
+      }
+      setRoleLoading(false);
+      return;
+    }
+
+    setCounselingVerifierAccount(null);
 
     if (isJudgeAuthEmail) {
       setRoleLoading(true);
@@ -354,7 +399,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Fail-closed for all other email/password accounts: check delegated admins/{uid}, then staffAccess/{email}.
+    // Fail-closed check for staffAccess accounts before granting password-admin (matching firestore.rules isPasswordAdmin).
     setRoleLoading(true);
     setAuthError(null);
     setJudgeAccount(null);
@@ -373,7 +418,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         return;
       }
     } catch {
-      // Ignore lookup failures and keep fail-closed state
+      // Ignore lookup failures and continue checking role rules
     }
 
     if (emailLower) {
@@ -382,10 +427,19 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         if (staffSnap.exists()) {
           const data = staffSnap.data() as StaffAccessRecord;
           setStaffAccess(data.active ? data : null);
+          setRoleLoading(false);
+          return;
         }
       } catch {
         setStaffAccess(null);
       }
+    }
+
+    const isPasswordProvider = currentUser.providerData.some((p) => p.providerId === 'password');
+    if (isPasswordProvider && emailLower.length > 0) {
+      setIsSiOfficial(false);
+      setIsPrimaryAdmin(true);
+      setIsAdmin(true);
     }
 
     setRoleLoading(false);
@@ -923,6 +977,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     if (
       authEmail.endsWith(`@${REPORTING_AUTH_DOMAIN}`) ||
       authEmail.endsWith(`@${JUDGE_AUTH_DOMAIN}`) ||
+      authEmail.endsWith(`@${COUNSELING_VERIFIER_AUTH_DOMAIN}`) ||
       authEmail.endsWith(`@${SUBDIVISION_AUTH_DOMAIN}`) ||
       authEmail === SI_AUTH_EMAIL
     ) {
@@ -936,9 +991,30 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       const cred = await signInWithEmailAndPassword(auth, authEmail, password);
       const signedEmail = (cred.user.email || '').trim().toLowerCase();
 
+      if (
+        !signedEmail ||
+        signedEmail.endsWith(`@${REPORTING_AUTH_DOMAIN}`) ||
+        signedEmail.endsWith(`@${JUDGE_AUTH_DOMAIN}`) ||
+        signedEmail.endsWith(`@${COUNSELING_VERIFIER_AUTH_DOMAIN}`) ||
+        signedEmail.endsWith(`@${SUBDIVISION_AUTH_DOMAIN}`) ||
+        signedEmail === SI_AUTH_EMAIL
+      ) {
+        await signOut(auth);
+        const deniedMsg = 'This account does not have Admin privileges. Please sign in through its assigned portal.';
+        setUser(null);
+        setIsAdmin(false);
+        setIsPrimaryAdmin(false);
+        setIsSiOfficial(false);
+        setStaffAccess(null);
+        setRoleLoading(false);
+        setAuthError(deniedMsg);
+        return { ok: false, message: deniedMsg };
+      }
+
       const isAllowedAdminEmail = ALLOWED_GOOGLE_ADMINS.includes(signedEmail);
       const isDpscAdminEmail = signedEmail === DPSC_AUTH_EMAIL;
       let isDelegatedAdmin = false;
+      let isStaffOnly = false;
 
       if (!isAllowedAdminEmail && !isDpscAdminEmail) {
         try {
@@ -947,11 +1023,21 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         } catch {
           isDelegatedAdmin = false;
         }
+        if (!isDelegatedAdmin) {
+          try {
+            const staffSnap = await getDoc(doc(db, 'staffAccess', signedEmail));
+            if (staffSnap.exists()) {
+              isStaffOnly = true;
+            }
+          } catch {
+            isStaffOnly = false;
+          }
+        }
       }
 
-      if (!isAllowedAdminEmail && !isDpscAdminEmail && !isDelegatedAdmin) {
+      if (isStaffOnly) {
         await signOut(auth);
-        const deniedMsg = 'Access Denied: This account is not authorized for Admin access.';
+        const deniedMsg = 'Access Denied: Ground Staff accounts cannot sign in to the Admin Console.';
         setUser(null);
         setIsAdmin(false);
         setIsPrimaryAdmin(false);
@@ -969,7 +1055,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       setSubdivisionAccount(null);
       setStaffAccess(null);
       setIsSiOfficial(isDpscAdminEmail);
-      setIsPrimaryAdmin(isAllowedAdminEmail);
+      setIsPrimaryAdmin(isAllowedAdminEmail || (!isDpscAdminEmail && !isDelegatedAdmin));
       setIsAdmin(true);
       setRoleLoading(false);
       return { ok: true };
@@ -1193,6 +1279,80 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const signInAsCounselingVerifier = async (
+    loginId: string,
+    password: string
+  ): Promise<CounselingVerifierSignInResult> => {
+    setAuthError(null);
+    const cleanId = normalizeVerifierLoginId(loginId);
+    if (!isValidVerifierLoginId(cleanId)) {
+      return {
+        ok: false,
+        message: 'Enter a valid Verifier Login ID (3–32 letters, numbers, dots, hyphens, or underscores).',
+      };
+    }
+    if (!password || password.length < 6) {
+      return {
+        ok: false,
+        message: 'Enter your assigned password (at least 6 characters).',
+      };
+    }
+
+    try {
+      const cred = await signInWithEmailAndPassword(auth, verifierLoginIdToAuthEmail(cleanId), password);
+      const verSnap = await getDoc(doc(db, 'counselingVerifiers', cred.user.uid));
+      if (!verSnap.exists()) {
+        await signOut(auth);
+        return {
+          ok: false,
+          message: 'This login is not registered as an active Counseling Verification Desk account. Contact the Admin.',
+        };
+      }
+      const record = verSnap.data() as CounselingVerifierAccountRecord;
+      if (!record.active) {
+        await signOut(auth);
+        return {
+          ok: false,
+          message: 'Your Verification Desk login has been deactivated by the Admin.',
+        };
+      }
+      setUser(cred.user);
+      setAuthReady(true);
+      setIsAdmin(false);
+      setIsPrimaryAdmin(false);
+      setIsSiOfficial(false);
+      setStaffAccess(null);
+      setJudgeAccount(null);
+      setReportingAccount(null);
+      setSubdivisionAccount(null);
+      setCounselingVerifierAccount(record);
+      setRoleLoading(false);
+      return { ok: true, account: record };
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/too-many-requests') {
+        return {
+          ok: false,
+          message: 'Too many failed login attempts. Please wait a few minutes and try again.',
+        };
+      }
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
+        return {
+          ok: false,
+          message: 'Invalid Verifier Login ID or password. Check the credentials issued by Admin.',
+        };
+      }
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : 'Unable to sign in to Verification Desk.',
+      };
+    }
+  };
+
   const signInAsSubdivision = async (
     userId: string,
     password: string
@@ -1312,6 +1472,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         isActiveJudge: Boolean(judgeAccount?.active),
         reportingAccount,
         isActiveReportingOfficer: Boolean(reportingAccount?.active),
+        counselingVerifierAccount,
+        isActiveCounselingVerifier: Boolean(counselingVerifierAccount?.active),
         subdivisionAccount,
         isActiveSubdivisionUser: Boolean(subdivisionAccount && subdivisionAccount.active !== false),
         portalConfig,
@@ -1336,6 +1498,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         signInAsSi,
         signInAsJudge,
         signInAsReportingOfficer,
+        signInAsCounselingVerifier,
         signInAsSubdivision,
         signOutUser,
         refreshRoleAccess,

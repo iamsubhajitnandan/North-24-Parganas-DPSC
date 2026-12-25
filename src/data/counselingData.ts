@@ -4,6 +4,21 @@ export const COUNSELING_STORAGE_KEY = 'dpsc_counseling_state_v2';
 export const COUNSELING_CHANNEL_NAME = 'dpsc_counseling_sync';
 
 export type CandidateStatus = 'waiting' | 'calling' | 'allotted' | 'absent' | 'hold';
+export type VerificationStatus = 'pending' | 'in_progress' | 'verified';
+export type GuardianRelation = 'S/o' | 'D/o' | 'W/o';
+
+export interface QualificationEntry {
+  marksObtained: string;
+  fullMarks: string;
+  percent: string;
+}
+
+export interface VerificationQualifications {
+  madhyamik: QualificationEntry;
+  hs: QualificationEntry;
+  graduation: QualificationEntry;
+  training: QualificationEntry;
+}
 
 export interface CounselingCandidate {
   sl: number;
@@ -16,15 +31,62 @@ export interface CounselingCandidate {
   ews: 'YES' | 'NO';
   score: number;
   rank: number;
+  // Verification & Option Sheet particulars (Sl. No. 1–9)
+  relationType: GuardianRelation;
+  guardianName: string;
+  address: string;
+  contactNo: string;
+  email: string;
+  dob: string;
+  qualifications: VerificationQualifications;
+  // Stage 1: Verification Desk workflow
+  verificationStatus: VerificationStatus;
+  verifiedByUid?: string;
+  verifiedByName?: string;
+  verifiedByDesignation?: string;
+  verifiedAt?: string;
+  verificationRemarks?: string;
+  forwardedToCounseling: boolean;
+  forwardedAt?: string;
+  // Stage 2: Counseling Desk & Appointment Order workflow
   status: CandidateStatus;
   allottedSchoolUdise?: string;
+  allottedSchoolName?: string;
+  allottedSchoolCircle?: string;
+  allottedSchoolBlock?: string;
   allottedAt?: string;
   counselingRefNo?: string;
+  counselingOfficerName?: string;
   appointmentMemoNo?: string;
   appointmentDate?: string;
   appointmentIssuedAt?: string;
   joiningDeadline?: string;
   updatedAt?: string;
+}
+
+export interface CounselingPublicBoardCandidate {
+  sl: number;
+  reg: string;
+  roll: string;
+  name: string;
+  gender: 'MALE' | 'FEMALE';
+  caste: string;
+  pwbd: 'YES' | 'NO';
+  ews: 'YES' | 'NO';
+  score: number;
+  rank: number;
+  verificationStatus: VerificationStatus;
+  forwardedToCounseling: boolean;
+  verifiedByName?: string;
+  verifiedAt?: string;
+  status: CandidateStatus;
+  allottedSchoolUdise?: string;
+  allottedSchoolName?: string;
+  allottedSchoolCircle?: string;
+  allottedSchoolBlock?: string;
+  allottedAt?: string;
+  appointmentIssuedAt?: string;
+  updatedAt: string;
 }
 
 export interface CounselingSchool {
@@ -48,7 +110,7 @@ export interface CounselingSchool {
 export interface CounselingActivityLog {
   id: string;
   timestamp: string;
-  action: 'call' | 'allot' | 'absent' | 'hold' | 'undo' | 'reset' | 'import';
+  action: 'call' | 'allot' | 'absent' | 'hold' | 'undo' | 'reset' | 'import' | 'verify' | 'forward';
   message: string;
 }
 
@@ -64,12 +126,114 @@ export interface CounselingState {
 export const EVENT_META = {
   councilEn: 'NORTH 24 PARGANAS DISTRICT PRIMARY SCHOOL COUNCIL',
   councilBn: 'উত্তর ২৪ পরগনা জেলা প্রাথমিক বিদ্যালয় সংসদ',
+  officeAddress: 'N/7 K.K. MITRA ROAD, BARASAT, KOLKATA-700124',
   title: 'Live Appointment Counseling — Special Education Teacher',
   memoNo: 'Memo No. 8001/Apptt.',
+  wbbpeMemoLine: 'Vide Memo No. 5077(22)/WBBPE/2026/60R-09/25, dated- 18.12.2026 of West Bengal Board of Primary Education',
+  wbbpeMemoShort: '5077(22)/WBBPE/2026/60R-09/25 date 18.12.2026',
+  counselingDateDot: '28.12.2026',
+  counselingDateDash: '28-12-2026',
   dateTime: '28.12.2026, 9:30 AM',
   venue: 'DPSC Office, Barasat',
   portalDomain: 'n24pgsdpsc.in',
 } as const;
+
+export function emptyQualifications(): VerificationQualifications {
+  return {
+    madhyamik: { marksObtained: '', fullMarks: '', percent: '' },
+    hs: { marksObtained: '', fullMarks: '', percent: '' },
+    graduation: { marksObtained: '', fullMarks: '', percent: '' },
+    training: { marksObtained: '', fullMarks: '', percent: '' },
+  };
+}
+
+export function calcPercent(marksObtained: string, fullMarks: string): string {
+  const m = Number.parseFloat(marksObtained.trim());
+  const f = Number.parseFloat(fullMarks.trim());
+  if (!Number.isFinite(m) || !Number.isFinite(f) || f <= 0 || m < 0) return '';
+  return ((m / f) * 100).toFixed(2);
+}
+
+export function candidateDocId(sl: number): string {
+  return `cand-${String(sl).padStart(2, '0')}`;
+}
+
+export function buildPublicBoardDoc(c: CounselingCandidate): CounselingPublicBoardCandidate {
+  return {
+    sl: c.sl,
+    reg: c.reg,
+    roll: c.roll,
+    name: c.name,
+    gender: c.gender,
+    caste: c.caste,
+    pwbd: c.pwbd,
+    ews: c.ews,
+    score: c.score,
+    rank: c.rank,
+    verificationStatus: c.verificationStatus || 'pending',
+    forwardedToCounseling: Boolean(c.forwardedToCounseling),
+    ...(c.verifiedByName ? { verifiedByName: c.verifiedByName } : {}),
+    ...(c.verifiedAt ? { verifiedAt: c.verifiedAt } : {}),
+    status: c.status,
+    ...(c.allottedSchoolUdise ? { allottedSchoolUdise: c.allottedSchoolUdise } : {}),
+    ...(c.allottedSchoolName ? { allottedSchoolName: c.allottedSchoolName } : {}),
+    ...(c.allottedSchoolCircle ? { allottedSchoolCircle: c.allottedSchoolCircle } : {}),
+    ...(c.allottedSchoolBlock ? { allottedSchoolBlock: c.allottedSchoolBlock } : {}),
+    ...(c.allottedAt ? { allottedAt: c.allottedAt } : {}),
+    ...(c.appointmentIssuedAt ? { appointmentIssuedAt: c.appointmentIssuedAt } : {}),
+    updatedAt: c.updatedAt || new Date().toISOString(),
+  };
+}
+
+export function normalizeCandidateRecord(raw: Partial<CounselingCandidate> & { sl: number }): CounselingCandidate {
+  const baseQual = emptyQualifications();
+  const inQual = raw.qualifications;
+  return {
+    sl: raw.sl,
+    reg: raw.reg || '',
+    roll: raw.roll || '',
+    name: raw.name || '',
+    gender: raw.gender === 'MALE' ? 'MALE' : 'FEMALE',
+    caste: raw.caste || 'GENERAL',
+    pwbd: raw.pwbd === 'YES' ? 'YES' : 'NO',
+    ews: raw.ews === 'YES' ? 'YES' : 'NO',
+    score: typeof raw.score === 'number' ? raw.score : 0,
+    rank: typeof raw.rank === 'number' ? raw.rank : 0,
+    relationType: raw.relationType === 'D/o' || raw.relationType === 'W/o' ? raw.relationType : raw.gender === 'FEMALE' ? 'D/o' : 'S/o',
+    guardianName: raw.guardianName || '',
+    address: raw.address || '',
+    contactNo: raw.contactNo || '',
+    email: raw.email || '',
+    dob: raw.dob || '',
+    qualifications: {
+      madhyamik: { ...baseQual.madhyamik, ...(inQual?.madhyamik || {}) },
+      hs: { ...baseQual.hs, ...(inQual?.hs || {}) },
+      graduation: { ...baseQual.graduation, ...(inQual?.graduation || {}) },
+      training: { ...baseQual.training, ...(inQual?.training || {}) },
+    },
+    verificationStatus: raw.verificationStatus === 'verified' || raw.verificationStatus === 'in_progress' ? raw.verificationStatus : 'pending',
+    verifiedByUid: raw.verifiedByUid,
+    verifiedByName: raw.verifiedByName,
+    verifiedByDesignation: raw.verifiedByDesignation,
+    verifiedAt: raw.verifiedAt,
+    verificationRemarks: raw.verificationRemarks || '',
+    forwardedToCounseling: Boolean(raw.forwardedToCounseling),
+    forwardedAt: raw.forwardedAt,
+    status: raw.status || 'waiting',
+    allottedSchoolUdise: raw.allottedSchoolUdise,
+    allottedSchoolName: raw.allottedSchoolName,
+    allottedSchoolCircle: raw.allottedSchoolCircle,
+    allottedSchoolBlock: raw.allottedSchoolBlock,
+    allottedAt: raw.allottedAt,
+    counselingRefNo: raw.counselingRefNo,
+    counselingOfficerName: raw.counselingOfficerName,
+    appointmentMemoNo: raw.appointmentMemoNo,
+    appointmentDate: raw.appointmentDate,
+    appointmentIssuedAt: raw.appointmentIssuedAt,
+    joiningDeadline: raw.joiningDeadline,
+    updatedAt: raw.updatedAt,
+  };
+}
 
 /** Exact 29 Preloaded Candidates (Memo No. 8001/Apptt.) */
 const RAW_CANDIDATES: Array<{
@@ -149,12 +313,17 @@ export function buildInitialSchools(): CounselingSchool[] {
 }
 
 export function buildInitialCounselingState(): CounselingState {
-  const candidates: CounselingCandidate[] = RAW_CANDIDATES.map((c) => ({
-    ...c,
-    status: c.sl === 1 ? 'calling' : 'waiting',
-  }));
+  const candidates: CounselingCandidate[] = RAW_CANDIDATES.map((c) =>
+    normalizeCandidateRecord({
+      ...c,
+      status: c.sl === 1 ? 'calling' : 'waiting',
+      verificationStatus: 'pending',
+      forwardedToCounseling: false,
+      updatedAt: new Date().toISOString(),
+    })
+  );
   return {
-    version: 2,
+    version: 3,
     activeCandidateSl: 1,
     candidates,
     schools: buildInitialSchools(),
@@ -162,7 +331,7 @@ export function buildInitialCounselingState(): CounselingState {
       id: `init-${Date.now()}`,
       timestamp: new Date().toISOString(),
       action: 'call',
-      message: 'Counseling initialized. Sl No. 1 — RACHAYITA BISWAS is ready to be called.',
+      message: 'Counseling initialized. Verify candidate particulars at Verification Desk before forwarding to Counseling Desk.',
     },
     updatedAt: new Date().toISOString(),
   };
@@ -183,7 +352,10 @@ export function loadCounselingState(): CounselingState {
     ) {
       return buildInitialCounselingState();
     }
-    return parsed as CounselingState;
+    return {
+      ...parsed,
+      candidates: parsed.candidates.map((c) => normalizeCandidateRecord(c)),
+    } as CounselingState;
   } catch {
     return buildInitialCounselingState();
   }
@@ -273,12 +445,21 @@ export function exportAllotmentCsv(
   const headers = [
     'Sl No',
     'Name',
+    'Guardian Relation',
+    'Guardian Name',
+    'Address',
+    'Contact No',
+    'Email',
+    'DOB',
     'Reg No',
     'TET Roll',
     'Caste',
     'Total Score',
     'State Rank',
-    'Status',
+    'Verification Status',
+    'Verified By',
+    'Forwarded To Counseling',
+    'Counseling Status',
     'Allotted School Name',
     'UDISE Code',
     'Block',
@@ -295,16 +476,25 @@ export function exportAllotmentCsv(
       return [
         c.sl,
         c.name,
+        c.relationType,
+        c.guardianName,
+        c.address,
+        c.contactNo,
+        c.email,
+        c.dob,
         c.reg,
         c.roll,
         c.caste,
         c.score.toFixed(3),
         c.rank,
+        (c.verificationStatus || 'pending').toUpperCase(),
+        c.verifiedByName || '',
+        c.forwardedToCounseling ? 'YES' : 'NO',
         c.status.toUpperCase(),
-        sc?.name || '',
-        sc?.udise || '',
-        sc?.block || '',
-        sc?.circle || '',
+        sc?.name || c.allottedSchoolName || '',
+        sc?.udise || c.allottedSchoolUdise || '',
+        sc?.block || c.allottedSchoolBlock || '',
+        sc?.circle || c.allottedSchoolCircle || '',
         c.counselingRefNo || '',
         c.appointmentMemoNo || '',
         c.appointmentDate || '',

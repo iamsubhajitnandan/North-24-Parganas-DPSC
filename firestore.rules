@@ -29,6 +29,11 @@ service cloud.firestore {
         && userEmailLower().matches('^[a-z0-9][a-z0-9_.\\-]{1,31}@reporting\\.n24pdpsc\\.internal$');
     }
 
+    function isVerifierEmail() {
+      return isSignedIn()
+        && userEmailLower().matches('^[a-z0-9][a-z0-9_.\\-]{1,31}@verifiers\\.n24pdpsc\\.internal$');
+    }
+
     function isSubdivisionEmail() {
       return isSignedIn()
         && userEmailLower().matches('^[a-z0-9][a-z0-9_.\\-]{1,31}@n24pgsdpsc\\.local$');
@@ -47,6 +52,7 @@ service cloud.firestore {
         && request.auth.token.email.size() > 0
         && !isJudgeEmail()
         && !isReportingEmail()
+        && !isVerifierEmail()
         && !isSubdivisionEmail()
         && !isSiOfficial();
     }
@@ -2211,6 +2217,216 @@ service cloud.firestore {
         && isValidDpscGrievanceStatus(incoming(), trackingId)
         && incoming().trackingId == existing().trackingId;
       allow delete: if isAdminOrSi() && isValidId(trackingId);
+    }
+
+    // ==================== SPECIAL EDUCATION COUNSELING & VERIFICATION DESK ====================
+    function isActiveCounselingVerifier() {
+      return isVerifierEmail()
+        && exists(/databases/$(database)/documents/counselingVerifiers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/counselingVerifiers/$(request.auth.uid)).data.active == true;
+    }
+
+    function isValidCounselingVerifier(data, uid) {
+      return data.keys().hasAll(['uid', 'loginId', 'authEmail', 'authorityName', 'designation', 'deskLabel', 'active', 'createdByEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'loginId', 'authEmail', 'authorityName', 'designation', 'deskLabel', 'active', 'createdByEmail', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && data.loginId is string && data.loginId.size() >= 3 && data.loginId.size() <= 32
+        && data.authEmail is string && data.authEmail.size() >= 5 && data.authEmail.size() <= 120
+        && data.authorityName is string && data.authorityName.size() >= 2 && data.authorityName.size() <= 120
+        && data.designation is string && data.designation.size() <= 120
+        && data.deskLabel is string && data.deskLabel.size() <= 80
+        && data.active is bool
+        && data.createdByEmail is string && data.createdByEmail.size() <= 120
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidCounselingQualEntry(q) {
+      return q is map
+        && q.keys().hasAll(['marksObtained', 'fullMarks', 'percent'])
+        && q.keys().hasOnly(['marksObtained', 'fullMarks', 'percent'])
+        && q.marksObtained is string && q.marksObtained.size() <= 24
+        && q.fullMarks is string && q.fullMarks.size() <= 24
+        && q.percent is string && q.percent.size() <= 16;
+    }
+
+    function isValidCounselingCandidate(data) {
+      return data.keys().hasAll(['sl', 'reg', 'roll', 'name', 'gender', 'caste', 'pwbd', 'ews', 'score', 'rank', 'relationType', 'guardianName', 'address', 'contactNo', 'email', 'dob', 'qualifications', 'verificationStatus', 'forwardedToCounseling', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['sl', 'reg', 'roll', 'name', 'gender', 'caste', 'pwbd', 'ews', 'score', 'rank', 'relationType', 'guardianName', 'address', 'contactNo', 'email', 'dob', 'qualifications', 'verificationStatus', 'verifiedByUid', 'verifiedByName', 'verifiedByDesignation', 'verifiedAt', 'verificationRemarks', 'forwardedToCounseling', 'forwardedAt', 'status', 'allottedSchoolUdise', 'allottedSchoolName', 'allottedSchoolCircle', 'allottedSchoolBlock', 'allottedAt', 'counselingRefNo', 'counselingOfficerName', 'appointmentMemoNo', 'appointmentDate', 'appointmentIssuedAt', 'joiningDeadline', 'updatedAt'])
+        && data.sl is int && data.sl >= 1 && data.sl <= 200
+        && data.reg is string && data.reg.size() <= 40
+        && data.roll is string && data.roll.size() <= 40
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.gender in ['MALE', 'FEMALE']
+        && data.caste is string && data.caste.size() <= 40
+        && data.pwbd in ['YES', 'NO']
+        && data.ews in ['YES', 'NO']
+        && data.score is number && data.score >= 0 && data.score <= 200
+        && data.rank is int && data.rank >= 0 && data.rank <= 50000
+        && data.relationType in ['S/o', 'D/o', 'W/o']
+        && data.guardianName is string && data.guardianName.size() <= 120
+        && data.address is string && data.address.size() <= 360
+        && data.contactNo is string && data.contactNo.size() <= 40
+        && data.email is string && data.email.size() <= 160
+        && data.dob is string && data.dob.size() <= 32
+        && data.qualifications is map
+        && data.qualifications.keys().hasAll(['madhyamik', 'hs', 'graduation', 'training'])
+        && data.qualifications.keys().hasOnly(['madhyamik', 'hs', 'graduation', 'training'])
+        && isValidCounselingQualEntry(data.qualifications.madhyamik)
+        && isValidCounselingQualEntry(data.qualifications.hs)
+        && isValidCounselingQualEntry(data.qualifications.graduation)
+        && isValidCounselingQualEntry(data.qualifications.training)
+        && data.verificationStatus in ['pending', 'in_progress', 'verified']
+        && data.forwardedToCounseling is bool
+        && data.status in ['waiting', 'calling', 'allotted', 'absent', 'hold']
+        && data.updatedAt is string && data.updatedAt.size() <= 64
+        && (!('verifiedByUid' in data) || (data.verifiedByUid is string && data.verifiedByUid.size() <= 128))
+        && (!('verifiedByName' in data) || (data.verifiedByName is string && data.verifiedByName.size() <= 120))
+        && (!('verifiedByDesignation' in data) || (data.verifiedByDesignation is string && data.verifiedByDesignation.size() <= 120))
+        && (!('verifiedAt' in data) || (data.verifiedAt is string && data.verifiedAt.size() <= 64))
+        && (!('verificationRemarks' in data) || (data.verificationRemarks is string && data.verificationRemarks.size() <= 360))
+        && (!('forwardedAt' in data) || (data.forwardedAt is string && data.forwardedAt.size() <= 64))
+        && (!('allottedSchoolUdise' in data) || (data.allottedSchoolUdise is string && data.allottedSchoolUdise.size() <= 40))
+        && (!('allottedSchoolName' in data) || (data.allottedSchoolName is string && data.allottedSchoolName.size() <= 200))
+        && (!('allottedSchoolCircle' in data) || (data.allottedSchoolCircle is string && data.allottedSchoolCircle.size() <= 120))
+        && (!('allottedSchoolBlock' in data) || (data.allottedSchoolBlock is string && data.allottedSchoolBlock.size() <= 120))
+        && (!('allottedAt' in data) || (data.allottedAt is string && data.allottedAt.size() <= 64))
+        && (!('counselingRefNo' in data) || (data.counselingRefNo is string && data.counselingRefNo.size() <= 80))
+        && (!('counselingOfficerName' in data) || (data.counselingOfficerName is string && data.counselingOfficerName.size() <= 120))
+        && (!('appointmentMemoNo' in data) || (data.appointmentMemoNo is string && data.appointmentMemoNo.size() <= 120))
+        && (!('appointmentDate' in data) || (data.appointmentDate is string && data.appointmentDate.size() <= 40))
+        && (!('appointmentIssuedAt' in data) || (data.appointmentIssuedAt is string && data.appointmentIssuedAt.size() <= 64))
+        && (!('joiningDeadline' in data) || (data.joiningDeadline is string && data.joiningDeadline.size() <= 240));
+    }
+
+    function isValidCounselingPublicBoard(data) {
+      return data.keys().hasAll(['sl', 'reg', 'roll', 'name', 'gender', 'caste', 'pwbd', 'ews', 'score', 'rank', 'verificationStatus', 'forwardedToCounseling', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['sl', 'reg', 'roll', 'name', 'gender', 'caste', 'pwbd', 'ews', 'score', 'rank', 'verificationStatus', 'forwardedToCounseling', 'verifiedByName', 'verifiedAt', 'status', 'allottedSchoolUdise', 'allottedSchoolName', 'allottedSchoolCircle', 'allottedSchoolBlock', 'allottedAt', 'appointmentIssuedAt', 'updatedAt'])
+        && data.sl is int && data.sl >= 1 && data.sl <= 200
+        && data.reg is string && data.reg.size() <= 40
+        && data.roll is string && data.roll.size() <= 40
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.gender in ['MALE', 'FEMALE']
+        && data.caste is string && data.caste.size() <= 40
+        && data.pwbd in ['YES', 'NO']
+        && data.ews in ['YES', 'NO']
+        && data.score is number && data.score >= 0 && data.score <= 200
+        && data.rank is int && data.rank >= 0 && data.rank <= 50000
+        && data.verificationStatus in ['pending', 'in_progress', 'verified']
+        && data.forwardedToCounseling is bool
+        && data.status in ['waiting', 'calling', 'allotted', 'absent', 'hold']
+        && data.updatedAt is string && data.updatedAt.size() <= 64
+        && (!('verifiedByName' in data) || (data.verifiedByName is string && data.verifiedByName.size() <= 120))
+        && (!('verifiedAt' in data) || (data.verifiedAt is string && data.verifiedAt.size() <= 64))
+        && (!('allottedSchoolUdise' in data) || (data.allottedSchoolUdise is string && data.allottedSchoolUdise.size() <= 40))
+        && (!('allottedSchoolName' in data) || (data.allottedSchoolName is string && data.allottedSchoolName.size() <= 200))
+        && (!('allottedSchoolCircle' in data) || (data.allottedSchoolCircle is string && data.allottedSchoolCircle.size() <= 120))
+        && (!('allottedSchoolBlock' in data) || (data.allottedSchoolBlock is string && data.allottedSchoolBlock.size() <= 120))
+        && (!('allottedAt' in data) || (data.allottedAt is string && data.allottedAt.size() <= 64))
+        && (!('appointmentIssuedAt' in data) || (data.appointmentIssuedAt is string && data.appointmentIssuedAt.size() <= 64));
+    }
+
+    function isValidCounselingSchool(data) {
+      return data.keys().hasAll(['udise', 'name', 'block', 'circle', 'subDivision', 'medium', 'cwsnEnrolled', 'status'])
+        && data.keys().hasOnly(['udise', 'name', 'block', 'circle', 'subDivision', 'medium', 'cwsnEnrolled', 'originalSrl', 'district', 'vacancy', 'schoolType', 'status', 'allottedToSl', 'allottedToName', 'allottedAt'])
+        && data.udise is string && data.udise.size() >= 1 && data.udise.size() <= 40
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.block is string && data.block.size() <= 120
+        && data.circle is string && data.circle.size() <= 120
+        && data.subDivision is string && data.subDivision.size() <= 120
+        && data.medium is string && data.medium.size() <= 120
+        && data.cwsnEnrolled is int && data.cwsnEnrolled >= 0 && data.cwsnEnrolled <= 10000
+        && data.status in ['available', 'blocked']
+        && (!('originalSrl' in data) || data.originalSrl is int)
+        && (!('district' in data) || (data.district is string && data.district.size() <= 120))
+        && (!('vacancy' in data) || data.vacancy is int)
+        && (!('schoolType' in data) || (data.schoolType is string && data.schoolType.size() <= 80))
+        && (!('allottedToSl' in data) || data.allottedToSl is int)
+        && (!('allottedToName' in data) || (data.allottedToName is string && data.allottedToName.size() <= 120))
+        && (!('allottedAt' in data) || (data.allottedAt is string && data.allottedAt.size() <= 64));
+    }
+
+    function isValidCounselingMeta(data) {
+      return data.keys().hasAll(['seeded', 'updatedAt'])
+        && data.keys().hasOnly(['activeCandidateSl', 'seeded', 'lastEvent', 'updatedAt'])
+        && data.seeded is bool
+        && data.updatedAt is string && data.updatedAt.size() <= 64
+        && (!('activeCandidateSl' in data) || data.activeCandidateSl == null || (data.activeCandidateSl is int && data.activeCandidateSl >= 1 && data.activeCandidateSl <= 200))
+        && (!('lastEvent' in data) || data.lastEvent == null || (
+          data.lastEvent is map
+          && data.lastEvent.keys().hasOnly(['id', 'timestamp', 'action', 'message'])
+        ));
+    }
+
+    match /counselingVerifiers/{verifierUid} {
+      allow get: if isValidId(verifierUid) && (isAdmin() || (isVerifierEmail() && request.auth.uid == verifierUid));
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(verifierUid) && isValidCounselingVerifier(incoming(), verifierUid);
+      allow delete: if isAdmin() && isValidId(verifierUid);
+    }
+
+    match /counselingCandidates/{candidateId} {
+      allow get: if isValidId(candidateId) && (isAdmin() || isActiveCounselingVerifier());
+      allow list: if isAdmin() || isActiveCounselingVerifier();
+      allow create: if isAdmin() && isValidId(candidateId) && isValidCounselingCandidate(incoming());
+      allow update: if isValidId(candidateId)
+        && isValidCounselingCandidate(incoming())
+        && (
+          isAdmin()
+          || (
+            isActiveCounselingVerifier()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'relationType', 'guardianName', 'address', 'contactNo', 'email',
+              'dob', 'roll', 'rank', 'caste', 'qualifications',
+              'verificationStatus', 'verifiedByUid', 'verifiedByName', 'verifiedByDesignation',
+              'verifiedAt', 'verificationRemarks', 'forwardedToCounseling', 'forwardedAt', 'updatedAt'
+            ])
+            && (!('verifiedByUid' in incoming()) || incoming().verifiedByUid == request.auth.uid)
+            && existsAfter(/databases/$(database)/documents/counselingPublicBoard/$(candidateId))
+          )
+        );
+      allow delete: if isAdmin() && isValidId(candidateId);
+    }
+
+    match /counselingPublicBoard/{candidateId} {
+      allow get: if isValidId(candidateId);
+      allow list: if true;
+      allow create, delete: if isAdmin() && isValidId(candidateId) && (request.resource == null || isValidCounselingPublicBoard(incoming()));
+      allow update: if isValidId(candidateId)
+        && isValidCounselingPublicBoard(incoming())
+        && (
+          isAdmin()
+          || (
+            isActiveCounselingVerifier()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'roll', 'rank', 'caste', 'verificationStatus',
+              'forwardedToCounseling', 'verifiedByName', 'verifiedAt', 'updatedAt'
+            ])
+          )
+        );
+    }
+
+    match /counselingSchools/{udise} {
+      allow get: if isValidId(udise);
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidId(udise) && isValidCounselingSchool(incoming());
+      allow delete: if isAdmin() && isValidId(udise);
+    }
+
+    match /counselingMeta/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(docId) && isValidCounselingMeta(incoming());
+      allow update: if isValidId(docId)
+        && isValidCounselingMeta(incoming())
+        && (
+          isAdmin()
+          || (
+            isActiveCounselingVerifier()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastEvent', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(docId);
     }
   }
 }

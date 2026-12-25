@@ -6,17 +6,22 @@ import {
   Award,
   Building2,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
+  CloudUpload,
   Download,
   ExternalLink,
   FileText,
+  KeyRound,
   Lock,
   LogIn,
+  LogOut,
   Maximize2,
   Minimize2,
   PauseCircle,
   RotateCcw,
   Search,
+  ShieldCheck,
   Tv,
   Undo2,
   Upload,
@@ -27,18 +32,35 @@ import {
   X,
 } from 'lucide-react';
 import {
+  collection,
+  doc,
+  onSnapshot,
+  writeBatch,
+} from 'firebase/firestore';
+import {
   CounselingDocumentsModal,
   type CounselingDocTab,
 } from '../components/counseling/CounselingDocumentsModal';
+import {
+  VerificationDeskPanel,
+  type VerificationSavePayload,
+} from '../components/counseling/VerificationDeskPanel';
+import {
+  VerifierAccountsPanel,
+  VerifierLoginModal,
+} from '../components/counseling/VerifierAccountsPanel';
 import { useFirebase } from '../context/FirebaseContext';
 import { ASSET_IMAGES } from '../data/defaults';
 import {
   buildInitialCounselingState,
+  buildPublicBoardDoc,
+  candidateDocId,
   COUNSELING_CHANNEL_NAME,
   COUNSELING_STORAGE_KEY,
   EVENT_META,
   exportAllotmentCsv,
   loadCounselingState,
+  normalizeCandidateRecord,
   parseSchoolsCsv,
   playCounselingChime,
   saveCounselingState,
@@ -46,9 +68,11 @@ import {
   type CandidateStatus,
   type CounselingActivityLog,
   type CounselingCandidate,
+  type CounselingPublicBoardCandidate,
   type CounselingSchool,
   type CounselingState,
 } from '../data/counselingData';
+import { db } from '../lib/firebase';
 import type { AppRoute } from '../types/sports';
 
 const SOUND_PREF_KEY = 'dpsc_counseling_sound_enabled';
@@ -142,9 +166,27 @@ export function CounselingPage({
   onNavigate?: (route: AppRoute) => void;
   onRequestAdminLogin?: () => void;
 }) {
-  const { user, authReady, roleLoading, isAdmin } = useFirebase();
+  const {
+    user,
+    authReady,
+    roleLoading,
+    isAdmin,
+    isActiveCounselingVerifier,
+    counselingVerifierAccount,
+    signOutUser,
+  } = useFirebase();
   const canManage = authReady && !roleLoading && Boolean(user) && isAdmin;
+  const isVerifier = authReady && !roleLoading && Boolean(user) && isActiveCounselingVerifier;
   const isViewOnly = tvMode || !canManage;
+
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'counseling' | 'verification' | 'verifiers'>('counseling');
+  const [verifierLoginOpen, setVerifierLoginOpen] = useState(false);
+  const [verificationCandidateSl, setVerificationCandidateSl] = useState<number>(1);
+  const [savingVerification, setSavingVerification] = useState(false);
+  const [cloudSeeded, setCloudSeeded] = useState(false);
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [seedingCloud, setSeedingCloud] = useState(false);
+  const cloudSeededRef = useRef(false);
 
   const [state, setState] = useState<CounselingState>(() => loadCounselingState());
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
@@ -173,17 +215,32 @@ export function CounselingPage({
   const [csvDraft, setCsvDraft] = useState('');
   const [csvError, setCsvError] = useState('');
 
-  // Dual Counseling Form & Instant Appointment Letter Modal
+  // Official Verification & Option Sheet + Office Memorandum Appointment Order Modal
   const [docModal, setDocModal] = useState<{
     open: boolean;
     tab: CounselingDocTab;
     candidateSl: number | null;
-  }>({ open: false, tab: 'form', candidateSl: null });
+    overrideCandidate?: CounselingCandidate | null;
+  }>({ open: false, tab: 'form', candidateSl: null, overrideCandidate: null });
 
   // BroadcastChannel ref
   const channelRef = useRef<BroadcastChannel | null>(null);
   const lastEventIdRef = useRef<string>(state.lastEvent?.id || '');
   const soundEnabledRef = useRef<boolean>(soundEnabled);
+
+  useEffect(() => {
+    if (tvMode) {
+      setActiveWorkspaceTab('counseling');
+    } else if (isVerifier && !canManage) {
+      setActiveWorkspaceTab('verification');
+    } else if (!canManage && !isVerifier) {
+      setActiveWorkspaceTab('counseling');
+    }
+  }, [tvMode, isVerifier, canManage]);
+
+  useEffect(() => {
+    cloudSeededRef.current = cloudSeeded;
+  }, [cloudSeeded]);
 
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
@@ -248,6 +305,92 @@ export function CounselingPage({
       }
     };
   }, []);
+
+  // Real-time Firestore subscriptions (PII-isolated: public TV reads counselingPublicBoard; Admin & Verifier read counselingCandidates)
+  useEffect(() => {
+    if (!authReady || roleLoading) return;
+    setCloudLoading(true);
+    const hasPiiAccess = Boolean(user && (isAdmin || isActiveCounselingVerifier));
+
+    const unsubMeta = onSnapshot(
+      doc(db, 'counselingMeta', 'main'),
+      (snap) => {
+        if (!snap.exists()) {
+          setCloudSeeded(false);
+          setCloudLoading(false);
+          return;
+        }
+        const data = snap.data() as {
+          seeded?: boolean;
+          activeCandidateSl?: number | null;
+          lastEvent?: CounselingActivityLog | null;
+          updatedAt?: string;
+        };
+        setCloudSeeded(Boolean(data.seeded));
+        if (data.lastEvent?.id && data.lastEvent.id !== lastEventIdRef.current) {
+          lastEventIdRef.current = data.lastEvent.id;
+          if (soundEnabledRef.current) {
+            const act = data.lastEvent.action;
+            if (act === 'call') playCounselingChime('call');
+            else if (act === 'allot') playCounselingChime('allot');
+            else if (act === 'absent') playCounselingChime('absent');
+            else if (act === 'undo') playCounselingChime('undo');
+          }
+        }
+        setState((prev) => ({
+          ...prev,
+          activeCandidateSl:
+            typeof data.activeCandidateSl === 'number'
+              ? data.activeCandidateSl
+              : prev.activeCandidateSl,
+          lastEvent: data.lastEvent ?? prev.lastEvent,
+          updatedAt: data.updatedAt || prev.updatedAt,
+        }));
+        setCloudLoading(false);
+      },
+      () => {
+        setCloudLoading(false);
+      }
+    );
+
+    const unsubSchools = onSnapshot(
+      collection(db, 'counselingSchools'),
+      (snap) => {
+        if (snap.empty) return;
+        const list = sortSchoolsByCircle(
+          snap.docs.map((d) => d.data() as CounselingSchool)
+        );
+        setState((prev) => ({ ...prev, schools: list }));
+      },
+      () => {
+        // Fallback smoothly to local data
+      }
+    );
+
+    const candColName = hasPiiAccess ? 'counselingCandidates' : 'counselingPublicBoard';
+    const unsubCands = onSnapshot(
+      collection(db, candColName),
+      (snap) => {
+        if (snap.empty) return;
+        const list = snap.docs
+          .map((d) => {
+            const raw = d.data() as Partial<CounselingCandidate> & Partial<CounselingPublicBoardCandidate> & { sl: number };
+            return normalizeCandidateRecord(raw);
+          })
+          .sort((a, b) => a.sl - b.sl);
+        setState((prev) => ({ ...prev, candidates: list }));
+      },
+      () => {
+        // Fallback smoothly to local data
+      }
+    );
+
+    return () => {
+      unsubMeta();
+      unsubSchools();
+      unsubCands();
+    };
+  }, [authReady, roleLoading, user, isAdmin, isActiveCounselingVerifier]);
 
   // Fullscreen listener
   useEffect(() => {
@@ -315,6 +458,9 @@ export function CounselingPage({
       else waiting++;
     }
     const pending = waiting + hold;
+    const verifiedCount = state.candidates.filter(
+      (c) => c.forwardedToCounseling || c.verificationStatus === 'verified'
+    ).length;
     const totalSchools = sortedSchools.length;
     const blockedSchools = sortedSchools.filter((s) => s.status === 'blocked').length;
     const availableSchools = totalSchools - blockedSchools;
@@ -325,11 +471,20 @@ export function CounselingPage({
       absent,
       hold,
       lettersIssued,
+      verifiedCount,
       totalSchools,
       availableSchools,
       blockedSchools,
     };
   }, [state.candidates, sortedSchools]);
+
+  const verifiedReadyCandidates = useMemo(
+    () =>
+      [...state.candidates]
+        .filter((c) => c.forwardedToCounseling && c.status !== 'allotted' && c.status !== 'absent')
+        .sort((a, b) => a.sl - b.sl),
+    [state.candidates]
+  );
 
   const activeCandidate: CounselingCandidate | null = useMemo(() => {
     if (state.activeCandidateSl !== null) {
@@ -429,15 +584,225 @@ export function CounselingPage({
     message,
   });
 
-  // Automatically close any admin-only modal if admin privileges are revoked or signed out
+  // Automatically close privileged modals when signed out or unauthorized
   useEffect(() => {
+    if (!canManage && !isVerifier) {
+      setDocModal({ open: false, tab: 'form', candidateSl: null, overrideCandidate: null });
+    }
     if (!canManage) {
-      setDocModal({ open: false, tab: 'form', candidateSl: null });
       setResetModalOpen(false);
       setImportModalOpen(false);
       setSchoolDropdownOpen(false);
     }
-  }, [canManage]);
+  }, [canManage, isVerifier]);
+
+  // Firestore strip-undefined helper so batch writes never fail on optional undefined fields
+  const stripUndefined = <T extends Record<string, unknown>>(obj: T): Record<string, unknown> => {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (v !== undefined) out[k] = v;
+    }
+    return out;
+  };
+
+  const syncCandidateToCloud = async (
+    candidate: CounselingCandidate,
+    extraSchools?: CounselingSchool[],
+    activeSl?: number | null,
+    lastEvent?: CounselingActivityLog | null
+  ) => {
+    if (!cloudSeededRef.current) return;
+    try {
+      const batch = writeBatch(db);
+      const id = candidateDocId(candidate.sl);
+      batch.set(
+        doc(db, 'counselingCandidates', id),
+        stripUndefined(candidate as unknown as Record<string, unknown>)
+      );
+      batch.set(
+        doc(db, 'counselingPublicBoard', id),
+        stripUndefined(buildPublicBoardDoc(candidate) as unknown as Record<string, unknown>)
+      );
+      if (extraSchools && extraSchools.length > 0) {
+        for (const sc of extraSchools) {
+          batch.set(
+            doc(db, 'counselingSchools', sc.udise),
+            stripUndefined(sc as unknown as Record<string, unknown>)
+          );
+        }
+      }
+      if (lastEvent !== undefined || activeSl !== undefined) {
+        const metaUpdate: Record<string, unknown> = {
+          updatedAt: candidate.updatedAt || new Date().toISOString(),
+        };
+        if (lastEvent !== undefined) metaUpdate.lastEvent = lastEvent;
+        if (activeSl !== undefined) metaUpdate.activeCandidateSl = activeSl;
+        batch.update(doc(db, 'counselingMeta', 'main'), metaUpdate);
+      }
+      await batch.commit();
+    } catch (err) {
+      showBanner(
+        `Saved locally. Cloud sync notice: ${err instanceof Error ? err.message : 'Check permissions.'}`,
+        'warn'
+      );
+    }
+  };
+
+  const handleSeedCloudDatabase = async (sourceState?: CounselingState) => {
+    if (!requireAdmin()) return;
+    const base = sourceState || state;
+    setSeedingCloud(true);
+    try {
+      const batch = writeBatch(db);
+      for (const c of base.candidates) {
+        const norm = normalizeCandidateRecord(c);
+        const id = candidateDocId(norm.sl);
+        batch.set(
+          doc(db, 'counselingCandidates', id),
+          stripUndefined(norm as unknown as Record<string, unknown>)
+        );
+        batch.set(
+          doc(db, 'counselingPublicBoard', id),
+          stripUndefined(buildPublicBoardDoc(norm) as unknown as Record<string, unknown>)
+        );
+      }
+      for (const sc of base.schools) {
+        batch.set(
+          doc(db, 'counselingSchools', sc.udise),
+          stripUndefined(sc as unknown as Record<string, unknown>)
+        );
+      }
+      batch.set(doc(db, 'counselingMeta', 'main'), {
+        seeded: true,
+        activeCandidateSl: base.activeCandidateSl ?? 1,
+        lastEvent: base.lastEvent || makeLog('call', 'Live cloud database initialized for Verification & Counseling Desks.'),
+        updatedAt: new Date().toISOString(),
+      });
+      await batch.commit();
+      setCloudSeeded(true);
+      showBanner(
+        `Live Cloud Database synced! All ${base.candidates.length} candidates & ${base.schools.length} schools are now shared live across Verification Desk, Counseling Desk & Big TV.`,
+        'ok'
+      );
+    } catch (err) {
+      showBanner(
+        `Cloud sync failed: ${err instanceof Error ? err.message : 'Check Firestore permissions.'}`,
+        'err'
+      );
+    } finally {
+      setSeedingCloud(false);
+    }
+  };
+
+  const handleSaveVerification = async (payload: VerificationSavePayload): Promise<boolean> => {
+    if (!canManage && !isVerifier) {
+      showBanner('Access restricted: Only Admin or Verification Desk officer can save verification.', 'err');
+      return false;
+    }
+    const current = state.candidates.find((c) => c.sl === payload.sl);
+    if (!current) return false;
+
+    setSavingVerification(true);
+    const nowIso = new Date().toISOString();
+    const isNowVerified = payload.forwardToCounseling || current.forwardedToCounseling;
+    const updated: CounselingCandidate = {
+      ...current,
+      ...payload.patch,
+      verificationStatus: isNowVerified ? 'verified' : 'in_progress',
+      verifiedByUid: user?.uid || current.verifiedByUid,
+      verifiedByName: payload.patch.verifiedByName || current.verifiedByName,
+      verifiedByDesignation: payload.patch.verifiedByDesignation || current.verifiedByDesignation,
+      verifiedAt: isNowVerified ? nowIso : current.verifiedAt,
+      forwardedToCounseling: isNowVerified,
+      forwardedAt: payload.forwardToCounseling ? nowIso : current.forwardedAt,
+      updatedAt: nowIso,
+    };
+
+    const logEvent = makeLog(
+      payload.forwardToCounseling ? 'forward' : 'verify',
+      payload.forwardToCounseling
+        ? `VERIFIED & FORWARDED: Sl No. ${updated.sl} (${updated.name}) by ${updated.verifiedByName || 'Verification Desk'}`
+        : `Updated particulars for Sl No. ${updated.sl} (${updated.name})`
+    );
+
+    commitState((prev) => ({
+      chime: payload.forwardToCounseling ? 'allot' : undefined,
+      next: {
+        ...prev,
+        candidates: prev.candidates.map((c) => (c.sl === updated.sl ? updated : c)),
+        lastEvent: logEvent,
+        updatedAt: nowIso,
+      },
+    }));
+
+    if (cloudSeededRef.current) {
+      try {
+        const batch = writeBatch(db);
+        const id = candidateDocId(updated.sl);
+        batch.update(
+          doc(db, 'counselingCandidates', id),
+          stripUndefined({
+            name: updated.name,
+            relationType: updated.relationType,
+            guardianName: updated.guardianName,
+            address: updated.address,
+            contactNo: updated.contactNo,
+            email: updated.email,
+            dob: updated.dob,
+            roll: updated.roll,
+            rank: updated.rank,
+            caste: updated.caste,
+            qualifications: updated.qualifications,
+            verificationStatus: updated.verificationStatus,
+            verifiedByUid: updated.verifiedByUid,
+            verifiedByName: updated.verifiedByName,
+            verifiedByDesignation: updated.verifiedByDesignation,
+            verifiedAt: updated.verifiedAt,
+            verificationRemarks: updated.verificationRemarks,
+            forwardedToCounseling: updated.forwardedToCounseling,
+            forwardedAt: updated.forwardedAt,
+            updatedAt: updated.updatedAt,
+          })
+        );
+        batch.update(
+          doc(db, 'counselingPublicBoard', id),
+          stripUndefined({
+            name: updated.name,
+            roll: updated.roll,
+            rank: updated.rank,
+            caste: updated.caste,
+            verificationStatus: updated.verificationStatus,
+            forwardedToCounseling: updated.forwardedToCounseling,
+            verifiedByName: updated.verifiedByName,
+            verifiedAt: updated.verifiedAt,
+            updatedAt: updated.updatedAt,
+          })
+        );
+        batch.update(doc(db, 'counselingMeta', 'main'), {
+          lastEvent: logEvent,
+          updatedAt: nowIso,
+        });
+        await batch.commit();
+      } catch (err) {
+        showBanner(
+          `Saved locally. Cloud sync warning: ${err instanceof Error ? err.message : 'Permission check failed.'}`,
+          'warn'
+        );
+      }
+    }
+
+    setSavingVerification(false);
+    if (payload.openPrintAfter) {
+      setDocModal({ open: true, tab: 'form', candidateSl: updated.sl, overrideCandidate: updated });
+    }
+    showBanner(
+      payload.forwardToCounseling
+        ? `Sl No. ${updated.sl} (${updated.name}) verified by ${updated.verifiedByName} & forwarded to Counseling Desk.`
+        : `Saved corrections for Sl No. ${updated.sl} (${updated.name}).`,
+      'ok'
+    );
+    return true;
+  };
 
   // Admin Actions (Strictly gated by isAdmin)
   const requireAdmin = (): boolean => {
@@ -470,13 +835,15 @@ export function CounselingPage({
     setSelectedSchoolUdise('');
     setSchoolDropdownSearch('');
     setSchoolDropdownOpen(false);
+    const logEvent = makeLog('call', `Now Calling Sl No. ${target.sl} — ${target.name}`);
+    const prevCalling = state.candidates.filter((c) => c.sl !== targetSl && c.status === 'calling');
+    const updatedTarget: CounselingCandidate =
+      target.status === 'allotted'
+        ? target
+        : { ...target, status: 'calling', updatedAt: nowIso };
     commitState((prev) => {
       const nextCandidates = prev.candidates.map((c) => {
-        if (c.sl === targetSl) {
-          return c.status === 'allotted'
-            ? c
-            : { ...c, status: 'calling' as const, updatedAt: nowIso };
-        }
+        if (c.sl === targetSl) return updatedTarget;
         if (c.status === 'calling') {
           return { ...c, status: 'waiting' as const, updatedAt: nowIso };
         }
@@ -488,11 +855,25 @@ export function CounselingPage({
           ...prev,
           activeCandidateSl: targetSl,
           candidates: nextCandidates,
-          lastEvent: makeLog('call', `Now Calling Sl No. ${target.sl} — ${target.name}`),
+          lastEvent: logEvent,
           updatedAt: nowIso,
         },
       };
     });
+    if (cloudSeededRef.current) {
+      const batch = writeBatch(db);
+      for (const c of [updatedTarget, ...prevCalling.map((p) => ({ ...p, status: 'waiting' as const, updatedAt: nowIso }))]) {
+        const id = candidateDocId(c.sl);
+        batch.set(doc(db, 'counselingCandidates', id), stripUndefined(c as unknown as Record<string, unknown>));
+        batch.set(doc(db, 'counselingPublicBoard', id), stripUndefined(buildPublicBoardDoc(c) as unknown as Record<string, unknown>));
+      }
+      batch.update(doc(db, 'counselingMeta', 'main'), {
+        activeCandidateSl: targetSl,
+        lastEvent: logEvent,
+        updatedAt: nowIso,
+      });
+      void batch.commit().catch(() => {});
+    }
     showBanner(`Now calling Sl No. ${target.sl} — ${target.name}.`, 'ok');
   };
 
@@ -522,6 +903,29 @@ export function CounselingPage({
     const cand = activeCandidate;
     const refNo = `DPSC/N24P/SE/2026/C-${String(cand.sl).padStart(2, '0')}`;
 
+    const logEvent = makeLog(
+      'allot',
+      `ALLOTTED: Sl No. ${cand.sl} (${cand.name}) → ${chosen.name} [${chosen.circle}]`
+    );
+    const updatedCand: CounselingCandidate = {
+      ...cand,
+      status: 'allotted',
+      allottedSchoolUdise: chosen.udise,
+      allottedSchoolName: chosen.name,
+      allottedSchoolCircle: chosen.circle,
+      allottedSchoolBlock: chosen.block,
+      allottedAt: nowIso,
+      counselingRefNo: refNo,
+      updatedAt: nowIso,
+    };
+    const updatedSchool: CounselingSchool = {
+      ...chosen,
+      status: 'blocked',
+      allottedToSl: cand.sl,
+      allottedToName: cand.name,
+      allottedAt: nowIso,
+    };
+
     commitState((prev) => {
       const liveSchool = prev.schools.find((s) => s.udise === chosen.udise);
       if (!liveSchool || liveSchool.status === 'blocked') {
@@ -529,28 +933,11 @@ export function CounselingPage({
       }
 
       const nextSchools = prev.schools.map((s) =>
-        s.udise === chosen.udise
-          ? {
-              ...s,
-              status: 'blocked' as const,
-              allottedToSl: cand.sl,
-              allottedToName: cand.name,
-              allottedAt: nowIso,
-            }
-          : s
+        s.udise === chosen.udise ? updatedSchool : s
       );
 
       const nextCandidates = prev.candidates.map((c) =>
-        c.sl === cand.sl
-          ? {
-              ...c,
-              status: 'allotted' as const,
-              allottedSchoolUdise: chosen.udise,
-              allottedAt: nowIso,
-              counselingRefNo: refNo,
-              updatedAt: nowIso,
-            }
-          : c
+        c.sl === cand.sl ? updatedCand : c
       );
 
       return {
@@ -560,22 +947,21 @@ export function CounselingPage({
           activeCandidateSl: cand.sl,
           candidates: nextCandidates,
           schools: nextSchools,
-          lastEvent: makeLog(
-            'allot',
-            `ALLOTTED: Sl No. ${cand.sl} (${cand.name}) → ${chosen.name} [${chosen.circle}]`
-          ),
+          lastEvent: logEvent,
           updatedAt: nowIso,
         },
       };
     });
 
+    void syncCandidateToCloud(updatedCand, [updatedSchool], cand.sl, logEvent);
+
     setSelectedSchoolUdise('');
     setSchoolDropdownSearch('');
     setSchoolDropdownOpen(false);
-    // Immediately open Dual Counseling Form (DPSC Copy + Candidate Copy) for instant print / Appointment Letter issue
-    setDocModal({ open: true, tab: 'form', candidateSl: cand.sl });
+    // Immediately open Official Verification & Option Sheet filled with opted school for print / Appointment Order issue
+    setDocModal({ open: true, tab: 'form', candidateSl: cand.sl, overrideCandidate: null });
     showBanner(
-      `Allotted ${chosen.name} (${chosen.circle}) to Sl No. ${cand.sl}. School auto-blocked & Dual Counseling Form generated.`,
+      `Allotted ${chosen.name} (${chosen.circle}) to Sl No. ${cand.sl}. School auto-blocked & Option Sheet generated.`,
       'ok'
     );
   };
@@ -595,6 +981,11 @@ export function CounselingPage({
   }) => {
     if (!requireAdmin()) return;
     const nowIso = new Date().toISOString();
+    const target = state.candidates.find((c) => c.sl === sl);
+    const logEvent = makeLog(
+      'allot',
+      `Appointment Order issued for Sl No. ${sl} (Memo: ${appointmentMemoNo}, Date: ${appointmentDate})`
+    );
     commitState((prev) => ({
       next: {
         ...prev,
@@ -610,13 +1001,25 @@ export function CounselingPage({
               }
             : c
         ),
-        lastEvent: makeLog(
-          'allot',
-          `Appointment Letter issued for Sl No. ${sl} (Memo: ${appointmentMemoNo}, Date: ${appointmentDate})`
-        ),
+        lastEvent: logEvent,
         updatedAt: nowIso,
       },
     }));
+    if (target) {
+      void syncCandidateToCloud(
+        {
+          ...target,
+          appointmentMemoNo,
+          appointmentDate,
+          joiningDeadline,
+          appointmentIssuedAt: markIssued ? nowIso : target.appointmentIssuedAt,
+          updatedAt: nowIso,
+        },
+        undefined,
+        undefined,
+        logEvent
+      );
+    }
   };
 
   const handleMarkAbsent = () => {
@@ -625,35 +1028,33 @@ export function CounselingPage({
     const nowIso = new Date().toISOString();
     const cand = activeCandidate;
 
+    const logEvent = makeLog('absent', `Marked ABSENT: Sl No. ${cand.sl} — ${cand.name}`);
+    const oldSchoolObj = cand.allottedSchoolUdise ? schoolByUdise.get(cand.allottedSchoolUdise) : undefined;
+    const unlockedSchool = oldSchoolObj
+      ? { ...oldSchoolObj, status: 'available' as const, allottedToSl: undefined, allottedToName: undefined, allottedAt: undefined }
+      : undefined;
+    const updatedCand: CounselingCandidate = {
+      ...cand,
+      status: 'absent',
+      allottedSchoolUdise: undefined,
+      allottedSchoolName: undefined,
+      allottedSchoolCircle: undefined,
+      allottedSchoolBlock: undefined,
+      allottedAt: undefined,
+      counselingRefNo: undefined,
+      appointmentMemoNo: undefined,
+      appointmentDate: undefined,
+      appointmentIssuedAt: undefined,
+      updatedAt: nowIso,
+    };
+
     commitState((prev) => {
-      const nextSchools = cand.allottedSchoolUdise
-        ? prev.schools.map((s) =>
-            s.udise === cand.allottedSchoolUdise
-              ? {
-                  ...s,
-                  status: 'available' as const,
-                  allottedToSl: undefined,
-                  allottedToName: undefined,
-                  allottedAt: undefined,
-                }
-              : s
-          )
+      const nextSchools = unlockedSchool
+        ? prev.schools.map((s) => (s.udise === unlockedSchool.udise ? unlockedSchool : s))
         : prev.schools;
 
       const nextCandidates = prev.candidates.map((c) =>
-        c.sl === cand.sl
-          ? {
-              ...c,
-              status: 'absent' as const,
-              allottedSchoolUdise: undefined,
-              allottedAt: undefined,
-              counselingRefNo: undefined,
-              appointmentMemoNo: undefined,
-              appointmentDate: undefined,
-              appointmentIssuedAt: undefined,
-              updatedAt: nowIso,
-            }
-          : c
+        c.sl === cand.sl ? updatedCand : c
       );
 
       return {
@@ -663,11 +1064,13 @@ export function CounselingPage({
           activeCandidateSl: cand.sl,
           candidates: nextCandidates,
           schools: nextSchools,
-          lastEvent: makeLog('absent', `Marked ABSENT: Sl No. ${cand.sl} — ${cand.name}`),
+          lastEvent: logEvent,
           updatedAt: nowIso,
         },
       };
     });
+
+    void syncCandidateToCloud(updatedCand, unlockedSchool ? [unlockedSchool] : undefined, cand.sl, logEvent);
 
     setSelectedSchoolUdise('');
     setSchoolDropdownSearch('');
@@ -684,18 +1087,19 @@ export function CounselingPage({
     const nowIso = new Date().toISOString();
     const cand = activeCandidate;
 
+    const logEvent = makeLog('hold', `Put ON HOLD: Sl No. ${cand.sl} — ${cand.name}`);
+    const updatedCand: CounselingCandidate = { ...cand, status: 'hold', updatedAt: nowIso };
     commitState((prev) => ({
       chime: 'undo',
       next: {
         ...prev,
         activeCandidateSl: cand.sl,
-        candidates: prev.candidates.map((c) =>
-          c.sl === cand.sl ? { ...c, status: 'hold' as const, updatedAt: nowIso } : c
-        ),
-        lastEvent: makeLog('hold', `Put ON HOLD: Sl No. ${cand.sl} — ${cand.name}`),
+        candidates: prev.candidates.map((c) => (c.sl === cand.sl ? updatedCand : c)),
+        lastEvent: logEvent,
         updatedAt: nowIso,
       },
     }));
+    void syncCandidateToCloud(updatedCand, undefined, cand.sl, logEvent);
     showBanner(`Sl No. ${cand.sl} (${cand.name}) placed ON HOLD.`, 'warn');
   };
 
@@ -707,33 +1111,35 @@ export function CounselingPage({
     const oldUdise = cand.allottedSchoolUdise;
     const oldSchool = oldUdise ? schoolByUdise.get(oldUdise) : undefined;
 
+    const logEvent = makeLog(
+      'undo',
+      oldSchool
+        ? `UNDO / UNLOCKED: ${oldSchool.name} [${oldSchool.udise}] returned to AVAILABLE for Sl No. ${cand.sl}`
+        : `Returned Sl No. ${cand.sl} (${cand.name}) to IN PROGRESS`
+    );
+    const unlockedSchool = oldSchool
+      ? { ...oldSchool, status: 'available' as const, allottedToSl: undefined, allottedToName: undefined, allottedAt: undefined }
+      : undefined;
+    const updatedCand: CounselingCandidate = {
+      ...cand,
+      status: 'calling',
+      allottedSchoolUdise: undefined,
+      allottedSchoolName: undefined,
+      allottedSchoolCircle: undefined,
+      allottedSchoolBlock: undefined,
+      allottedAt: undefined,
+      counselingRefNo: undefined,
+      appointmentIssuedAt: undefined,
+      updatedAt: nowIso,
+    };
+
     commitState((prev) => {
-      const nextSchools = oldUdise
-        ? prev.schools.map((s) =>
-            s.udise === oldUdise
-              ? {
-                  ...s,
-                  status: 'available' as const,
-                  allottedToSl: undefined,
-                  allottedToName: undefined,
-                  allottedAt: undefined,
-                }
-              : s
-          )
+      const nextSchools = unlockedSchool
+        ? prev.schools.map((s) => (s.udise === unlockedSchool.udise ? unlockedSchool : s))
         : prev.schools;
 
       const nextCandidates = prev.candidates.map((c) => {
-        if (c.sl === cand.sl) {
-          return {
-            ...c,
-            status: 'calling' as const,
-            allottedSchoolUdise: undefined,
-            allottedAt: undefined,
-            counselingRefNo: undefined,
-            appointmentIssuedAt: undefined,
-            updatedAt: nowIso,
-          };
-        }
+        if (c.sl === cand.sl) return updatedCand;
         if (c.status === 'calling') {
           return { ...c, status: 'waiting' as const, updatedAt: nowIso };
         }
@@ -747,16 +1153,13 @@ export function CounselingPage({
           activeCandidateSl: cand.sl,
           candidates: nextCandidates,
           schools: nextSchools,
-          lastEvent: makeLog(
-            'undo',
-            oldSchool
-              ? `UNDO / UNLOCKED: ${oldSchool.name} [${oldSchool.udise}] returned to AVAILABLE for Sl No. ${cand.sl}`
-              : `Returned Sl No. ${cand.sl} (${cand.name}) to IN PROGRESS`
-          ),
+          lastEvent: logEvent,
           updatedAt: nowIso,
         },
       };
     });
+
+    void syncCandidateToCloud(updatedCand, unlockedSchool ? [unlockedSchool] : undefined, cand.sl, logEvent);
 
     setSelectedSchoolUdise('');
     setSchoolDropdownSearch('');
@@ -773,6 +1176,9 @@ export function CounselingPage({
     const fresh = buildInitialCounselingState();
     fresh.lastEvent = makeLog('reset', 'All counseling allotments reset to initial state.');
     commitState(() => ({ next: fresh, chime: 'undo' }));
+    if (cloudSeededRef.current) {
+      void handleSeedCloudDatabase(fresh);
+    }
     setSelectedSchoolUdise('');
     setSchoolDropdownSearch('');
     setResetModalOpen(false);
@@ -799,27 +1205,31 @@ export function CounselingPage({
       return;
     }
     const nowIso = new Date().toISOString();
-    commitState((prev) => ({
-      chime: 'allot',
-      next: {
-        ...prev,
-        schools: parsed.schools,
-        candidates: prev.candidates.map((c) => ({
-          ...c,
-          status: c.sl === 1 ? 'calling' : 'waiting',
-          allottedSchoolUdise: undefined,
-          allottedAt: undefined,
-          counselingRefNo: undefined,
-          appointmentMemoNo: undefined,
-          appointmentDate: undefined,
-          appointmentIssuedAt: undefined,
-          updatedAt: nowIso,
-        })),
-        activeCandidateSl: 1,
-        lastEvent: makeLog('import', `Imported ${parsed.schools.length} schools (sorted A–Z by Circle).`),
+    const nextState: CounselingState = {
+      ...state,
+      schools: parsed.schools,
+      candidates: state.candidates.map((c) => ({
+        ...c,
+        status: c.sl === 1 ? 'calling' : 'waiting',
+        allottedSchoolUdise: undefined,
+        allottedSchoolName: undefined,
+        allottedSchoolCircle: undefined,
+        allottedSchoolBlock: undefined,
+        allottedAt: undefined,
+        counselingRefNo: undefined,
+        appointmentMemoNo: undefined,
+        appointmentDate: undefined,
+        appointmentIssuedAt: undefined,
         updatedAt: nowIso,
-      },
-    }));
+      })),
+      activeCandidateSl: 1,
+      lastEvent: makeLog('import', `Imported ${parsed.schools.length} schools (sorted A–Z by Circle).`),
+      updatedAt: nowIso,
+    };
+    commitState(() => ({ chime: 'allot', next: nextState }));
+    if (cloudSeededRef.current) {
+      void handleSeedCloudDatabase(nextState);
+    }
     setBlockFilter('ALL');
     setCircleFilter('ALL');
     setCircleLetterFilter('ALL');
@@ -847,9 +1257,11 @@ export function CounselingPage({
   };
 
   const activeMeta = activeCandidate ? getCandidateStatusMeta(activeCandidate.status) : null;
-  const docCandidate = docModal.candidateSl
-    ? state.candidates.find((c) => c.sl === docModal.candidateSl) || null
-    : null;
+  const docCandidate =
+    docModal.overrideCandidate ||
+    (docModal.candidateSl
+      ? state.candidates.find((c) => c.sl === docModal.candidateSl) || null
+      : null);
   const docSchool = docCandidate?.allottedSchoolUdise
     ? schoolByUdise.get(docCandidate.allottedSchoolUdise) || null
     : null;
@@ -923,12 +1335,22 @@ export function CounselingPage({
               {isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
             </button>
 
-            {!canManage ? (
+            {!canManage && !isVerifier ? (
               <>
                 <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-amber-300 whitespace-nowrap shrink-0">
                   <Lock className="size-3.5" />
                   View-Only Mode
                 </span>
+                {!tvMode && (
+                  <button
+                    type="button"
+                    onClick={() => setVerifierLoginOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/60 text-amber-200 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                  >
+                    <ClipboardCheck className="size-3.5" />
+                    Verifier Login
+                  </button>
+                )}
                 {onRequestAdminLogin ? (
                   <button
                     type="button"
@@ -947,6 +1369,21 @@ export function CounselingPage({
                     Admin Login
                   </a>
                 )}
+              </>
+            ) : isVerifier && !canManage ? (
+              <>
+                <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-900/60 border border-emerald-500/60 text-xs font-bold text-emerald-200 whitespace-nowrap shrink-0">
+                  <ShieldCheck className="size-3.5" />
+                  {counselingVerifierAccount?.authorityName || 'Verification Desk'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void signOutUser()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <LogOut className="size-3.5" />
+                  Sign Out
+                </button>
               </>
             ) : tvMode ? (
               <a
@@ -972,8 +1409,74 @@ export function CounselingPage({
       </header>
 
       <main className="mx-auto max-w-[1920px] w-full px-3 sm:px-5 lg:px-7 py-4 sm:py-5 space-y-4 sm:space-y-5 flex-1">
+        {/* Role-Aware Workflow Tab Bar (Hidden on TV Mode & Public View-Only) */}
+        {!tvMode && (canManage || isVerifier) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white border border-slate-300 p-2 shadow-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => setActiveWorkspaceTab('counseling')}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold cursor-pointer transition-colors ${
+                    activeWorkspaceTab === 'counseling'
+                      ? 'bg-orange-600 text-white'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <UserCheck className="size-4" />
+                  Stage 2: Counseling Desk ({verifiedReadyCandidates.length} Ready)
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveWorkspaceTab('verification')}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold cursor-pointer transition-colors ${
+                  activeWorkspaceTab === 'verification'
+                    ? 'bg-orange-600 text-white'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <ClipboardCheck className="size-4" />
+                Stage 1: Verification Desk ({stats.verifiedCount}/{stats.totalCandidates})
+              </button>
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => setActiveWorkspaceTab('verifiers')}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold cursor-pointer transition-colors ${
+                    activeWorkspaceTab === 'verifiers'
+                      ? 'bg-orange-600 text-white'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <KeyRound className="size-4" />
+                  Manage Verifier Logins
+                </button>
+              )}
+            </div>
+
+            {canManage && !cloudSeeded && !cloudLoading && (
+              <button
+                type="button"
+                disabled={seedingCloud}
+                onClick={() => void handleSeedCloudDatabase()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-950 hover:bg-slate-800 disabled:opacity-60 text-amber-300 text-xs font-extrabold cursor-pointer"
+              >
+                <CloudUpload className="size-3.5" />
+                {seedingCloud ? 'Syncing to Cloud...' : 'Sync All Data to Live Cloud DB'}
+              </button>
+            )}
+            {cloudSeeded && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold">
+                <CheckCircle2 className="size-3.5" />
+                Live Cloud Sync Active
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Status Toast Banner */}
-        {feedbackBanner && !isViewOnly && (
+        {feedbackBanner && (canManage || isVerifier) && (
           <div
             role="status"
             className={`rounded-lg px-4 py-2.5 text-sm font-semibold flex items-center justify-between gap-3 border ${
@@ -994,6 +1497,45 @@ export function CounselingPage({
             </button>
           </div>
         )}
+
+        {/* Admin: Manage Verifier Logins Tab */}
+        {canManage && activeWorkspaceTab === 'verifiers' && (
+          <VerifierAccountsPanel adminEmail={user?.email || 'admin'} />
+        )}
+
+        {/* Stage 1: Verification Desk Tab (Admin & Verification Desk Officers) */}
+        {(canManage || isVerifier) && activeWorkspaceTab === 'verification' && (
+          <VerificationDeskPanel
+            candidates={state.candidates}
+            selectedSl={verificationCandidateSl}
+            onSelectSl={setVerificationCandidateSl}
+            verifierAuthorityName={
+              isVerifier
+                ? counselingVerifierAccount?.authorityName || ''
+                : user?.displayName || 'DPSC Admin'
+            }
+            verifierDesignation={
+              isVerifier
+                ? counselingVerifierAccount?.designation || 'Verifying Officer'
+                : 'District Primary School Council, North 24 Parganas'
+            }
+            isAdmin={canManage}
+            saving={savingVerification}
+            onSaveVerification={handleSaveVerification}
+            onPrintSheet={(draftCand) =>
+              setDocModal({
+                open: true,
+                tab: 'form',
+                candidateSl: draftCand.sl,
+                overrideCandidate: draftCand,
+              })
+            }
+          />
+        )}
+
+        {/* Stage 2: Counseling Desk & Live TV Scoreboard */}
+        {(tvMode || activeWorkspaceTab === 'counseling') && (
+          <div className="space-y-4 sm:space-y-5">
 
         {/* 1. Top Live Stats Bar (7 Hall-Readable Counters) */}
         <section
@@ -1341,6 +1883,54 @@ export function CounselingPage({
                   Reset All Data
                 </button>
               </div>
+            </div>
+
+            {/* Verified & Forwarded Queue Strip */}
+            <div className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 ${
+              activeCandidate.forwardedToCounseling
+                ? 'bg-emerald-50 border-emerald-300'
+                : 'bg-amber-50 border-amber-300'
+            }`}>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {activeCandidate.forwardedToCounseling ? (
+                  <span className="inline-flex items-center gap-1 font-extrabold text-emerald-900">
+                    <CheckCircle2 className="size-4 text-emerald-700" />
+                    Verified &amp; Forwarded by {activeCandidate.verifiedByName || 'Verification Desk'}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 font-extrabold text-amber-950">
+                    <Clock className="size-4 text-amber-700" />
+                    Sl #{activeCandidate.sl} is not yet verified at Verification Desk.
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVerificationCandidateSl(activeCandidate.sl);
+                        setActiveWorkspaceTab('verification');
+                      }}
+                      className="underline text-orange-800 hover:text-orange-950 cursor-pointer ml-1"
+                    >
+                      Verify Now →
+                    </button>
+                  </span>
+                )}
+              </div>
+
+              {verifiedReadyCandidates.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="font-bold text-slate-700">Ready from Verification Desk:</span>
+                  {verifiedReadyCandidates.slice(0, 8).map((vc) => (
+                    <button
+                      key={vc.sl}
+                      type="button"
+                      onClick={() => handleCallCandidate(vc.sl)}
+                      className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold font-mono cursor-pointer"
+                      title={`Call ${vc.name}`}
+                    >
+                      #{vc.sl} {vc.name.split(' ')[0]}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-end">
@@ -1815,19 +2405,31 @@ export function CounselingPage({
             </table>
           </div>
         </section>
+          </div>
+        )}
       </main>
 
-      {/* Dual Counseling Form (DPSC Copy + Candidate Copy) & Instant Appointment Letter Modal (Admin Only) */}
-      {canManage && (
+      {/* Official Verification & Option Sheet + Office Memorandum Appointment Order Modal */}
+      {(canManage || isVerifier) && (
         <CounselingDocumentsModal
           open={docModal.open}
           initialTab={docModal.tab}
           candidate={docCandidate}
           school={docSchool}
-          onClose={() => setDocModal({ open: false, tab: 'form', candidateSl: null })}
+          allowAppointmentLetter={canManage}
+          onClose={() =>
+            setDocModal({ open: false, tab: 'form', candidateSl: null, overrideCandidate: null })
+          }
           onSaveAppointmentDetails={handleSaveAppointmentDetails}
         />
       )}
+
+      {/* Verification Desk Officer Login Modal */}
+      <VerifierLoginModal
+        open={verifierLoginOpen}
+        onClose={() => setVerifierLoginOpen(false)}
+        onLoginSuccess={() => setActiveWorkspaceTab('verification')}
+      />
 
       {/* Reset All Data Confirmation Modal (Admin Only, No window.confirm) */}
       {canManage && resetModalOpen && (

@@ -915,3 +915,17 @@ export interface TeacherAppreciationCertificateRecord {
   createdAt?: unknown;
   updatedAt?: unknown;
 }
+
+export interface CounselingVerifierAccountRecord {
+  uid: string;
+  loginId: string;
+  authEmail: string;
+  authorityName: string;
+  designation: string;
+  deskLabel: string;
+  active: boolean;
+  createdByEmail: string;
+  createdAt: string;
+  updatedAt: string;
+}
+

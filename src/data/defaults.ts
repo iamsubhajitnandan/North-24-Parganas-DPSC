@@ -73,6 +73,27 @@ export function reportingLoginIdToAuthEmail(loginId: string): string {
   return `${clean}@${REPORTING_AUTH_DOMAIN}`;
 }
 
+export const COUNSELING_VERIFIER_AUTH_DOMAIN = 'verifiers.n24pdpsc.internal';
+
+export function normalizeVerifierLoginId(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/@.*$/, '')
+    .replace(/[^a-z0-9._\-]/g, '')
+    .replace(/^[^a-z0-9]+/, '')
+    .slice(0, 32);
+}
+
+export function isValidVerifierLoginId(loginId: string): boolean {
+  return /^[a-z0-9][a-z0-9._\-]{2,31}$/.test(loginId);
+}
+
+export function verifierLoginIdToAuthEmail(loginId: string): string {
+  const clean = normalizeVerifierLoginId(loginId);
+  return `${clean}@${COUNSELING_VERIFIER_AUTH_DOMAIN}`;
+}
+
 export const SUBDIVISION_AUTH_DOMAIN = 'n24pgsdpsc.local';
 export const OFFICIAL_SUBDIVISION_PORTAL_URL = 'https://www.n24pgsdpsc.in/#register';
 

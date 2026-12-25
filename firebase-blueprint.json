@@ -877,6 +877,135 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["certCode", "teacherName", "assignedWork", "schoolOrUnit", "circleOrSubDivision", "issueDate", "status", "published", "approvedBy", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CounselingVerifierAccount": {
+      "title": "CounselingVerifierAccount",
+      "description": "Admin-issued login record for Special Education Teacher Counseling Verification Desk officers.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "loginId": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "authEmail": { "type": "string", "maxLength": 120 },
+        "authorityName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "designation": { "type": "string", "maxLength": 120 },
+        "deskLabel": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "createdByEmail": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "loginId", "authEmail", "authorityName", "designation", "deskLabel", "active", "createdByEmail", "createdAt", "updatedAt"]
+    },
+    "CounselingCandidate": {
+      "title": "CounselingCandidate",
+      "description": "Full candidate record including Verification & Option Sheet particulars (Sl. No. 1–9) and PII — strictly restricted to Admin and active Verification Desk officers.",
+      "type": "object",
+      "properties": {
+        "sl": { "type": "integer" },
+        "reg": { "type": "string", "maxLength": 40 },
+        "roll": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["MALE", "FEMALE"] },
+        "caste": { "type": "string", "maxLength": 40 },
+        "pwbd": { "type": "string", "enum": ["YES", "NO"] },
+        "ews": { "type": "string", "enum": ["YES", "NO"] },
+        "score": { "type": "number" },
+        "rank": { "type": "integer" },
+        "relationType": { "type": "string", "enum": ["S/o", "D/o", "W/o"] },
+        "guardianName": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 360 },
+        "contactNo": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "dob": { "type": "string", "maxLength": 32 },
+        "qualifications": { "type": "object" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "in_progress", "verified"] },
+        "verifiedByUid": { "type": "string", "maxLength": 128 },
+        "verifiedByName": { "type": "string", "maxLength": 120 },
+        "verifiedByDesignation": { "type": "string", "maxLength": 120 },
+        "verifiedAt": { "type": "string", "maxLength": 64 },
+        "verificationRemarks": { "type": "string", "maxLength": 360 },
+        "forwardedToCounseling": { "type": "boolean" },
+        "forwardedAt": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["waiting", "calling", "allotted", "absent", "hold"] },
+        "allottedSchoolUdise": { "type": "string", "maxLength": 40 },
+        "allottedSchoolName": { "type": "string", "maxLength": 200 },
+        "allottedSchoolCircle": { "type": "string", "maxLength": 120 },
+        "allottedSchoolBlock": { "type": "string", "maxLength": 120 },
+        "allottedAt": { "type": "string", "maxLength": 64 },
+        "counselingRefNo": { "type": "string", "maxLength": 80 },
+        "counselingOfficerName": { "type": "string", "maxLength": 120 },
+        "appointmentMemoNo": { "type": "string", "maxLength": 120 },
+        "appointmentDate": { "type": "string", "maxLength": 40 },
+        "appointmentIssuedAt": { "type": "string", "maxLength": 64 },
+        "joiningDeadline": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["sl", "reg", "roll", "name", "gender", "caste", "pwbd", "ews", "score", "rank", "relationType", "guardianName", "address", "contactNo", "email", "dob", "qualifications", "verificationStatus", "forwardedToCounseling", "status", "updatedAt"]
+    },
+    "CounselingPublicBoard": {
+      "title": "CounselingPublicBoard",
+      "description": "Non-PII live TV scoreboard projection of counseling candidates (zero phone, email, address, DOB, or guardian PII).",
+      "type": "object",
+      "properties": {
+        "sl": { "type": "integer" },
+        "reg": { "type": "string", "maxLength": 40 },
+        "roll": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["MALE", "FEMALE"] },
+        "caste": { "type": "string", "maxLength": 40 },
+        "pwbd": { "type": "string", "enum": ["YES", "NO"] },
+        "ews": { "type": "string", "enum": ["YES", "NO"] },
+        "score": { "type": "number" },
+        "rank": { "type": "integer" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "in_progress", "verified"] },
+        "forwardedToCounseling": { "type": "boolean" },
+        "verifiedByName": { "type": "string", "maxLength": 120 },
+        "verifiedAt": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["waiting", "calling", "allotted", "absent", "hold"] },
+        "allottedSchoolUdise": { "type": "string", "maxLength": 40 },
+        "allottedSchoolName": { "type": "string", "maxLength": 200 },
+        "allottedSchoolCircle": { "type": "string", "maxLength": 120 },
+        "allottedSchoolBlock": { "type": "string", "maxLength": 120 },
+        "allottedAt": { "type": "string", "maxLength": 64 },
+        "appointmentIssuedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["sl", "reg", "roll", "name", "gender", "caste", "pwbd", "ews", "score", "rank", "verificationStatus", "forwardedToCounseling", "status", "updatedAt"]
+    },
+    "CounselingSchool": {
+      "title": "CounselingSchool",
+      "description": "Official primary school vacancy entry for Special Education Teacher counseling.",
+      "type": "object",
+      "properties": {
+        "udise": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "block": { "type": "string", "maxLength": 120 },
+        "circle": { "type": "string", "maxLength": 120 },
+        "subDivision": { "type": "string", "maxLength": 120 },
+        "medium": { "type": "string", "maxLength": 120 },
+        "cwsnEnrolled": { "type": "integer" },
+        "originalSrl": { "type": "integer" },
+        "district": { "type": "string", "maxLength": 120 },
+        "vacancy": { "type": "integer" },
+        "schoolType": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["available", "blocked"] },
+        "allottedToSl": { "type": "integer" },
+        "allottedToName": { "type": "string", "maxLength": 120 },
+        "allottedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["udise", "name", "block", "circle", "subDivision", "medium", "cwsnEnrolled", "status"]
+    },
+    "CounselingMeta": {
+      "title": "CounselingMeta",
+      "description": "Live counseling session control metadata (active candidate Sl No. and last announcement event).",
+      "type": "object",
+      "properties": {
+        "activeCandidateSl": { "type": "integer" },
+        "seeded": { "type": "boolean" },
+        "lastEvent": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["seeded", "updatedAt"]
     }
   },
   "firestore": {
@@ -1035,6 +1164,26 @@
     "/dpscGrievanceStatus/{trackingId}": {
       "schema": { "$ref": "#/entities/DpscGrievanceStatus" },
       "description": "Non-PII public status tracking projection for online grievances (public single-doc get by trackingId; created atomically with dpscGrievances)."
+    },
+    "/counselingVerifiers/{verifierUid}": {
+      "schema": { "$ref": "#/entities/CounselingVerifierAccount" },
+      "description": "Admin-managed Verification Desk officer accounts for Special Education Teacher counseling (Admin manages; verifier reads own record)."
+    },
+    "/counselingCandidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/CounselingCandidate" },
+      "description": "Private candidate verification & counseling records containing contact/address/DOB/guardian PII (Admin & active Verification Desk officers only)."
+    },
+    "/counselingPublicBoard/{candidateId}": {
+      "schema": { "$ref": "#/entities/CounselingPublicBoard" },
+      "description": "Non-PII public live TV scoreboard projection for counseling candidates (public read; Admin & active Verification Desk officers sync)."
+    },
+    "/counselingSchools/{udise}": {
+      "schema": { "$ref": "#/entities/CounselingSchool" },
+      "description": "Publicly readable 158 official primary school vacancies with auto-block status (Admin-only write/block)."
+    },
+    "/counselingMeta/{docId}": {
+      "schema": { "$ref": "#/entities/CounselingMeta" },
+      "description": "Live counseling active candidate pointer and announcement log."
     }
   }
 }

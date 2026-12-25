@@ -55,7 +55,7 @@ export function CircleCrest({ className = 'size-12' }: { className?: string }) {
   return (
     <img
       src={ASSET_IMAGES.crest}
-      alt="North 24 Parganas District Primary School Council Official Seal"
+      alt="District Primary School Council (DPSC), North 24 Parganas Official Logo"
       loading="eager"
       decoding="async"
       onError={() => setImgError(true)}

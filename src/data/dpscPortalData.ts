@@ -377,7 +377,7 @@ export const PORTAL_TEXT = {
     },
     tickerLabel: 'Latest Circulars',
     heroKicker: 'Statutory Body under West Bengal Primary Education Act, 1973',
-    heroTitle: 'Advancing Equitable Primary Education Across North 24 Parganas',
+    heroTitle: 'District Primary School Council (DPSC), North 24 Parganas',
     heroDesc:
       'Administering 3,642 government-aided primary schools across 57 Circle Level Resource Centres with transparent teacher governance, free textbooks, and universal midday nutrition.',
     heroPrimaryCta: 'Browse Notices & Orders',
@@ -460,7 +460,7 @@ export const PORTAL_TEXT = {
     },
     tickerLabel: 'সাম্প্রতিক বিজ্ঞপ্তি',
     heroKicker: 'পশ্চিমবঙ্গ প্রাথমিক শিক্ষা আইন, ১৯৭৩-এর অধীনে সংবিধিবদ্ধ সংস্থা',
-    heroTitle: 'উত্তর ২৪ পরগনা জুড়ে সমমানের প্রাথমিক শিক্ষার প্রসারে প্রতিশ্রুতিবদ্ধ',
+    heroTitle: 'উত্তর ২৪ পরগনা জেলা প্রাথমিক বিদ্যালয় সংসদ (DPSC)',
     heroDesc:
       '৫৭টি চক্র স্তরীয় সম্পদ কেন্দ্রের (CLRC) মাধ্যমে ৩,৬৪২টি সরকারি সাহায্যপ্রাপ্ত প্রাথমিক বিদ্যালয়ের স্বচ্ছ পরিচালনা, বিনামূল্যে পাঠ্যপুস্তক বিতরণ এবং পিএম পোষণ তদারকি।',
     heroPrimaryCta: 'বিজ্ঞপ্তি ও নির্দেশ দেখুন',

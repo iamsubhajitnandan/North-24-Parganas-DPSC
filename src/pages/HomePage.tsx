@@ -328,7 +328,7 @@ export function HomePage({
           ) : (
             <img
               src={dpscPortalHeroImg}
-              alt="North 24 Parganas District Primary School Council campus bathed in golden sunlight"
+              alt="District Primary School Council (DPSC), North 24 Parganas Sikshabhaban campus in Barasat"
               onError={() => setHeroErr(true)}
               className="absolute inset-0 w-full h-full object-cover object-center"
             />

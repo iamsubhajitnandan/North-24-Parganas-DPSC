@@ -1,6 +1,6 @@
-import { NORTH_24_PARGANAS_CIRCLES_BY_SUBDIVISION } from './defaults';
+import { OFFICIAL_COUNSELING_SCHOOLS } from './officialCounselingSchools';
 
-export const COUNSELING_STORAGE_KEY = 'dpsc_counseling_state_v1';
+export const COUNSELING_STORAGE_KEY = 'dpsc_counseling_state_v2';
 export const COUNSELING_CHANNEL_NAME = 'dpsc_counseling_sync';
 
 export type CandidateStatus = 'waiting' | 'calling' | 'allotted' | 'absent' | 'hold';
@@ -18,6 +18,12 @@ export interface CounselingCandidate {
   rank: number;
   status: CandidateStatus;
   allottedSchoolUdise?: string;
+  allottedAt?: string;
+  counselingRefNo?: string;
+  appointmentMemoNo?: string;
+  appointmentDate?: string;
+  appointmentIssuedAt?: string;
+  joiningDeadline?: string;
   updatedAt?: string;
 }
 
@@ -29,6 +35,10 @@ export interface CounselingSchool {
   subDivision: string;
   medium: string;
   cwsnEnrolled: number;
+  originalSrl?: number;
+  district?: string;
+  vacancy?: number;
+  schoolType?: string;
   status: 'available' | 'blocked';
   allottedToSl?: number;
   allottedToName?: string;
@@ -105,153 +115,37 @@ const RAW_CANDIDATES: Array<{
   { sl: 29, reg: 'SPTR250001711', roll: '220409286971', name: 'SUPRITI NATH', gender: 'FEMALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 47.993, rank: 546 },
 ];
 
-const CIRCLE_BLOCK_MAP: Record<string, { block: string; blockCode: string }> = {
-  AMDANGA: { block: 'Amdanga', blockCode: '01' },
-  ASHOKENAGAR: { block: 'Habra - I', blockCode: '02' },
-  BANIPUR: { block: 'Habra - I', blockCode: '02' },
-  BARASAT: { block: 'Barasat - I', blockCode: '03' },
-  'BARASAT WEST': { block: 'Barasat - II', blockCode: '04' },
-  BERACHAMPA: { block: 'Deganga', blockCode: '05' },
-  DEGANGA: { block: 'Deganga', blockCode: '05' },
-  DUTTAPUKUR: { block: 'Barasat - I', blockCode: '03' },
-  'HABRA - I': { block: 'Habra - I', blockCode: '02' },
-  'HABRA - II': { block: 'Habra - II', blockCode: '06' },
-  MADHYAMGRAM: { block: 'Barasat - II', blockCode: '04' },
-  'MADHYAMGRAM EAST': { block: 'Barasat - II', blockCode: '04' },
-  RAJARHAT: { block: 'Rajarhat', blockCode: '07' },
-  'RAJARHAT WEST': { block: 'Rajarhat', blockCode: '07' },
-
-  BARANAGAR: { block: 'Barrackpore - II', blockCode: '08' },
-  BARRACKPORE: { block: 'Barrackpore - I', blockCode: '09' },
-  BHATPARA: { block: 'Barrackpore - I', blockCode: '09' },
-  BIZPUR: { block: 'Barrackpore - I', blockCode: '09' },
-  'DUM DUM': { block: 'Barrackpore - II', blockCode: '08' },
-  'DUM DUM NEW': { block: 'Barrackpore - II', blockCode: '08' },
-  'DUM DUM NORTH': { block: 'Barrackpore - II', blockCode: '08' },
-  'DUM DUM SOUTH': { block: 'Barrackpore - II', blockCode: '08' },
-  HALISAHAR: { block: 'Barrackpore - I', blockCode: '09' },
-  ICHHAPUR: { block: 'Barrackpore - I', blockCode: '09' },
-  KAMARHATI: { block: 'Barrackpore - II', blockCode: '08' },
-  'KAMARHATI NEW': { block: 'Barrackpore - II', blockCode: '08' },
-  KHARDAH: { block: 'Barrackpore - II', blockCode: '08' },
-  'KHARDAH SOUTH': { block: 'Barrackpore - II', blockCode: '08' },
-  NAIHATI: { block: 'Barrackpore - I', blockCode: '09' },
-  'NAIHATI EAST': { block: 'Barrackpore - I', blockCode: '09' },
-  PANIHATI: { block: 'Barrackpore - II', blockCode: '08' },
-  SHYAMNAGAR: { block: 'Barrackpore - I', blockCode: '09' },
-
-  BADURIA: { block: 'Baduria', blockCode: '10' },
-  'BADURIA EAST': { block: 'Baduria', blockCode: '10' },
-  'BADURIA NORTH': { block: 'Baduria', blockCode: '10' },
-  'BASIRHAT EAST': { block: 'Basirhat - I', blockCode: '11' },
-  'BASIRHAT NEW': { block: 'Basirhat - I', blockCode: '11' },
-  'BASIRHAT SOUTH': { block: 'Basirhat - II', blockCode: '12' },
-  'BASIRHAT WEST': { block: 'Basirhat - II', blockCode: '12' },
-  HAROA: { block: 'Haroa', blockCode: '13' },
-  HASNABAD: { block: 'Hasnabad', blockCode: '14' },
-  'HASNABAD SOUTH': { block: 'Hasnabad', blockCode: '14' },
-  HINGALGANJ: { block: 'Hingalganj', blockCode: '15' },
-  'HINGALGANJ SOUTH': { block: 'Hingalganj', blockCode: '15' },
-  MINAKHAN: { block: 'Minakhan', blockCode: '16' },
-  SANDESHKHALI: { block: 'Sandeshkhali - I', blockCode: '17' },
-  'SANDESHKHALI NORTH': { block: 'Sandeshkhali - II', blockCode: '18' },
-  SWARUPNAGAR: { block: 'Swarupnagar', blockCode: '19' },
-  'SWARUPNAGAR NORTH': { block: 'Swarupnagar', blockCode: '19' },
-
-  'BAGDAH EAST': { block: 'Bagdah', blockCode: '20' },
-  'BAGDAH WEST': { block: 'Bagdah', blockCode: '20' },
-  'BONGAON - I': { block: 'Bongaon', blockCode: '21' },
-  'BONGAON - II': { block: 'Bongaon', blockCode: '21' },
-  GAIGHATA: { block: 'Gaighata', blockCode: '22' },
-  'GAIGHATA EAST': { block: 'Gaighata', blockCode: '22' },
-  GOPALNAGAR: { block: 'Bongaon', blockCode: '21' },
-  NAHATA: { block: 'Gaighata', blockCode: '22' },
-};
-
-const SCHOOL_SUFFIXES = [
-  'F.P. SCHOOL',
-  'PRIMARY SCHOOL',
-  'BOARD F.P. SCHOOL',
-  'MODEL PRIMARY SCHOOL',
-  'GSFP SCHOOL',
-  'HIGH ATTACHED PRIMARY',
-];
-
-const LOCALITY_QUALIFIERS = [
-  'EAST',
-  'WEST',
-  'NORTH',
-  'SOUTH',
-  'TOWN',
-  'BAZAR',
-  'STATION',
-  'VIDYAPITH',
-  'COLONY',
-  'NO. 1',
-  'NO. 2',
-  'NO. 3',
-];
-
-function toTitleLabel(raw: string): string {
-  return raw
-    .split(' ')
-    .map((part) => (part === '-' || part === 'I' || part === 'II' ? part : part.charAt(0) + part.slice(1).toLowerCase()))
-    .join(' ');
+export function sortSchoolsByCircle(schools: CounselingSchool[]): CounselingSchool[] {
+  return [...schools].sort((a, b) => {
+    const cmpCircle = a.circle.localeCompare(b.circle, 'en', { sensitivity: 'base' });
+    if (cmpCircle !== 0) return cmpCircle;
+    const cmpName = a.name.localeCompare(b.name, 'en', { sensitivity: 'base' });
+    if (cmpName !== 0) return cmpName;
+    return a.udise.localeCompare(b.udise);
+  });
 }
 
 /**
- * Generates 158 structured North 24 Parganas vacancy schools distributed across all
- * 57 official CLRC circles and 22 district blocks. Replaceable anytime via Admin CSV Import.
+ * Loads the exact 158 Official Primary Schools from List_of_Schools_North_24_Parganas__1__3dd5c5ce.csv,
+ * arranged alphabetically by the first letter of Circle Name (A–Z) and then School Name.
  */
 export function buildInitialSchools(): CounselingSchool[] {
-  const flatCircles: Array<{ subDivision: string; circle: string }> = [];
-  for (const [subDivision, circles] of Object.entries(NORTH_24_PARGANAS_CIRCLES_BY_SUBDIVISION)) {
-    for (const circle of circles) {
-      flatCircles.push({ subDivision, circle });
-    }
-  }
-
-  const schools: CounselingSchool[] = [];
-  const totalCount = 158;
-  const usedNames = new Map<string, number>();
-
-  for (let i = 0; i < totalCount; i++) {
-    const pick = flatCircles[i % flatCircles.length];
-    const blockInfo = CIRCLE_BLOCK_MAP[pick.circle] ?? { block: pick.subDivision, blockCode: '03' };
-    const circleIndex = Math.floor(i / flatCircles.length);
-    const seq = String(i + 1).padStart(3, '0');
-    const udise = `1911${blockInfo.blockCode}${String((i % 89) + 11).padStart(2, '0')}${seq}`;
-
-    const baseCircle = pick.circle.replace(/\s*-\s*/g, ' ');
-    const qual = LOCALITY_QUALIFIERS[(i * 3 + circleIndex) % LOCALITY_QUALIFIERS.length];
-    const suffix = SCHOOL_SUFFIXES[(i + circleIndex) % SCHOOL_SUFFIXES.length];
-    let schoolName = `${baseCircle} ${qual} ${suffix}`;
-    const prevCount = usedNames.get(schoolName) || 0;
-    if (prevCount > 0) {
-      schoolName = `${baseCircle} ${qual} ${suffix} (UNIT ${prevCount + 1})`;
-    }
-    usedNames.set(schoolName, prevCount + 1);
-
-    let medium = 'Bengali';
-    if (i % 19 === 0) medium = 'Hindi';
-    else if (i % 29 === 0) medium = 'Urdu';
-    else if (i % 41 === 0) medium = 'English';
-
-    const cwsnEnrolled = 2 + ((i * 7 + 3) % 13); // 2..14 CWSN enrolled
-
-    schools.push({
-      udise,
-      name: schoolName,
-      block: blockInfo.block,
-      circle: toTitleLabel(pick.circle),
-      subDivision: pick.subDivision,
-      medium,
-      cwsnEnrolled,
+  return sortSchoolsByCircle(
+    OFFICIAL_COUNSELING_SCHOOLS.map((row) => ({
+      originalSrl: row.originalSrl,
+      district: row.district,
+      block: row.block,
+      circle: row.circle,
+      subDivision: 'North 24 Parganas',
+      udise: row.udise,
+      name: row.name,
+      cwsnEnrolled: row.cwsnEnrolled,
+      vacancy: row.vacancy,
+      schoolType: row.schoolType,
+      medium: row.medium,
       status: 'available',
-    });
-  }
-
-  return schools;
+    }))
+  );
 }
 
 export function buildInitialCounselingState(): CounselingState {
@@ -260,7 +154,7 @@ export function buildInitialCounselingState(): CounselingState {
     status: c.sl === 1 ? 'calling' : 'waiting',
   }));
   return {
-    version: 1,
+    version: 2,
     activeCandidateSl: 1,
     candidates,
     schools: buildInitialSchools(),
@@ -389,6 +283,9 @@ export function exportAllotmentCsv(
     'UDISE Code',
     'Block',
     'Circle',
+    'Counseling Ref No',
+    'Appointment Memo No',
+    'Appointment Date',
   ];
 
   const rows = [...candidates]
@@ -408,6 +305,9 @@ export function exportAllotmentCsv(
         sc?.udise || '',
         sc?.block || '',
         sc?.circle || '',
+        c.counselingRefNo || '',
+        c.appointmentMemoNo || '',
+        c.appointmentDate || '',
       ]
         .map(csvEscape)
         .join(',');
@@ -464,33 +364,56 @@ export function parseSchoolsCsv(csvText: string): { schools: CounselingSchool[];
     return { schools: [], error: 'CSV must include a header row and at least one school row.' };
   }
 
-  const headerCells = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
+  // Detect the real header row (handles CSVs with a top title banner row like the official sheet)
+  let headerRowIdx = 0;
+  for (let i = 0; i < Math.min(5, lines.length); i++) {
+    const low = lines[i].toLowerCase();
+    if (low.includes('udise') || (low.includes('school') && low.includes('circle'))) {
+      headerRowIdx = i;
+      break;
+    }
+  }
+
+  const headerCells = splitCsvLine(lines[headerRowIdx]).map((h) => h.toLowerCase());
   const findIdx = (patterns: RegExp[], fallback: number) => {
     const found = headerCells.findIndex((h) => patterns.some((p) => p.test(h)));
     return found >= 0 ? found : fallback;
   };
 
+  const srlIdx = findIdx([/srl/, /^sl\b/], -1);
+  const districtIdx = findIdx([/district/], -1);
   const udiseIdx = findIdx([/udise/], 0);
-  const nameIdx = findIdx([/school/, /name/], 1);
+  const nameIdx = findIdx([/school\s*name/, /^school$/, /name/], 1);
   const blockIdx = findIdx([/block/], 2);
   const circleIdx = findIdx([/circle/, /clrc/], 3);
-  const mediumIdx = findIdx([/medium/], 4);
+  const mediumIdx = findIdx([/medium\s*1/, /medium/], 4);
+  const medium2Idx = findIdx([/medium\s*2/], -1);
+  const medium3Idx = findIdx([/medium\s*3/], -1);
   const cwsnIdx = findIdx([/cwsn/, /enrolled/, /student/], 5);
+  const vacancyIdx = findIdx([/vacancy/], -1);
+  const typeIdx = findIdx([/school\s*type/, /^type$/], -1);
 
   const seenUdise = new Set<string>();
   const schools: CounselingSchool[] = [];
 
-  for (let i = 1; i < lines.length; i++) {
+  for (let i = headerRowIdx + 1; i < lines.length; i++) {
     const cols = splitCsvLine(lines[i]);
     const udise = (cols[udiseIdx] || '').replace(/[^0-9A-Za-z]/g, '').trim();
-    const name = (cols[nameIdx] || '').trim();
+    const name = (cols[nameIdx] || '').replace(/\s+/g, ' ').trim();
     if (!udise || !name || seenUdise.has(udise)) continue;
     seenUdise.add(udise);
-    const block = (cols[blockIdx] || 'Barasat - I').trim();
-    const circle = (cols[circleIdx] || block).trim();
-    const medium = (cols[mediumIdx] || 'Bengali').trim() || 'Bengali';
+    const block = (cols[blockIdx] || 'Barasat - I').replace(/\s+/g, ' ').trim();
+    const circle = (cols[circleIdx] || block).replace(/\s+/g, ' ').trim();
+    const m1 = (cols[mediumIdx] || '').trim();
+    const m2 = medium2Idx >= 0 ? (cols[medium2Idx] || '').trim() : '';
+    const m3 = medium3Idx >= 0 ? (cols[medium3Idx] || '').trim() : '';
+    const medium = [m1, m2, m3].filter((m) => m && m !== '0').join(', ') || 'BENGALI';
     const cwsnRaw = Number.parseInt(cols[cwsnIdx] || '0', 10);
+    const vacRaw = vacancyIdx >= 0 ? Number.parseInt(cols[vacancyIdx] || '1', 10) : 1;
+    const srlRaw = srlIdx >= 0 ? Number.parseInt(cols[srlIdx] || '0', 10) : i;
     schools.push({
+      originalSrl: Number.isFinite(srlRaw) ? srlRaw : i,
+      district: districtIdx >= 0 ? (cols[districtIdx] || 'NORTH TWENTY FOUR PARGANA').trim() : 'NORTH TWENTY FOUR PARGANA',
       udise,
       name,
       block,
@@ -498,6 +421,8 @@ export function parseSchoolsCsv(csvText: string): { schools: CounselingSchool[];
       subDivision: 'North 24 Parganas',
       medium,
       cwsnEnrolled: Number.isFinite(cwsnRaw) && cwsnRaw >= 0 ? cwsnRaw : 0,
+      vacancy: Number.isFinite(vacRaw) && vacRaw > 0 ? vacRaw : 1,
+      schoolType: typeIdx >= 0 ? (cols[typeIdx] || 'CO-EDUCATIONAL').trim() : 'CO-EDUCATIONAL',
       status: 'available',
     });
   }
@@ -506,5 +431,5 @@ export function parseSchoolsCsv(csvText: string): { schools: CounselingSchool[];
     return { schools: [], error: 'No valid school rows with UDISE code and School Name were found.' };
   }
 
-  return { schools };
+  return { schools: sortSchoolsByCircle(schools) };
 }

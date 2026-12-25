@@ -3,10 +3,13 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Award,
   Building2,
   CheckCircle2,
+  Clock,
   Download,
   ExternalLink,
+  FileText,
   Maximize2,
   Minimize2,
   PauseCircle,
@@ -21,6 +24,10 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import {
+  CounselingDocumentsModal,
+  type CounselingDocTab,
+} from '../components/counseling/CounselingDocumentsModal';
 import { ASSET_IMAGES } from '../data/defaults';
 import {
   buildInitialCounselingState,
@@ -32,6 +39,7 @@ import {
   parseSchoolsCsv,
   playCounselingChime,
   saveCounselingState,
+  sortSchoolsByCircle,
   type CandidateStatus,
   type CounselingActivityLog,
   type CounselingCandidate,
@@ -147,6 +155,7 @@ export function CounselingPage({
   const [vacancySearch, setVacancySearch] = useState('');
   const [blockFilter, setBlockFilter] = useState('ALL');
   const [circleFilter, setCircleFilter] = useState('ALL');
+  const [circleLetterFilter, setCircleLetterFilter] = useState('ALL');
   const [vacancyStatusFilter, setVacancyStatusFilter] = useState<'all' | 'available' | 'blocked'>('all');
 
   // Modals (no window.alert / window.confirm)
@@ -154,6 +163,13 @@ export function CounselingPage({
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [csvDraft, setCsvDraft] = useState('');
   const [csvError, setCsvError] = useState('');
+
+  // Dual Counseling Form & Instant Appointment Letter Modal
+  const [docModal, setDocModal] = useState<{
+    open: boolean;
+    tab: CounselingDocTab;
+    candidateSl: number | null;
+  }>({ open: false, tab: 'form', candidateSl: null });
 
   // BroadcastChannel ref
   const channelRef = useRef<BroadcastChannel | null>(null);
@@ -171,7 +187,7 @@ export function CounselingPage({
     setFeedbackBanner({ text, tone });
     window.setTimeout(() => {
       setFeedbackBanner((cur) => (cur?.text === text ? null : cur));
-    }, 4500);
+    }, 5000);
   }, []);
 
   // BroadcastChannel + localStorage cross-tab real-time sync
@@ -266,27 +282,32 @@ export function CounselingPage({
     []
   );
 
-  // Derived lookup maps & stats
+  // Derived lookup maps (schools always sorted alphabetically by Circle Name A–Z!)
+  const sortedSchools = useMemo(() => sortSchoolsByCircle(state.schools), [state.schools]);
+
   const schoolByUdise = useMemo(() => {
     const map = new Map<string, CounselingSchool>();
-    for (const sc of state.schools) map.set(sc.udise, sc);
+    for (const sc of sortedSchools) map.set(sc.udise, sc);
     return map;
-  }, [state.schools]);
+  }, [sortedSchools]);
 
   const stats = useMemo(() => {
     let allotted = 0;
     let absent = 0;
     let hold = 0;
     let waiting = 0;
+    let lettersIssued = 0;
     for (const c of state.candidates) {
-      if (c.status === 'allotted') allotted++;
-      else if (c.status === 'absent') absent++;
+      if (c.status === 'allotted') {
+        allotted++;
+        if (c.appointmentIssuedAt) lettersIssued++;
+      } else if (c.status === 'absent') absent++;
       else if (c.status === 'hold') hold++;
       else waiting++;
     }
     const pending = waiting + hold;
-    const totalSchools = state.schools.length;
-    const blockedSchools = state.schools.filter((s) => s.status === 'blocked').length;
+    const totalSchools = sortedSchools.length;
+    const blockedSchools = sortedSchools.filter((s) => s.status === 'blocked').length;
     const availableSchools = totalSchools - blockedSchools;
     return {
       totalCandidates: state.candidates.length,
@@ -294,11 +315,12 @@ export function CounselingPage({
       pending,
       absent,
       hold,
+      lettersIssued,
       totalSchools,
       availableSchools,
       blockedSchools,
     };
-  }, [state.candidates, state.schools]);
+  }, [state.candidates, sortedSchools]);
 
   const activeCandidate: CounselingCandidate | null = useMemo(() => {
     if (state.activeCandidateSl !== null) {
@@ -313,24 +335,35 @@ export function CounselingPage({
     );
   }, [state.candidates, state.activeCandidateSl]);
 
+  // NEXT CALLING candidate shown alongside Current Calling on the Big Screen
+  const nextCandidate: CounselingCandidate | null = useMemo(() => {
+    const curSl = activeCandidate?.sl ?? 0;
+    return (
+      state.candidates.find((c) => c.sl > curSl && c.status === 'waiting') ||
+      state.candidates.find((c) => c.sl !== curSl && c.status === 'waiting') ||
+      state.candidates.find((c) => c.sl !== curSl && c.status === 'hold') ||
+      null
+    );
+  }, [state.candidates, activeCandidate]);
+
   const activeAllottedSchool = activeCandidate?.allottedSchoolUdise
     ? schoolByUdise.get(activeCandidate.allottedSchoolUdise) || null
     : null;
 
-  // Available schools for dropdown (STRICT auto-block rule: ONLY available!)
+  // Available schools for dropdown (STRICT auto-block rule: ONLY available, sorted A–Z by Circle!)
   const availableSchools = useMemo(
-    () => state.schools.filter((s) => s.status === 'available'),
-    [state.schools]
+    () => sortedSchools.filter((s) => s.status === 'available'),
+    [sortedSchools]
   );
 
   const dropdownMatches = useMemo(() => {
     const q = schoolDropdownSearch.trim().toLowerCase();
-    if (!q) return availableSchools.slice(0, 80);
+    if (!q) return availableSchools.slice(0, 120);
     return availableSchools
       .filter((s) =>
-        `${s.udise} ${s.name} ${s.block} ${s.circle} ${s.medium}`.toLowerCase().includes(q)
+        `${s.circle} ${s.udise} ${s.name} ${s.block} ${s.medium}`.toLowerCase().includes(q)
       )
-      .slice(0, 80);
+      .slice(0, 120);
   }, [availableSchools, schoolDropdownSearch]);
 
   const selectedSchoolObj = selectedSchoolUdise ? schoolByUdise.get(selectedSchoolUdise) : undefined;
@@ -338,20 +371,35 @@ export function CounselingPage({
     selectedSchoolObj && selectedSchoolObj.status === 'available' ? selectedSchoolObj : undefined;
 
   // Vacancy Board filter lists
+  const circleLetters = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of sortedSchools) {
+      const ch = s.circle.trim().charAt(0).toUpperCase();
+      if (ch) set.add(ch);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [sortedSchools]);
+
   const allBlocks = useMemo(
-    () => Array.from(new Set(state.schools.map((s) => s.block))).sort((a, b) => a.localeCompare(b)),
-    [state.schools]
+    () => Array.from(new Set(sortedSchools.map((s) => s.block))).sort((a, b) => a.localeCompare(b)),
+    [sortedSchools]
   );
 
-  const availableCirclesForBlock = useMemo(() => {
-    const source =
-      blockFilter === 'ALL' ? state.schools : state.schools.filter((s) => s.block === blockFilter);
-    return Array.from(new Set(source.map((s) => s.circle))).sort((a, b) => a.localeCompare(b));
-  }, [state.schools, blockFilter]);
+  const availableCirclesForFilter = useMemo(() => {
+    const source = sortedSchools.filter((s) => {
+      if (blockFilter !== 'ALL' && s.block !== blockFilter) return false;
+      if (circleLetterFilter !== 'ALL' && s.circle.trim().charAt(0).toUpperCase() !== circleLetterFilter) return false;
+      return true;
+    });
+    return Array.from(new Set(source.map((s) => s.circle))).sort((a, b) =>
+      a.localeCompare(b, 'en', { sensitivity: 'base' })
+    );
+  }, [sortedSchools, blockFilter, circleLetterFilter]);
 
   const filteredVacancySchools = useMemo(() => {
     const q = vacancySearch.trim().toLowerCase();
-    return state.schools.filter((s) => {
+    return sortedSchools.filter((s) => {
+      if (circleLetterFilter !== 'ALL' && s.circle.trim().charAt(0).toUpperCase() !== circleLetterFilter) return false;
       if (blockFilter !== 'ALL' && s.block !== blockFilter) return false;
       if (circleFilter !== 'ALL' && s.circle !== circleFilter) return false;
       if (vacancyStatusFilter !== 'all' && s.status !== vacancyStatusFilter) return false;
@@ -363,7 +411,7 @@ export function CounselingPage({
       }
       return true;
     });
-  }, [state.schools, blockFilter, circleFilter, vacancyStatusFilter, vacancySearch]);
+  }, [sortedSchools, circleLetterFilter, blockFilter, circleFilter, vacancyStatusFilter, vacancySearch]);
 
   const makeLog = (action: CounselingActivityLog['action'], message: string): CounselingActivityLog => ({
     id: `${action}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -421,17 +469,11 @@ export function CounselingPage({
   };
 
   const handleCallNext = () => {
-    const currentSl = activeCandidate?.sl ?? 0;
-    const nextWaiting =
-      state.candidates.find((c) => c.sl > currentSl && c.status === 'waiting') ||
-      state.candidates.find((c) => c.status === 'waiting') ||
-      state.candidates.find((c) => c.status === 'hold');
-
-    if (!nextWaiting) {
+    if (!nextCandidate) {
       showBanner('All 29 candidates have already been processed or marked allotted/absent.', 'warn');
       return;
     }
-    handleCallCandidate(nextWaiting.sl);
+    handleCallCandidate(nextCandidate.sl);
   };
 
   const handleMarkAllotted = () => {
@@ -448,9 +490,9 @@ export function CounselingPage({
     const nowIso = new Date().toISOString();
     const chosen = effectiveSelectedSchool;
     const cand = activeCandidate;
+    const refNo = `DPSC/N24P/SE/2026/C-${String(cand.sl).padStart(2, '0')}`;
 
     commitState((prev) => {
-      // Double-check school is still available to guarantee auto-block integrity
       const liveSchool = prev.schools.find((s) => s.udise === chosen.udise);
       if (!liveSchool || liveSchool.status === 'blocked') {
         return { next: prev };
@@ -474,6 +516,8 @@ export function CounselingPage({
               ...c,
               status: 'allotted' as const,
               allottedSchoolUdise: chosen.udise,
+              allottedAt: nowIso,
+              counselingRefNo: refNo,
               updatedAt: nowIso,
             }
           : c
@@ -488,7 +532,7 @@ export function CounselingPage({
           schools: nextSchools,
           lastEvent: makeLog(
             'allot',
-            `ALLOTTED: Sl No. ${cand.sl} (${cand.name}) → ${chosen.name} [${chosen.udise}]`
+            `ALLOTTED: Sl No. ${cand.sl} (${cand.name}) → ${chosen.name} [${chosen.circle}]`
           ),
           updatedAt: nowIso,
         },
@@ -498,7 +542,50 @@ export function CounselingPage({
     setSelectedSchoolUdise('');
     setSchoolDropdownSearch('');
     setSchoolDropdownOpen(false);
-    showBanner(`Allotted ${chosen.name} (${chosen.udise}) to Sl No. ${cand.sl} — ${cand.name}. School auto-blocked.`, 'ok');
+    // Immediately open Dual Counseling Form (DPSC Copy + Candidate Copy) for instant print / Appointment Letter issue
+    setDocModal({ open: true, tab: 'form', candidateSl: cand.sl });
+    showBanner(
+      `Allotted ${chosen.name} (${chosen.circle}) to Sl No. ${cand.sl}. School auto-blocked & Dual Counseling Form generated.`,
+      'ok'
+    );
+  };
+
+  const handleSaveAppointmentDetails = ({
+    sl,
+    appointmentMemoNo,
+    appointmentDate,
+    joiningDeadline,
+    markIssued,
+  }: {
+    sl: number;
+    appointmentMemoNo: string;
+    appointmentDate: string;
+    joiningDeadline: string;
+    markIssued: boolean;
+  }) => {
+    const nowIso = new Date().toISOString();
+    commitState((prev) => ({
+      next: {
+        ...prev,
+        candidates: prev.candidates.map((c) =>
+          c.sl === sl
+            ? {
+                ...c,
+                appointmentMemoNo,
+                appointmentDate,
+                joiningDeadline,
+                appointmentIssuedAt: markIssued ? nowIso : c.appointmentIssuedAt,
+                updatedAt: nowIso,
+              }
+            : c
+        ),
+        lastEvent: makeLog(
+          'allot',
+          `Appointment Letter issued for Sl No. ${sl} (Memo: ${appointmentMemoNo}, Date: ${appointmentDate})`
+        ),
+        updatedAt: nowIso,
+      },
+    }));
   };
 
   const handleMarkAbsent = () => {
@@ -507,7 +594,6 @@ export function CounselingPage({
     const cand = activeCandidate;
 
     commitState((prev) => {
-      // Unlock any previously assigned school if marking absent
       const nextSchools = cand.allottedSchoolUdise
         ? prev.schools.map((s) =>
             s.udise === cand.allottedSchoolUdise
@@ -528,6 +614,11 @@ export function CounselingPage({
               ...c,
               status: 'absent' as const,
               allottedSchoolUdise: undefined,
+              allottedAt: undefined,
+              counselingRefNo: undefined,
+              appointmentMemoNo: undefined,
+              appointmentDate: undefined,
+              appointmentIssuedAt: undefined,
               updatedAt: nowIso,
             }
           : c
@@ -603,6 +694,9 @@ export function CounselingPage({
             ...c,
             status: 'calling' as const,
             allottedSchoolUdise: undefined,
+            allottedAt: undefined,
+            counselingRefNo: undefined,
+            appointmentIssuedAt: undefined,
             updatedAt: nowIso,
           };
         }
@@ -647,7 +741,7 @@ export function CounselingPage({
     setSelectedSchoolUdise('');
     setSchoolDropdownSearch('');
     setResetModalOpen(false);
-    showBanner('All counseling data has been reset (29 candidates waiting, all schools available).', 'warn');
+    showBanner('All counseling data has been reset (29 candidates waiting, all 158 official schools available).', 'warn');
   };
 
   const handleImportCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -677,20 +771,26 @@ export function CounselingPage({
           ...c,
           status: c.sl === 1 ? 'calling' : 'waiting',
           allottedSchoolUdise: undefined,
+          allottedAt: undefined,
+          counselingRefNo: undefined,
+          appointmentMemoNo: undefined,
+          appointmentDate: undefined,
+          appointmentIssuedAt: undefined,
           updatedAt: nowIso,
         })),
         activeCandidateSl: 1,
-        lastEvent: makeLog('import', `Imported ${parsed.schools.length} official schools from CSV.`),
+        lastEvent: makeLog('import', `Imported ${parsed.schools.length} schools (sorted A–Z by Circle).`),
         updatedAt: nowIso,
       },
     }));
     setBlockFilter('ALL');
     setCircleFilter('ALL');
+    setCircleLetterFilter('ALL');
     setSelectedSchoolUdise('');
     setImportModalOpen(false);
     setCsvDraft('');
     setCsvError('');
-    showBanner(`Imported ${parsed.schools.length} official schools. All allotments cleared for the new list.`, 'ok');
+    showBanner(`Imported ${parsed.schools.length} schools sorted alphabetically by Circle Name.`, 'ok');
   };
 
   const handleToggleSound = () => {
@@ -710,6 +810,12 @@ export function CounselingPage({
   };
 
   const activeMeta = activeCandidate ? getCandidateStatusMeta(activeCandidate.status) : null;
+  const docCandidate = docModal.candidateSl
+    ? state.candidates.find((c) => c.sl === docModal.candidateSl) || null
+    : null;
+  const docSchool = docCandidate?.allottedSchoolUdise
+    ? schoolByUdise.get(docCandidate.allottedSchoolUdise) || null
+    : null;
 
   return (
     <div
@@ -859,143 +965,275 @@ export function CounselingPage({
           ))}
         </section>
 
-        {/* 2. Now Calling Spotlight + (Optional Side Announcement Log in TV Mode) */}
-        {activeCandidate && activeMeta && (
-          <section
-            aria-label="Now Calling Candidate Spotlight"
-            className={`rounded-2xl bg-white border-2 shadow-sm overflow-hidden ${
-              activeCandidate.status === 'allotted'
-                ? 'border-emerald-600'
-                : activeCandidate.status === 'calling'
-                  ? 'border-amber-500'
-                  : activeCandidate.status === 'absent'
-                    ? 'border-red-500'
-                    : 'border-slate-300'
-            }`}
-          >
-            {/* Spotlight Header Strip */}
+        {/* 2. Dual Spotlight: CURRENT CALLING + NEXT CALLING (Big TV & Admin) */}
+        <section
+          aria-label="Current and Next Calling Spotlight"
+          className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch"
+        >
+          {/* Left: CURRENT CALLING */}
+          {activeCandidate && activeMeta && (
             <div
-              className={`px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold tracking-wide ${
+              className={`xl:col-span-8 rounded-2xl bg-white border-2 shadow-sm overflow-hidden flex flex-col ${
                 activeCandidate.status === 'allotted'
-                  ? 'bg-emerald-700 text-white'
+                  ? 'border-emerald-600'
                   : activeCandidate.status === 'calling'
-                    ? 'bg-orange-600 text-white'
+                    ? 'border-amber-500'
                     : activeCandidate.status === 'absent'
-                      ? 'bg-red-700 text-white'
-                      : 'bg-slate-800 text-white'
+                      ? 'border-red-500'
+                      : 'border-slate-300'
               }`}
             >
-              <span className="uppercase tracking-[0.12em]">
-                {activeCandidate.status === 'calling'
-                  ? 'Now Calling Spotlight'
-                  : activeCandidate.status === 'allotted'
-                    ? 'Allotment Confirmed'
-                    : 'Candidate Spotlight'}
+              <div
+                className={`px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold tracking-wide ${
+                  activeCandidate.status === 'allotted'
+                    ? 'bg-emerald-700 text-white'
+                    : activeCandidate.status === 'calling'
+                      ? 'bg-orange-600 text-white'
+                      : activeCandidate.status === 'absent'
+                        ? 'bg-red-700 text-white'
+                        : 'bg-slate-800 text-white'
+                }`}
+              >
+                <span className="uppercase tracking-[0.12em]">
+                  {activeCandidate.status === 'calling'
+                    ? 'Current Calling — Now Inside Counseling'
+                    : activeCandidate.status === 'allotted'
+                      ? 'Allotment Confirmed'
+                      : 'Selected Candidate'}
+                </span>
+                {state.lastEvent && (
+                  <span className="font-mono text-[11px] opacity-95 truncate max-w-full">
+                    {formatClock(state.lastEvent.timestamp)} · {state.lastEvent.message}
+                  </span>
+                )}
+              </div>
+
+              <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="flex items-start sm:items-center gap-4 min-w-0">
+                    <div className="rounded-xl bg-slate-950 text-amber-400 border-2 border-orange-500 px-3.5 py-2.5 text-center shrink-0 min-w-[78px] sm:min-w-[92px]">
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-slate-300">
+                        Sl No.
+                      </p>
+                      <p
+                        className={`font-mono font-extrabold tabular-nums leading-none mt-1 ${
+                          tvMode ? 'text-4xl sm:text-5xl' : 'text-3xl sm:text-4xl'
+                        }`}
+                      >
+                        {String(activeCandidate.sl).padStart(2, '0')}
+                      </p>
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2
+                          className={`font-extrabold tracking-tight text-slate-950 leading-tight ${
+                            tvMode ? 'text-2xl sm:text-3xl xl:text-4xl' : 'text-xl sm:text-2xl'
+                          }`}
+                        >
+                          {activeCandidate.name}
+                        </h2>
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-md border text-xs font-extrabold tracking-wide whitespace-nowrap ${activeMeta.spotlightBadge}`}
+                        >
+                          {activeMeta.label}
+                        </span>
+                      </div>
+                      <p className="text-xs sm:text-sm font-semibold text-slate-600 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span>{activeCandidate.gender}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>Caste: <strong className="text-slate-900">{activeCandidate.caste}</strong></span>
+                        <span aria-hidden="true">·</span>
+                        <span>PwBD: <strong className="text-slate-900">{activeCandidate.pwbd}</strong></span>
+                        <span aria-hidden="true">·</span>
+                        <span>EWS: <strong className="text-slate-900">{activeCandidate.ews}</strong></span>
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Merit Stats Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
+                    <p className="text-[10px] font-bold uppercase text-slate-500">Registration No</p>
+                    <p className="font-mono text-xs sm:text-sm font-extrabold text-slate-950 tabular-nums mt-0.5">
+                      {activeCandidate.reg}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
+                    <p className="text-[10px] font-bold uppercase text-slate-500">TET Roll No</p>
+                    <p className="font-mono text-xs sm:text-sm font-extrabold text-slate-950 tabular-nums mt-0.5">
+                      {activeCandidate.roll}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-orange-50 border border-orange-300 px-3 py-2">
+                    <p className="text-[10px] font-bold uppercase text-orange-800">Total Score</p>
+                    <p className="font-mono text-base sm:text-xl font-extrabold text-orange-700 tabular-nums leading-tight">
+                      {activeCandidate.score.toFixed(3)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-amber-50 border border-amber-300 px-3 py-2">
+                    <p className="text-[10px] font-bold uppercase text-amber-900">State Rank</p>
+                    <p className="font-mono text-base sm:text-xl font-extrabold text-slate-950 tabular-nums leading-tight">
+                      #{activeCandidate.rank}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Confirmed Allotment Strip + Instant Document Buttons */}
+                {activeCandidate.status === 'allotted' && activeAllottedSchool && (
+                  <div className="rounded-xl bg-emerald-50 border border-emerald-400 px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <CheckCircle2 className="size-5 text-emerald-700 shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                          Allotted School (Auto-Blocked) · Circle: {activeAllottedSchool.circle}
+                        </p>
+                        <p className="text-sm sm:text-base font-extrabold text-emerald-950 truncate">
+                          {activeAllottedSchool.name}
+                        </p>
+                        <p className="text-[11px] font-mono text-emerald-900 tabular-nums">
+                          UDISE: {activeAllottedSchool.udise} · {activeAllottedSchool.block} · {activeAllottedSchool.medium}
+                          {activeCandidate.appointmentMemoNo
+                            ? ` · Letter Memo: ${activeCandidate.appointmentMemoNo}`
+                            : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    {!tvMode && (
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDocModal({ open: true, tab: 'form', candidateSl: activeCandidate.sl })
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-100 border border-emerald-500 text-emerald-900 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
+                        >
+                          <FileText className="size-3.5" />
+                          Counseling Form (2 Copies)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDocModal({ open: true, tab: 'letter', candidateSl: activeCandidate.sl })
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-amber-300 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
+                        >
+                          <Award className="size-3.5" />
+                          {activeCandidate.appointmentIssuedAt
+                            ? 'View / Reprint Letter'
+                            : 'Issue Appointment Letter'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Right: NEXT CALLING Preview Panel (Always visible on Big Screen & Admin) */}
+          <div className="xl:col-span-4 rounded-2xl bg-slate-950 text-white border-2 border-amber-400 shadow-sm overflow-hidden flex flex-col">
+            <div className="px-4 sm:px-5 py-2 bg-amber-400 text-slate-950 flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold uppercase tracking-[0.12em] inline-flex items-center gap-1.5">
+                <Clock className="size-3.5" />
+                Next Calling — Standby
               </span>
-              {state.lastEvent && (
-                <span className="font-mono text-[11px] opacity-95 truncate max-w-full">
-                  Last update {formatClock(state.lastEvent.timestamp)} · {state.lastEvent.message}
+              {nextCandidate && (
+                <span className="font-mono text-xs font-extrabold tabular-nums">
+                  Queue #{nextCandidate.sl}
                 </span>
               )}
             </div>
 
-            <div className="p-4 sm:p-6 flex flex-col xl:flex-row xl:items-center justify-between gap-5">
-              {/* Sl No + Candidate Identity */}
-              <div className="flex items-start sm:items-center gap-4 sm:gap-5 min-w-0">
-                <div className="rounded-xl bg-slate-950 text-amber-400 border-2 border-orange-500 px-4 py-3 text-center shrink-0 min-w-[84px] sm:min-w-[100px]">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-300">
-                    Sl No.
-                  </p>
-                  <p
-                    className={`font-mono font-extrabold tabular-nums leading-none mt-1 ${
-                      tvMode ? 'text-4xl sm:text-5xl' : 'text-3xl sm:text-4xl'
-                    }`}
+            {nextCandidate ? (
+              <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
+                <div className="space-y-3">
+                  <div className="flex items-center gap-3.5">
+                    <div className="rounded-xl bg-orange-600/20 border-2 border-amber-400/80 text-amber-300 px-3 py-2 text-center shrink-0 min-w-[68px]">
+                      <p className="text-[9px] font-bold uppercase tracking-widest text-amber-200">
+                        Sl No.
+                      </p>
+                      <p
+                        className={`font-mono font-extrabold tabular-nums leading-none mt-0.5 ${
+                          tvMode ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-3xl'
+                        }`}
+                      >
+                        {String(nextCandidate.sl).padStart(2, '0')}
+                      </p>
+                    </div>
+                    <div className="min-w-0">
+                      <h3
+                        className={`font-extrabold leading-tight text-white truncate ${
+                          tvMode ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl'
+                        }`}
+                        title={nextCandidate.name}
+                      >
+                        {nextCandidate.name}
+                      </h3>
+                      <p className="text-xs text-slate-300 mt-1">
+                        {nextCandidate.gender} · Caste: <strong className="text-amber-300">{nextCandidate.caste}</strong>
+                        {nextCandidate.pwbd === 'YES' ? ' · PwBD' : ''}
+                        {nextCandidate.ews === 'YES' ? ' · EWS' : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                    <div className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2">
+                      <p className="text-[10px] font-bold uppercase text-slate-400">Registration No</p>
+                      <p className="font-mono font-bold text-white tabular-nums mt-0.5">
+                        {nextCandidate.reg}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2">
+                      <p className="text-[10px] font-bold uppercase text-slate-400">TET Roll No</p>
+                      <p className="font-mono font-bold text-white tabular-nums mt-0.5">
+                        {nextCandidate.roll}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2">
+                      <p className="text-[10px] font-bold uppercase text-slate-400">Total Score</p>
+                      <p className="font-mono text-base font-extrabold text-amber-400 tabular-nums">
+                        {nextCandidate.score.toFixed(3)}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2">
+                      <p className="text-[10px] font-bold uppercase text-slate-400">State Rank</p>
+                      <p className="font-mono text-base font-extrabold text-white tabular-nums">
+                        #{nextCandidate.rank}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {!tvMode ? (
+                  <button
+                    type="button"
+                    onClick={() => handleCallCandidate(nextCandidate.sl)}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-sm font-extrabold cursor-pointer transition-colors"
                   >
-                    {String(activeCandidate.sl).padStart(2, '0')}
+                    Call Next Candidate Now (Sl #{nextCandidate.sl})
+                    <ArrowRight className="size-4" />
+                  </button>
+                ) : (
+                  <p className="text-xs font-semibold text-amber-200 border-t border-slate-800 pt-2.5">
+                    Please keep original documents, TET admit card &amp; caste/PwBD certificates ready at the counseling desk.
                   </p>
-                </div>
-
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h2
-                      className={`font-extrabold tracking-tight text-slate-950 leading-tight ${
-                        tvMode ? 'text-2xl sm:text-4xl xl:text-5xl' : 'text-xl sm:text-3xl'
-                      }`}
-                    >
-                      {activeCandidate.name}
-                    </h2>
-                    <span
-                      className={`inline-flex items-center px-3 py-1 rounded-md border text-xs sm:text-sm font-extrabold tracking-wide whitespace-nowrap ${activeMeta.spotlightBadge}`}
-                    >
-                      {activeMeta.label}
-                    </span>
-                  </div>
-                  <p className="text-xs sm:text-sm font-semibold text-slate-600 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span>{activeCandidate.gender}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>Caste: <strong className="text-slate-900">{activeCandidate.caste}</strong></span>
-                    <span aria-hidden="true">·</span>
-                    <span>PwBD: <strong className="text-slate-900">{activeCandidate.pwbd}</strong></span>
-                    <span aria-hidden="true">·</span>
-                    <span>EWS: <strong className="text-slate-900">{activeCandidate.ews}</strong></span>
-                  </p>
-                </div>
+                )}
               </div>
-
-              {/* Large Tabular Merit Metrics */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 shrink-0 xl:min-w-[540px]">
-                <div className="rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2.5">
-                  <p className="text-[11px] font-bold uppercase text-slate-500">Registration No</p>
-                  <p className="font-mono text-sm sm:text-base font-extrabold text-slate-950 tabular-nums mt-0.5">
-                    {activeCandidate.reg}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2.5">
-                  <p className="text-[11px] font-bold uppercase text-slate-500">TET Roll No</p>
-                  <p className="font-mono text-sm sm:text-base font-extrabold text-slate-950 tabular-nums mt-0.5">
-                    {activeCandidate.roll}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-orange-50 border border-orange-300 px-3.5 py-2.5">
-                  <p className="text-[11px] font-bold uppercase text-orange-800">Total Score</p>
-                  <p className="font-mono text-lg sm:text-2xl font-extrabold text-orange-700 tabular-nums leading-tight mt-0.5">
-                    {activeCandidate.score.toFixed(3)}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-amber-50 border border-amber-300 px-3.5 py-2.5">
-                  <p className="text-[11px] font-bold uppercase text-amber-900">State Rank</p>
-                  <p className="font-mono text-lg sm:text-2xl font-extrabold text-slate-950 tabular-nums leading-tight mt-0.5">
-                    #{activeCandidate.rank}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Confirmed Allotted School Banner */}
-            {activeCandidate.status === 'allotted' && activeAllottedSchool && (
-              <div className="mx-4 sm:mx-6 mb-4 sm:mb-5 rounded-xl bg-emerald-50 border border-emerald-400 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-start sm:items-center gap-3 min-w-0">
-                  <CheckCircle2 className="size-6 text-emerald-700 shrink-0 mt-0.5 sm:mt-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-                      Allotted Primary School (Auto-Blocked)
-                    </p>
-                    <p className="text-base sm:text-lg font-extrabold text-emerald-950 truncate">
-                      {activeAllottedSchool.name}
-                    </p>
-                  </div>
-                </div>
-                <div className="text-xs sm:text-sm font-semibold text-emerald-900 flex flex-wrap items-center gap-x-3 gap-y-0.5 shrink-0 font-mono tabular-nums">
-                  <span>UDISE: {activeAllottedSchool.udise}</span>
-                  <span>·</span>
-                  <span>{activeAllottedSchool.block}</span>
-                  <span>·</span>
-                  <span>{activeAllottedSchool.circle}</span>
-                </div>
+            ) : (
+              <div className="p-6 flex-1 flex flex-col items-center justify-center text-center space-y-2">
+                <CheckCircle2 className="size-9 text-emerald-400" />
+                <p className="text-base font-extrabold text-white">No Waiting Candidates</p>
+                <p className="text-xs text-slate-300">
+                  All 29 candidates in the counseling panel have been called or completed.
+                </p>
               </div>
             )}
-          </section>
-        )}
+          </div>
+        </section>
 
         {/* 3. Admin Controls Panel (Hidden in Popped-Out Big TV Mode) */}
         {!tvMode && activeCandidate && (
@@ -1009,13 +1247,13 @@ export function CounselingPage({
                   Admin Counseling Controls
                 </h3>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  Managing <strong className="text-slate-950">Sl No. {activeCandidate.sl} — {activeCandidate.name}</strong>. Assigning a school auto-blocks it across the board and synced TV screen immediately.
+                  Managing <strong className="text-slate-950">Sl No. {activeCandidate.sl} — {activeCandidate.name}</strong> · {stats.lettersIssued} Appointment Letter(s) issued. Schools auto-sort A–Z by Circle Name.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => exportAllotmentCsv(state.candidates, state.schools)}
+                  onClick={() => exportAllotmentCsv(state.candidates, sortedSchools)}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
                 >
                   <Download className="size-3.5" />
@@ -1030,7 +1268,7 @@ export function CounselingPage({
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
                 >
                   <Upload className="size-3.5" />
-                  Import School List (CSV)
+                  Replace School CSV
                 </button>
                 <button
                   type="button"
@@ -1044,13 +1282,13 @@ export function CounselingPage({
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-end">
-              {/* Searchable Available-Only School Picker */}
+              {/* Searchable Available-Only School Picker (Sorted A–Z by Circle Name!) */}
               <div className="xl:col-span-6 relative" ref={dropdownRef}>
                 <label
                   htmlFor="counseling-school-picker"
                   className="block text-xs font-bold text-slate-700 mb-1.5"
                 >
-                  Select Available School to Allot ({availableSchools.length} available)
+                  Select Available School (A–Z by Circle · {availableSchools.length} available)
                 </label>
                 <div className="relative">
                   <Search className="size-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1059,7 +1297,7 @@ export function CounselingPage({
                     type="text"
                     value={
                       effectiveSelectedSchool && !schoolDropdownOpen
-                        ? `${effectiveSelectedSchool.name} (${effectiveSelectedSchool.udise}) — ${effectiveSelectedSchool.block}`
+                        ? `[${effectiveSelectedSchool.circle}] ${effectiveSelectedSchool.name} (${effectiveSelectedSchool.udise})`
                         : schoolDropdownSearch
                     }
                     disabled={activeCandidate.status === 'allotted'}
@@ -1071,8 +1309,8 @@ export function CounselingPage({
                     }}
                     placeholder={
                       activeCandidate.status === 'allotted'
-                        ? 'Already allotted — click Undo / Reassign to change'
-                        : 'Search available school by Name, UDISE, Block, or Circle...'
+                        ? 'Already allotted — print Counseling Form or Issue Appointment Letter'
+                        : 'Type Circle Name, School Name, UDISE, or Block...'
                     }
                     className="w-full pl-9 pr-9 py-2.5 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-orange-600 focus:outline-none text-sm font-medium text-slate-900 disabled:bg-slate-100 disabled:text-slate-500"
                   />
@@ -1093,7 +1331,7 @@ export function CounselingPage({
                 </div>
 
                 {schoolDropdownOpen && activeCandidate.status !== 'allotted' && (
-                  <div className="absolute z-40 mt-1.5 w-full max-h-72 overflow-y-auto rounded-xl bg-white border border-slate-300 shadow-xl divide-y divide-slate-100">
+                  <div className="absolute z-40 mt-1.5 w-full max-h-80 overflow-y-auto rounded-xl bg-white border border-slate-300 shadow-xl divide-y divide-slate-100">
                     {dropdownMatches.length > 0 ? (
                       dropdownMatches.map((sc) => (
                         <button
@@ -1107,12 +1345,15 @@ export function CounselingPage({
                           className="w-full text-left px-3.5 py-2.5 hover:bg-orange-50 transition-colors cursor-pointer flex items-start justify-between gap-3"
                         >
                           <div className="min-w-0">
+                            <p className="text-[10px] font-extrabold uppercase tracking-wider text-orange-700">
+                              {sc.circle} · {sc.block}
+                            </p>
                             <p className="text-sm font-bold text-slate-900 truncate">{sc.name}</p>
-                            <p className="text-xs text-slate-600 mt-0.5">
-                              {sc.block} · {sc.circle} · {sc.medium} Medium · CWSN: {sc.cwsnEnrolled}
+                            <p className="text-[11px] text-slate-600">
+                              {sc.medium} Medium · CWSN Enrolled: {sc.cwsnEnrolled}
                             </p>
                           </div>
-                          <span className="font-mono text-xs font-bold text-orange-700 tabular-nums shrink-0 mt-0.5">
+                          <span className="font-mono text-xs font-bold text-slate-800 tabular-nums shrink-0 mt-1">
                             {sc.udise}
                           </span>
                         </button>
@@ -1144,8 +1385,33 @@ export function CounselingPage({
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-500 text-white text-sm font-bold whitespace-nowrap cursor-pointer disabled:cursor-not-allowed transition-colors"
                 >
                   <UserCheck className="size-4" />
-                  Mark Allotted
+                  Mark Allotted &amp; Generate Form
                 </button>
+
+                {activeCandidate.status === 'allotted' && activeAllottedSchool && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDocModal({ open: true, tab: 'form', candidateSl: activeCandidate.sl })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-500 text-emerald-950 text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer"
+                    >
+                      <FileText className="size-4" />
+                      Counseling Form
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDocModal({ open: true, tab: 'letter', candidateSl: activeCandidate.sl })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-amber-300 text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer"
+                    >
+                      <Award className="size-4" />
+                      Appointment Letter
+                    </button>
+                  </>
+                )}
 
                 {activeCandidate.status !== 'calling' && activeCandidate.status !== 'allotted' && (
                   <button
@@ -1227,22 +1493,31 @@ export function CounselingPage({
               const meta = getCandidateStatusMeta(cand.status);
               const allottedSc = cand.allottedSchoolUdise ? schoolByUdise.get(cand.allottedSchoolUdise) : undefined;
               const isSelected = !tvMode && activeCandidate?.sl === cand.sl;
+              const isNext = nextCandidate?.sl === cand.sl;
               return (
                 <button
                   key={cand.sl}
                   type="button"
                   onClick={() => handleSelectCandidate(cand.sl)}
                   disabled={tvMode}
-                  className={`text-left rounded-lg border px-2.5 py-2 transition-all flex flex-col justify-between min-h-[76px] ${meta.cardClass} ${
-                    isSelected ? 'ring-2 ring-orange-600 border-orange-600' : ''
+                  className={`text-left rounded-lg border px-2.5 py-2 transition-all flex flex-col justify-between min-h-[78px] ${meta.cardClass} ${
+                    isSelected
+                      ? 'ring-2 ring-orange-600 border-orange-600'
+                      : isNext && cand.status === 'waiting'
+                        ? 'border-amber-500 bg-amber-50/40'
+                        : ''
                   } ${tvMode ? 'cursor-default' : 'cursor-pointer hover:brightness-97'}`}
                 >
-                  <div className="flex items-start justify-between gap-1.5">
+                  <div className="flex items-start justify-between gap-1">
                     <span className="font-mono text-xs font-extrabold tabular-nums">
                       #{String(cand.sl).padStart(2, '0')}
                     </span>
                     <span className={`text-[10px] font-extrabold tracking-wide ${meta.tagClass}`}>
-                      {cand.status === 'calling' ? 'CALLING' : meta.label}
+                      {cand.status === 'calling'
+                        ? 'CALLING'
+                        : isNext && cand.status === 'waiting'
+                          ? 'NEXT'
+                          : meta.label}
                     </span>
                   </div>
 
@@ -1255,8 +1530,8 @@ export function CounselingPage({
                       <p className="font-bold truncate" title={allottedSc.name}>
                         {allottedSc.name}
                       </p>
-                      <p className="font-mono tabular-nums text-emerald-800">
-                        UDISE: {allottedSc.udise}
+                      <p className="font-mono tabular-nums text-emerald-800 truncate">
+                        {allottedSc.udise} · {cand.appointmentIssuedAt ? 'LETTER ISSUED' : allottedSc.circle}
                       </p>
                     </div>
                   ) : (
@@ -1270,7 +1545,7 @@ export function CounselingPage({
           </div>
         </section>
 
-        {/* 5. Live School Vacancy Board (158 Schools) */}
+        {/* 5. Live School Vacancy Board (158 Official Schools Sorted A–Z by Circle Name) */}
         <section
           aria-label="Live School Vacancy Board"
           className="rounded-2xl bg-white border border-slate-300 shadow-xs overflow-hidden"
@@ -1280,10 +1555,10 @@ export function CounselingPage({
               <div>
                 <h3 className="text-base sm:text-lg font-extrabold text-slate-950 flex items-center gap-2">
                   <Building2 className="size-5 text-orange-600 shrink-0" />
-                  Live School Vacancy Board
+                  Live School Vacancy Board (Sorted A–Z by Circle Name)
                 </h3>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  Showing {filteredVacancySchools.length} of {state.schools.length} schools · {stats.availableSchools} Available · {stats.blockedSchools} Blocked / Taken
+                  Showing {filteredVacancySchools.length} of {sortedSchools.length} official schools · {stats.availableSchools} Available · {stats.blockedSchools} Blocked / Taken
                 </p>
               </div>
 
@@ -1311,6 +1586,44 @@ export function CounselingPage({
               </div>
             </div>
 
+            {/* Circle Name First-Letter Quick Jump Strip */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mr-1">
+                Circle A–Z:
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setCircleLetterFilter('ALL');
+                  setCircleFilter('ALL');
+                }}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition-colors ${
+                  circleLetterFilter === 'ALL'
+                    ? 'bg-slate-950 text-amber-300'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                }`}
+              >
+                ALL
+              </button>
+              {circleLetters.map((letter) => (
+                <button
+                  key={letter}
+                  type="button"
+                  onClick={() => {
+                    setCircleLetterFilter(letter);
+                    setCircleFilter('ALL');
+                  }}
+                  className={`min-w-[30px] px-2 py-1 rounded-md font-mono text-xs font-extrabold cursor-pointer transition-colors ${
+                    circleLetterFilter === letter
+                      ? 'bg-orange-600 text-white'
+                      : 'bg-slate-100 hover:bg-orange-100 text-slate-800'
+                  }`}
+                >
+                  {letter}
+                </button>
+              ))}
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
               <div className="lg:col-span-5 relative">
                 <Search className="size-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1333,7 +1646,7 @@ export function CounselingPage({
                   }}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:border-orange-600 focus:outline-none text-xs sm:text-sm font-medium text-slate-900"
                 >
-                  <option value="ALL">All Blocks ({allBlocks.length})</option>
+                  <option value="ALL">All Blocks / Muni. ({allBlocks.length})</option>
                   {allBlocks.map((b) => (
                     <option key={b} value={b}>
                       {b}
@@ -1349,8 +1662,8 @@ export function CounselingPage({
                   onChange={(e) => setCircleFilter(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:border-orange-600 focus:outline-none text-xs sm:text-sm font-medium text-slate-900"
                 >
-                  <option value="ALL">All Circles ({availableCirclesForBlock.length})</option>
-                  {availableCirclesForBlock.map((ci) => (
+                  <option value="ALL">All Circles ({availableCirclesForFilter.length})</option>
+                  {availableCirclesForFilter.map((ci) => (
                     <option key={ci} value={ci}>
                       {ci}
                     </option>
@@ -1365,6 +1678,7 @@ export function CounselingPage({
                     setVacancySearch('');
                     setBlockFilter('ALL');
                     setCircleFilter('ALL');
+                    setCircleLetterFilter('ALL');
                     setVacancyStatusFilter('all');
                   }}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer"
@@ -1375,16 +1689,16 @@ export function CounselingPage({
             </div>
           </div>
 
-          <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
+          <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
             <table className="w-full text-left border-collapse">
               <thead className="bg-slate-900 text-white text-xs sticky top-0 z-10">
                 <tr>
+                  <th className="py-3 px-4 font-bold whitespace-nowrap">Circle ↑</th>
                   <th className="py-3 px-4 font-bold whitespace-nowrap">UDISE</th>
                   <th className="py-3 px-4 font-bold">School Name</th>
-                  <th className="py-3 px-4 font-bold whitespace-nowrap">Block</th>
-                  <th className="py-3 px-4 font-bold whitespace-nowrap">Circle</th>
+                  <th className="py-3 px-4 font-bold whitespace-nowrap">Block / Muni.</th>
                   <th className="py-3 px-3 font-bold whitespace-nowrap">Medium</th>
-                  <th className="py-3 px-3 font-bold text-right whitespace-nowrap">CWSN Enrolled</th>
+                  <th className="py-3 px-3 font-bold text-right whitespace-nowrap">CWSN</th>
                   <th className="py-3 px-4 font-bold whitespace-nowrap">Status / Allotted To</th>
                 </tr>
               </thead>
@@ -1397,12 +1711,14 @@ export function CounselingPage({
                         key={sc.udise}
                         className={blocked ? 'bg-orange-50/75' : 'bg-white hover:bg-slate-50'}
                       >
+                        <td className="py-2.5 px-4 font-bold text-orange-800 whitespace-nowrap">
+                          {sc.circle}
+                        </td>
                         <td className="py-2.5 px-4 font-mono text-xs font-bold text-slate-800 tabular-nums whitespace-nowrap">
                           {sc.udise}
                         </td>
                         <td className="py-2.5 px-4 font-bold text-slate-900">{sc.name}</td>
                         <td className="py-2.5 px-4 text-slate-700 whitespace-nowrap">{sc.block}</td>
-                        <td className="py-2.5 px-4 text-slate-700 whitespace-nowrap">{sc.circle}</td>
                         <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">{sc.medium}</td>
                         <td className="py-2.5 px-3 font-mono font-bold text-slate-900 text-right tabular-nums whitespace-nowrap">
                           {sc.cwsnEnrolled}
@@ -1439,6 +1755,16 @@ export function CounselingPage({
         </section>
       </main>
 
+      {/* Dual Counseling Form (DPSC Copy + Candidate Copy) & Instant Appointment Letter Modal */}
+      <CounselingDocumentsModal
+        open={docModal.open}
+        initialTab={docModal.tab}
+        candidate={docCandidate}
+        school={docSchool}
+        onClose={() => setDocModal({ open: false, tab: 'form', candidateSl: null })}
+        onSaveAppointmentDetails={handleSaveAppointmentDetails}
+      />
+
       {/* Reset All Data Confirmation Modal (No window.confirm) */}
       {resetModalOpen && (
         <div
@@ -1454,7 +1780,7 @@ export function CounselingPage({
               <div>
                 <h4 className="text-lg font-extrabold text-slate-950">Reset All Counseling Data?</h4>
                 <p className="text-sm text-slate-600 mt-1">
-                  This clears every allotment, unlocks all {state.schools.length} schools back to AVAILABLE, resets all 29 candidates to waiting (with Sl No. 1 active), and syncs immediately to the popped-out TV screen.
+                  This clears every allotment and issued appointment letter record, unlocks all {sortedSchools.length} schools back to AVAILABLE, resets all 29 candidates to waiting (with Sl No. 1 active), and syncs immediately to the popped-out TV screen.
                 </p>
               </div>
             </div>
@@ -1488,9 +1814,9 @@ export function CounselingPage({
           <div className="bg-white rounded-2xl border border-slate-300 shadow-2xl max-w-2xl w-full p-6 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h4 className="text-lg font-extrabold text-slate-950">Import Official School List (CSV)</h4>
+                <h4 className="text-lg font-extrabold text-slate-950">Replace Official School List (CSV)</h4>
                 <p className="text-xs text-slate-600 mt-1">
-                  Upload or paste your official Memo No. 8001/Apptt. vacancy CSV to replace the current school list. Expected columns: <span className="font-mono font-semibold">UDISE, School Name, Block, Circle, Medium, CWSN Enrolled</span>.
+                  All 158 schools from your uploaded official CSV are already loaded and sorted A–Z by Circle Name. Use this tool only if you need to replace them with a revised CSV.
                 </p>
               </div>
               <button
@@ -1522,7 +1848,7 @@ export function CounselingPage({
                   setCsvDraft(e.target.value);
                   setCsvError('');
                 }}
-                placeholder={`UDISE,School Name,Block,Circle,Medium,CWSN Enrolled\n19110311001,BARASAT TOWN F.P. SCHOOL,Barasat - I,Barasat,Bengali,8`}
+                placeholder={`Srl. No.,District Name,Block Name,Circle Name,UDISE Code,School Name,Total CWSN Enrolled,No. of vacancy,SCHOOL TYPE,MEDIUM 1`}
                 className="w-full rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-orange-600 focus:outline-none p-3 font-mono text-xs text-slate-900"
               />
 

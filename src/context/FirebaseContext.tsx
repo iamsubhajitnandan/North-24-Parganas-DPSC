@@ -315,15 +315,79 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Signed in with Email/Password (non-judge, non-reporting, non-subdivision) — Admin account.
+    if (emailLower === SI_AUTH_EMAIL) {
+      setAuthError(null);
+      setJudgeAccount(null);
+      setReportingAccount(null);
+      setSubdivisionAccount(null);
+      setStaffAccess(null);
+      setIsSiOfficial(true);
+      setIsPrimaryAdmin(false);
+      setIsAdmin(false);
+      setRoleLoading(false);
+      return;
+    }
+
+    if (emailLower === DPSC_AUTH_EMAIL) {
+      setAuthError(null);
+      setJudgeAccount(null);
+      setReportingAccount(null);
+      setSubdivisionAccount(null);
+      setStaffAccess(null);
+      setIsSiOfficial(true);
+      setIsPrimaryAdmin(false);
+      setIsAdmin(true);
+      setRoleLoading(false);
+      return;
+    }
+
+    if (ALLOWED_GOOGLE_ADMINS.includes(emailLower)) {
+      setAuthError(null);
+      setJudgeAccount(null);
+      setReportingAccount(null);
+      setSubdivisionAccount(null);
+      setStaffAccess(null);
+      setIsSiOfficial(false);
+      setIsPrimaryAdmin(true);
+      setIsAdmin(true);
+      setRoleLoading(false);
+      return;
+    }
+
+    // Fail-closed for all other email/password accounts: check delegated admins/{uid}, then staffAccess/{email}.
+    setRoleLoading(true);
     setAuthError(null);
     setJudgeAccount(null);
     setReportingAccount(null);
     setSubdivisionAccount(null);
-    setStaffAccess(null);
     setIsSiOfficial(false);
-    setIsPrimaryAdmin(true);
-    setIsAdmin(true);
+    setIsPrimaryAdmin(false);
+    setIsAdmin(false);
+    setStaffAccess(null);
+
+    try {
+      const adminSnap = await getDoc(doc(db, 'admins', currentUser.uid));
+      if (adminSnap.exists()) {
+        setIsAdmin(true);
+        setRoleLoading(false);
+        return;
+      }
+    } catch {
+      // Ignore lookup failures and keep fail-closed state
+    }
+
+    if (emailLower) {
+      try {
+        const staffSnap = await getDoc(doc(db, 'staffAccess', emailLower));
+        if (staffSnap.exists()) {
+          const data = staffSnap.data() as StaffAccessRecord;
+          setStaffAccess(data.active ? data : null);
+        }
+      } catch {
+        setStaffAccess(null);
+      }
+    }
+
     setRoleLoading(false);
   }, []);
 
@@ -856,22 +920,56 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       ? trimmed.toLowerCase()
       : `${trimmed.toLowerCase()}@${ADMIN_AUTH_DOMAIN}`;
 
-    if (authEmail.endsWith(`@${REPORTING_AUTH_DOMAIN}`) || authEmail.endsWith(`@${JUDGE_AUTH_DOMAIN}`)) {
+    if (
+      authEmail.endsWith(`@${REPORTING_AUTH_DOMAIN}`) ||
+      authEmail.endsWith(`@${JUDGE_AUTH_DOMAIN}`) ||
+      authEmail.endsWith(`@${SUBDIVISION_AUTH_DOMAIN}`) ||
+      authEmail === SI_AUTH_EMAIL
+    ) {
       return {
         ok: false,
-        message: 'This account is for the Reporting/Verification or Judges portal. Please sign in on that desk.',
+        message: 'This account does not have Admin privileges. Please sign in through its assigned portal.',
       };
     }
 
     try {
       const cred = await signInWithEmailAndPassword(auth, authEmail, password);
+      const signedEmail = (cred.user.email || '').trim().toLowerCase();
+
+      const isAllowedAdminEmail = ALLOWED_GOOGLE_ADMINS.includes(signedEmail);
+      const isDpscAdminEmail = signedEmail === DPSC_AUTH_EMAIL;
+      let isDelegatedAdmin = false;
+
+      if (!isAllowedAdminEmail && !isDpscAdminEmail) {
+        try {
+          const adminSnap = await getDoc(doc(db, 'admins', cred.user.uid));
+          isDelegatedAdmin = adminSnap.exists();
+        } catch {
+          isDelegatedAdmin = false;
+        }
+      }
+
+      if (!isAllowedAdminEmail && !isDpscAdminEmail && !isDelegatedAdmin) {
+        await signOut(auth);
+        const deniedMsg = 'Access Denied: This account is not authorized for Admin access.';
+        setUser(null);
+        setIsAdmin(false);
+        setIsPrimaryAdmin(false);
+        setIsSiOfficial(false);
+        setStaffAccess(null);
+        setRoleLoading(false);
+        setAuthError(deniedMsg);
+        return { ok: false, message: deniedMsg };
+      }
+
       setUser(cred.user);
       setAuthReady(true);
       setJudgeAccount(null);
       setReportingAccount(null);
+      setSubdivisionAccount(null);
       setStaffAccess(null);
-      setIsSiOfficial(false);
-      setIsPrimaryAdmin(true);
+      setIsSiOfficial(isDpscAdminEmail);
+      setIsPrimaryAdmin(isAllowedAdminEmail);
       setIsAdmin(true);
       setRoleLoading(false);
       return { ok: true };

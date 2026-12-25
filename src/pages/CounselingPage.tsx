@@ -142,8 +142,8 @@ export function CounselingPage({
   onNavigate?: (route: AppRoute) => void;
   onRequestAdminLogin?: () => void;
 }) {
-  const { authReady, roleLoading, isAdmin } = useFirebase();
-  const canManage = authReady && !roleLoading && isAdmin;
+  const { user, authReady, roleLoading, isAdmin } = useFirebase();
+  const canManage = authReady && !roleLoading && Boolean(user) && isAdmin;
   const isViewOnly = tvMode || !canManage;
 
   const [state, setState] = useState<CounselingState>(() => loadCounselingState());

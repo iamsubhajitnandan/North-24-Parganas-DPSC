@@ -10,6 +10,7 @@ import { ToastProvider } from './context/ToastContext';
 import { AdminConsolePage } from './pages/AdminConsolePage';
 import { AuthorizedLoginPage } from './pages/AuthorizedLoginPage';
 import { CertificateVerifyPage } from './pages/CertificateVerifyPage';
+import { CounselingPage } from './pages/CounselingPage';
 import { CouponSheet12x18Page } from './pages/CouponSheet12x18Page';
 import { CouponVerifyPage } from './pages/CouponVerifyPage';
 import { GuidePage } from './pages/GuidePage';
@@ -23,7 +24,7 @@ import { StaffPortalPage } from './pages/StaffPortalPage';
 import { TrackPage } from './pages/TrackPage';
 import type { AppRoute, PanchayatId } from './types/sports';
 
-const VALID_ROUTES: AppRoute[] = ['home', 'sports-2026', 'register', 'track', 'schedule', 'guide', 'staff', 'judges', 'reporting', 'verify-coupon', 'verify-certificate', 'coupon-sheet-12x18', 'authorized-login', 'admin'];
+const VALID_ROUTES: AppRoute[] = ['home', 'sports-2026', 'counseling', 'counseling-tv', 'register', 'track', 'schedule', 'guide', 'staff', 'judges', 'reporting', 'verify-coupon', 'verify-certificate', 'coupon-sheet-12x18', 'authorized-login', 'admin'];
 
 function isAdminHashLocation(): { isAdminTrigger: boolean; loginMode: 'admin' | 'si' } {
   if (typeof window === 'undefined') return { isAdminTrigger: false, loginMode: 'admin' };
@@ -94,6 +95,22 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
     return { route: 'schedule', loginMode: 'admin', scheduleTab: 'tally' };
   }
   if (
+    hashClean === 'counseling-tv' ||
+    hashClean === 'counseling/tv' ||
+    hashClean === 'tv-counseling'
+  ) {
+    return { route: 'counseling-tv', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
+  if (
+    hashClean === 'counseling' ||
+    hashClean === 'counselling' ||
+    hashClean === 'special-ed-counseling'
+  ) {
+    const hashQuery = window.location.hash.split('?')[1] || '';
+    const isTv = new URLSearchParams(hashQuery).get('tv') === 'true';
+    return { route: isTv ? 'counseling-tv' : 'counseling', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
+  if (
     hashClean === 'sports-2026' ||
     hashClean === 'sports2026' ||
     hashClean === 'sports' ||
@@ -141,6 +158,21 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
   }
   if (pathClean === 'result' || pathClean === 'results' || pathClean === 'live-results') {
     return { route: 'schedule', loginMode: 'admin', scheduleTab: 'results' };
+  }
+  if (
+    pathClean === 'counseling-tv' ||
+    pathClean === 'counseling/tv' ||
+    pathClean === 'tv-counseling'
+  ) {
+    return { route: 'counseling-tv', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
+  if (
+    pathClean === 'counseling' ||
+    pathClean === 'counselling' ||
+    pathClean === 'special-ed-counseling'
+  ) {
+    const isTv = new URLSearchParams(window.location.search).get('tv') === 'true';
+    return { route: isTv ? 'counseling-tv' : 'counseling', loginMode: 'admin', scheduleTab: 'schedule' };
   }
   if (
     pathClean === 'sports-2026' ||
@@ -407,12 +439,15 @@ function AppShell() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [routeHistory]);
 
-  const hideChromeForTv = tvMode && activeRoute === 'schedule';
+  const hideChromeForFullScreen =
+    (tvMode && activeRoute === 'schedule') ||
+    activeRoute === 'counseling' ||
+    activeRoute === 'counseling-tv';
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-canvas text-ink">
-      {!hideChromeForTv && <Header activeRoute={activeRoute} onNavigate={handleNavigate} />}
-      {!hideChromeForTv && activeRoute !== 'home' && (
+      {!hideChromeForFullScreen && <Header activeRoute={activeRoute} onNavigate={handleNavigate} />}
+      {!hideChromeForFullScreen && activeRoute !== 'home' && (
         <PageBackBar
           activeRoute={activeRoute}
           previousRoute={previousRoute}
@@ -423,6 +458,8 @@ function AppShell() {
       <main id="main-content" className="flex-1 w-full min-w-0">
         {activeRoute === 'home' && <HomePage onNavigate={handleNavigate} />}
         {activeRoute === 'sports-2026' && <Sports2026Page onNavigate={handleNavigate} />}
+        {activeRoute === 'counseling' && <CounselingPage tvMode={false} onNavigate={handleNavigate} />}
+        {activeRoute === 'counseling-tv' && <CounselingPage tvMode={true} onNavigate={handleNavigate} />}
         {activeRoute === 'register' && (
           <RegisterPage initialPanchayatId={preselectedPanchayatId} onNavigate={handleNavigate} />
         )}
@@ -454,8 +491,8 @@ function AppShell() {
         {activeRoute === 'authorized-login' && <AuthorizedLoginPage onNavigate={handleNavigate} />}
         {activeRoute === 'admin' && <AdminConsolePage initialLoginMode={adminLoginMode} />}
       </main>
-      {!hideChromeForTv && <Footer activeRoute={activeRoute} onNavigate={handleNavigate} />}
-      {!hideChromeForTv && (
+      {!hideChromeForFullScreen && <Footer activeRoute={activeRoute} onNavigate={handleNavigate} />}
+      {!hideChromeForFullScreen && (
         <OfflineIndicator
           activeRoute={activeRoute}
           onOpenSchedule={() => handleNavigate('schedule', undefined, undefined, undefined, 'results')}

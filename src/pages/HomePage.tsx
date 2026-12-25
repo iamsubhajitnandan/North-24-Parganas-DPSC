@@ -371,6 +371,13 @@ export function HomePage({
                 </button>
                 <button
                   type="button"
+                  onClick={() => onNavigate('counseling')}
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-md border border-orange-300 bg-orange-600/90 hover:bg-orange-500 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Live Counseling 2026</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => onNavigate('sports-2026')}
                   className="inline-flex items-center gap-2 px-5 py-3 rounded-md border border-slate-400/60 bg-slate-950/55 hover:bg-slate-900/85 text-white hc:border-amber-400 hc:bg-black hc:text-amber-300 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >

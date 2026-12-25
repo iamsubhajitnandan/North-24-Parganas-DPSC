@@ -406,6 +406,8 @@ export function Header({
 const ROUTE_LABELS: Record<AppRoute, string> = {
   home: 'Home',
   'sports-2026': '42nd Annual Sports 2026',
+  counseling: 'Live Appointment Counseling 2026',
+  'counseling-tv': 'Live Counseling Big TV Display',
   register: 'Sub-Division Sports Entry',
   track: 'Track Status',
   schedule: 'Results & Schedule — Annual Sports 2026',

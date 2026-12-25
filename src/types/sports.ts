@@ -19,7 +19,7 @@ export interface StatusMovementEntry {
   at: string;
 }
 
-export type AppRoute = 'home' | 'sports-2026' | 'register' | 'track' | 'schedule' | 'guide' | 'staff' | 'judges' | 'reporting' | 'verify-coupon' | 'verify-certificate' | 'coupon-sheet-12x18' | 'authorized-login' | 'admin';
+export type AppRoute = 'home' | 'sports-2026' | 'counseling' | 'counseling-tv' | 'register' | 'track' | 'schedule' | 'guide' | 'staff' | 'judges' | 'reporting' | 'verify-coupon' | 'verify-certificate' | 'coupon-sheet-12x18' | 'authorized-login' | 'admin';
 
 export enum OperationType {
   CREATE = 'create',

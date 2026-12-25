@@ -290,13 +290,17 @@ function AppShell() {
   const handleAdminLoginSuccess = useCallback(() => {
     setAdminModalOpen(false);
     setTvMode(false);
+    // Keep admin on Counseling console if they signed in directly from #counseling / #counseling-tv
+    if (activeRoute === 'counseling' || activeRoute === 'counseling-tv') {
+      return;
+    }
     setActiveRoute('admin');
     setRouteHistory((prev) => (prev[prev.length - 1] === 'admin' ? prev : [...prev.slice(-19), 'admin']));
     if (typeof window !== 'undefined' && window.location.hash !== '#admin') {
       window.history.replaceState({ route: 'admin', loginMode: 'admin' }, '', '/#admin');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [activeRoute]);
 
   // Automatically enter Admin Console once authenticated while the #admin login modal or #admin hash is active
   useEffect(() => {
@@ -458,8 +462,26 @@ function AppShell() {
       <main id="main-content" className="flex-1 w-full min-w-0">
         {activeRoute === 'home' && <HomePage onNavigate={handleNavigate} />}
         {activeRoute === 'sports-2026' && <Sports2026Page onNavigate={handleNavigate} />}
-        {activeRoute === 'counseling' && <CounselingPage tvMode={false} onNavigate={handleNavigate} />}
-        {activeRoute === 'counseling-tv' && <CounselingPage tvMode={true} onNavigate={handleNavigate} />}
+        {activeRoute === 'counseling' && (
+          <CounselingPage
+            tvMode={false}
+            onNavigate={handleNavigate}
+            onRequestAdminLogin={() => {
+              setAdminLoginMode('admin');
+              setAdminModalOpen(true);
+            }}
+          />
+        )}
+        {activeRoute === 'counseling-tv' && (
+          <CounselingPage
+            tvMode={true}
+            onNavigate={handleNavigate}
+            onRequestAdminLogin={() => {
+              setAdminLoginMode('admin');
+              setAdminModalOpen(true);
+            }}
+          />
+        )}
         {activeRoute === 'register' && (
           <RegisterPage initialPanchayatId={preselectedPanchayatId} onNavigate={handleNavigate} />
         )}

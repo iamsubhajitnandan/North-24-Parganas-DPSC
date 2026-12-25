@@ -10,6 +10,8 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Lock,
+  LogIn,
   Maximize2,
   Minimize2,
   PauseCircle,
@@ -28,6 +30,7 @@ import {
   CounselingDocumentsModal,
   type CounselingDocTab,
 } from '../components/counseling/CounselingDocumentsModal';
+import { useFirebase } from '../context/FirebaseContext';
 import { ASSET_IMAGES } from '../data/defaults';
 import {
   buildInitialCounselingState,
@@ -133,10 +136,16 @@ function CouncilLogo({ className = 'size-12' }: { className?: string }) {
 export function CounselingPage({
   tvMode = false,
   onNavigate,
+  onRequestAdminLogin,
 }: {
   tvMode?: boolean;
   onNavigate?: (route: AppRoute) => void;
+  onRequestAdminLogin?: () => void;
 }) {
+  const { authReady, roleLoading, isAdmin } = useFirebase();
+  const canManage = authReady && !roleLoading && isAdmin;
+  const isViewOnly = tvMode || !canManage;
+
   const [state, setState] = useState<CounselingState>(() => loadCounselingState());
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
@@ -420,9 +429,27 @@ export function CounselingPage({
     message,
   });
 
-  // Admin Actions
+  // Automatically close any admin-only modal if admin privileges are revoked or signed out
+  useEffect(() => {
+    if (!canManage) {
+      setDocModal({ open: false, tab: 'form', candidateSl: null });
+      setResetModalOpen(false);
+      setImportModalOpen(false);
+      setSchoolDropdownOpen(false);
+    }
+  }, [canManage]);
+
+  // Admin Actions (Strictly gated by isAdmin)
+  const requireAdmin = (): boolean => {
+    if (!canManage) {
+      showBanner('Access restricted: Only logged-in DPSC Admin can take counseling actions.', 'err');
+      return false;
+    }
+    return true;
+  };
+
   const handleSelectCandidate = (sl: number) => {
-    if (tvMode) return;
+    if (isViewOnly || !canManage) return;
     setSelectedSchoolUdise('');
     setSchoolDropdownSearch('');
     setSchoolDropdownOpen(false);
@@ -436,6 +463,7 @@ export function CounselingPage({
   };
 
   const handleCallCandidate = (targetSl: number) => {
+    if (!requireAdmin()) return;
     const target = state.candidates.find((c) => c.sl === targetSl);
     if (!target) return;
     const nowIso = new Date().toISOString();
@@ -469,6 +497,7 @@ export function CounselingPage({
   };
 
   const handleCallNext = () => {
+    if (!requireAdmin()) return;
     if (!nextCandidate) {
       showBanner('All 29 candidates have already been processed or marked allotted/absent.', 'warn');
       return;
@@ -477,6 +506,7 @@ export function CounselingPage({
   };
 
   const handleMarkAllotted = () => {
+    if (!requireAdmin()) return;
     if (!activeCandidate) return;
     if (activeCandidate.status === 'allotted') {
       showBanner(`Sl No. ${activeCandidate.sl} is already allotted. Use Undo / Reassign first.`, 'warn');
@@ -563,6 +593,7 @@ export function CounselingPage({
     joiningDeadline: string;
     markIssued: boolean;
   }) => {
+    if (!requireAdmin()) return;
     const nowIso = new Date().toISOString();
     commitState((prev) => ({
       next: {
@@ -589,6 +620,7 @@ export function CounselingPage({
   };
 
   const handleMarkAbsent = () => {
+    if (!requireAdmin()) return;
     if (!activeCandidate) return;
     const nowIso = new Date().toISOString();
     const cand = activeCandidate;
@@ -643,6 +675,7 @@ export function CounselingPage({
   };
 
   const handleHoldCandidate = () => {
+    if (!requireAdmin()) return;
     if (!activeCandidate) return;
     if (activeCandidate.status === 'allotted') {
       showBanner(`Use Undo / Reassign first before putting an allotted candidate on hold.`, 'warn');
@@ -667,6 +700,7 @@ export function CounselingPage({
   };
 
   const handleUndoReassign = () => {
+    if (!requireAdmin()) return;
     if (!activeCandidate) return;
     const nowIso = new Date().toISOString();
     const cand = activeCandidate;
@@ -735,6 +769,7 @@ export function CounselingPage({
   };
 
   const handleConfirmReset = () => {
+    if (!requireAdmin()) return;
     const fresh = buildInitialCounselingState();
     fresh.lastEvent = makeLog('reset', 'All counseling allotments reset to initial state.');
     commitState(() => ({ next: fresh, chime: 'undo' }));
@@ -745,6 +780,7 @@ export function CounselingPage({
   };
 
   const handleImportCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!requireAdmin()) return;
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -756,6 +792,7 @@ export function CounselingPage({
   };
 
   const handleApplySchoolCsv = () => {
+    if (!requireAdmin()) return;
     const parsed = parseSchoolsCsv(csvDraft);
     if (parsed.error || parsed.schools.length === 0) {
       setCsvError(parsed.error || 'Could not parse CSV.');
@@ -886,7 +923,32 @@ export function CounselingPage({
               {isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
             </button>
 
-            {tvMode ? (
+            {!canManage ? (
+              <>
+                <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-amber-300 whitespace-nowrap shrink-0">
+                  <Lock className="size-3.5" />
+                  View-Only Mode
+                </span>
+                {onRequestAdminLogin ? (
+                  <button
+                    type="button"
+                    onClick={onRequestAdminLogin}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                  >
+                    <LogIn className="size-3.5" />
+                    Admin Login
+                  </button>
+                ) : (
+                  <a
+                    href="/#admin"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <LogIn className="size-3.5" />
+                    Admin Login
+                  </a>
+                )}
+              </>
+            ) : tvMode ? (
               <a
                 href="/#counseling"
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
@@ -911,7 +973,7 @@ export function CounselingPage({
 
       <main className="mx-auto max-w-[1920px] w-full px-3 sm:px-5 lg:px-7 py-4 sm:py-5 space-y-4 sm:space-y-5 flex-1">
         {/* Status Toast Banner */}
-        {feedbackBanner && !tvMode && (
+        {feedbackBanner && !isViewOnly && (
           <div
             role="status"
             className={`rounded-lg px-4 py-2.5 text-sm font-semibold flex items-center justify-between gap-3 border ${
@@ -1101,7 +1163,7 @@ export function CounselingPage({
                       </div>
                     </div>
 
-                    {!tvMode && (
+                    {!isViewOnly && (
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <button
                           type="button"
@@ -1208,7 +1270,7 @@ export function CounselingPage({
                   </div>
                 </div>
 
-                {!tvMode ? (
+                {!isViewOnly ? (
                   <button
                     type="button"
                     onClick={() => handleCallCandidate(nextCandidate.sl)}
@@ -1235,8 +1297,8 @@ export function CounselingPage({
           </div>
         </section>
 
-        {/* 3. Admin Controls Panel (Hidden in Popped-Out Big TV Mode) */}
-        {!tvMode && activeCandidate && (
+        {/* 3. Admin Controls Panel (Strictly restricted to logged-in DPSC Admin only) */}
+        {!isViewOnly && activeCandidate && (
           <section
             aria-label="Counseling Admin Controls"
             className="rounded-2xl bg-white border border-slate-300 shadow-xs p-4 sm:p-5 space-y-4"
@@ -1492,21 +1554,21 @@ export function CounselingPage({
             {state.candidates.map((cand) => {
               const meta = getCandidateStatusMeta(cand.status);
               const allottedSc = cand.allottedSchoolUdise ? schoolByUdise.get(cand.allottedSchoolUdise) : undefined;
-              const isSelected = !tvMode && activeCandidate?.sl === cand.sl;
+              const isSelected = !isViewOnly && activeCandidate?.sl === cand.sl;
               const isNext = nextCandidate?.sl === cand.sl;
               return (
                 <button
                   key={cand.sl}
                   type="button"
                   onClick={() => handleSelectCandidate(cand.sl)}
-                  disabled={tvMode}
+                  disabled={isViewOnly}
                   className={`text-left rounded-lg border px-2.5 py-2 transition-all flex flex-col justify-between min-h-[78px] ${meta.cardClass} ${
                     isSelected
                       ? 'ring-2 ring-orange-600 border-orange-600'
                       : isNext && cand.status === 'waiting'
                         ? 'border-amber-500 bg-amber-50/40'
                         : ''
-                  } ${tvMode ? 'cursor-default' : 'cursor-pointer hover:brightness-97'}`}
+                  } ${isViewOnly ? 'cursor-default' : 'cursor-pointer hover:brightness-97'}`}
                 >
                   <div className="flex items-start justify-between gap-1">
                     <span className="font-mono text-xs font-extrabold tabular-nums">
@@ -1755,18 +1817,20 @@ export function CounselingPage({
         </section>
       </main>
 
-      {/* Dual Counseling Form (DPSC Copy + Candidate Copy) & Instant Appointment Letter Modal */}
-      <CounselingDocumentsModal
-        open={docModal.open}
-        initialTab={docModal.tab}
-        candidate={docCandidate}
-        school={docSchool}
-        onClose={() => setDocModal({ open: false, tab: 'form', candidateSl: null })}
-        onSaveAppointmentDetails={handleSaveAppointmentDetails}
-      />
+      {/* Dual Counseling Form (DPSC Copy + Candidate Copy) & Instant Appointment Letter Modal (Admin Only) */}
+      {canManage && (
+        <CounselingDocumentsModal
+          open={docModal.open}
+          initialTab={docModal.tab}
+          candidate={docCandidate}
+          school={docSchool}
+          onClose={() => setDocModal({ open: false, tab: 'form', candidateSl: null })}
+          onSaveAppointmentDetails={handleSaveAppointmentDetails}
+        />
+      )}
 
-      {/* Reset All Data Confirmation Modal (No window.confirm) */}
-      {resetModalOpen && (
+      {/* Reset All Data Confirmation Modal (Admin Only, No window.confirm) */}
+      {canManage && resetModalOpen && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1804,8 +1868,8 @@ export function CounselingPage({
         </div>
       )}
 
-      {/* Import Official School List CSV Modal */}
-      {importModalOpen && (
+      {/* Import Official School List CSV Modal (Admin Only) */}
+      {canManage && importModalOpen && (
         <div
           role="dialog"
           aria-modal="true"

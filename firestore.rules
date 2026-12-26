@@ -2388,7 +2388,6 @@ service cloud.firestore {
               'verifiedAt', 'verificationRemarks', 'forwardedToCounseling', 'forwardedAt', 'updatedAt'
             ])
             && (!('verifiedByUid' in incoming()) || incoming().verifiedByUid == request.auth.uid)
-            && existsAfter(/databases/$(database)/documents/counselingPublicBoard/$(candidateId))
           )
         );
       allow delete: if isCounselingAdmin() && isValidId(candidateId);

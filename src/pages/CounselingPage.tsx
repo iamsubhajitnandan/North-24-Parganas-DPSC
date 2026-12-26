@@ -35,6 +35,7 @@ import {
   collection,
   doc,
   onSnapshot,
+  updateDoc,
   writeBatch,
 } from 'firebase/firestore';
 import {
@@ -349,7 +350,8 @@ export function CounselingPage({
         }));
         setCloudLoading(false);
       },
-      () => {
+      (err) => {
+        console.error('counselingMeta listener error:', err);
         setCloudLoading(false);
       }
     );
@@ -363,8 +365,8 @@ export function CounselingPage({
         );
         setState((prev) => ({ ...prev, schools: list }));
       },
-      () => {
-        // Fallback smoothly to local data
+      (err) => {
+        console.error('counselingSchools listener error:', err);
       }
     );
 
@@ -381,8 +383,8 @@ export function CounselingPage({
           .sort((a, b) => a.sl - b.sl);
         setState((prev) => ({ ...prev, candidates: list }));
       },
-      () => {
-        // Fallback smoothly to local data
+      (err) => {
+        console.error(`${candColName} listener error:`, err);
       }
     );
 
@@ -864,6 +866,43 @@ export function CounselingPage({
         );
       }
     } else {
+      const verifierCandPayload = stripUndefined({
+        name: updated.name,
+        relationType: updated.relationType,
+        guardianName: updated.guardianName,
+        address: updated.address,
+        contactNo: updated.contactNo,
+        email: updated.email,
+        dob: updated.dob,
+        roll: updated.roll,
+        rank: updated.rank,
+        caste: updated.caste,
+        qualifications: updated.qualifications,
+        verificationStatus: updated.verificationStatus,
+        verifiedByUid: user?.uid || updated.verifiedByUid,
+        verifiedByName: updated.verifiedByName,
+        verifiedByDesignation: updated.verifiedByDesignation,
+        verifiedAt: updated.verifiedAt,
+        verificationRemarks: updated.verificationRemarks,
+        forwardedToCounseling: updated.forwardedToCounseling,
+        forwardedAt: updated.forwardedAt,
+        updatedAt: updated.updatedAt,
+      });
+      const verifierPubPayload = stripUndefined({
+        name: updated.name,
+        roll: updated.roll,
+        rank: updated.rank,
+        caste: updated.caste,
+        verificationStatus: updated.verificationStatus,
+        forwardedToCounseling: updated.forwardedToCounseling,
+        verifiedByName: updated.verifiedByName,
+        verifiedAt: updated.verifiedAt,
+        updatedAt: updated.updatedAt,
+      });
+      const metaPayload = {
+        lastEvent: logEvent,
+        updatedAt: nowIso,
+      };
       try {
         const batch = writeBatch(db);
         if (canManage) {
@@ -876,63 +915,68 @@ export function CounselingPage({
             stripUndefined(buildPublicBoardDoc(updated) as unknown as Record<string, unknown>)
           );
         } else {
-          batch.update(
-            doc(db, 'counselingCandidates', id),
-            stripUndefined({
-              name: updated.name,
-              relationType: updated.relationType,
-              guardianName: updated.guardianName,
-              address: updated.address,
-              contactNo: updated.contactNo,
-              email: updated.email,
-              dob: updated.dob,
-              roll: updated.roll,
-              rank: updated.rank,
-              caste: updated.caste,
-              qualifications: updated.qualifications,
-              verificationStatus: updated.verificationStatus,
-              verifiedByUid: user?.uid || updated.verifiedByUid,
-              verifiedByName: updated.verifiedByName,
-              verifiedByDesignation: updated.verifiedByDesignation,
-              verifiedAt: updated.verifiedAt,
-              verificationRemarks: updated.verificationRemarks,
-              forwardedToCounseling: updated.forwardedToCounseling,
-              forwardedAt: updated.forwardedAt,
-              updatedAt: updated.updatedAt,
-            })
-          );
-          batch.update(
-            doc(db, 'counselingPublicBoard', id),
-            stripUndefined({
-              name: updated.name,
-              roll: updated.roll,
-              rank: updated.rank,
-              caste: updated.caste,
-              verificationStatus: updated.verificationStatus,
-              forwardedToCounseling: updated.forwardedToCounseling,
-              verifiedByName: updated.verifiedByName,
-              verifiedAt: updated.verifiedAt,
-              updatedAt: updated.updatedAt,
-            })
+          batch.update(doc(db, 'counselingCandidates', id), verifierCandPayload);
+          batch.update(doc(db, 'counselingPublicBoard', id), verifierPubPayload);
+        }
+        batch.update(doc(db, 'counselingMeta', 'main'), metaPayload);
+        await batch.commit();
+      } catch (batchErr) {
+        const roleLabel = canManage ? 'Admin' : isVerifier ? 'Verifier' : 'Guest';
+        logCounselingFirestoreError(
+          batchErr,
+          OperationType.UPDATE,
+          `batch:counselingCandidates/${id},counselingPublicBoard/${id},counselingMeta/main`
+        );
+
+        // Fallback & pinpoint diagnostic: attempt each write individually so we never hide which collection rejected
+        const failedSteps: string[] = [];
+        let candOk = false;
+        let pubOk = false;
+
+        if (!canManage) {
+          try {
+            await updateDoc(doc(db, 'counselingCandidates', id), verifierCandPayload);
+            candOk = true;
+          } catch (e) {
+            const i = logCounselingFirestoreError(e, OperationType.UPDATE, `counselingCandidates/${id}`);
+            failedSteps.push(`counselingCandidates/${id}: ${i.error}`);
+          }
+          try {
+            await updateDoc(doc(db, 'counselingPublicBoard', id), verifierPubPayload);
+            pubOk = true;
+          } catch (e) {
+            const i = logCounselingFirestoreError(e, OperationType.UPDATE, `counselingPublicBoard/${id}`);
+            failedSteps.push(`counselingPublicBoard/${id}: ${i.error}`);
+          }
+          try {
+            await updateDoc(doc(db, 'counselingMeta', 'main'), metaPayload);
+          } catch (e) {
+            const i = logCounselingFirestoreError(e, OperationType.UPDATE, 'counselingMeta/main');
+            failedSteps.push(`counselingMeta/main: ${i.error}`);
+          }
+        }
+
+        if (!canManage && candOk && pubOk) {
+          cloudOk = true;
+          if (failedSteps.length > 0) {
+            showBanner(
+              `Forwarded Sl No. ${updated.sl}, but activity log notice: ${failedSteps.join(' | ')}`,
+              'warn'
+            );
+          }
+        } else {
+          cloudOk = false;
+          const detail =
+            failedSteps.length > 0
+              ? failedSteps.join(' | ')
+              : batchErr instanceof Error
+                ? batchErr.message
+                : 'Check Firestore permissions.';
+          showBanner(
+            `Forwarding / cloud sync failed (${auth.currentUser?.email || 'signed-out'} · ${roleLabel}): ${detail}`,
+            'err'
           );
         }
-        batch.update(doc(db, 'counselingMeta', 'main'), {
-          lastEvent: logEvent,
-          updatedAt: nowIso,
-        });
-        await batch.commit();
-      } catch (err) {
-        cloudOk = false;
-        const info = logCounselingFirestoreError(
-          err,
-          OperationType.UPDATE,
-          `counselingCandidates/${id},counselingPublicBoard/${id},counselingMeta/main`
-        );
-        const roleLabel = canManage ? 'Admin' : isVerifier ? 'Verifier' : 'Guest';
-        showBanner(
-          `Forwarding / cloud sync failed (${auth.currentUser?.email || 'signed-out'} · ${roleLabel}): ${info.error}`,
-          'err'
-        );
       }
     }
 

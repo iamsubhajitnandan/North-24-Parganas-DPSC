@@ -185,25 +185,34 @@ export function buildPublicBoardDoc(c: CounselingCandidate): CounselingPublicBoa
   };
 }
 
-export function normalizeCandidateRecord(raw: Partial<CounselingCandidate> & { sl: number }): CounselingCandidate {
+export function normalizeCandidateRecord(
+  raw: Partial<CounselingCandidate> & { sl: number },
+  options?: { includePiiDefaults?: boolean }
+): CounselingCandidate {
   const baseQual = emptyQualifications();
   const inQual = raw.qualifications;
+  const csvDefault = options?.includePiiDefaults ? RAW_CANDIDATE_BY_SL.get(raw.sl) : undefined;
   return {
     sl: raw.sl,
-    reg: raw.reg || '',
-    roll: raw.roll || '',
-    name: raw.name || '',
-    gender: raw.gender === 'MALE' ? 'MALE' : 'FEMALE',
-    caste: raw.caste || 'GENERAL',
-    pwbd: raw.pwbd === 'YES' ? 'YES' : 'NO',
-    ews: raw.ews === 'YES' ? 'YES' : 'NO',
-    score: typeof raw.score === 'number' ? raw.score : 0,
-    rank: typeof raw.rank === 'number' ? raw.rank : 0,
-    relationType: raw.relationType === 'D/o' || raw.relationType === 'W/o' ? raw.relationType : raw.gender === 'FEMALE' ? 'D/o' : 'S/o',
-    guardianName: raw.guardianName || '',
-    address: raw.address || '',
-    contactNo: raw.contactNo || '',
-    email: raw.email || '',
+    reg: raw.reg || csvDefault?.reg || '',
+    roll: raw.roll || csvDefault?.roll || '',
+    name: raw.name || csvDefault?.name || '',
+    gender: raw.gender === 'MALE' ? 'MALE' : raw.gender === 'FEMALE' ? 'FEMALE' : csvDefault?.gender || 'FEMALE',
+    caste: raw.caste || csvDefault?.caste || 'GENERAL',
+    pwbd: raw.pwbd === 'YES' ? 'YES' : raw.pwbd === 'NO' ? 'NO' : csvDefault?.pwbd || 'NO',
+    ews: raw.ews === 'YES' ? 'YES' : raw.ews === 'NO' ? 'NO' : csvDefault?.ews || 'NO',
+    score: typeof raw.score === 'number' ? raw.score : csvDefault?.score || 0,
+    rank: typeof raw.rank === 'number' ? raw.rank : csvDefault?.rank || 0,
+    relationType:
+      raw.relationType === 'D/o' || raw.relationType === 'W/o' || raw.relationType === 'S/o'
+        ? raw.relationType
+        : (raw.gender || csvDefault?.gender) === 'FEMALE'
+          ? 'D/o'
+          : 'S/o',
+    guardianName: raw.guardianName || csvDefault?.guardianName || '',
+    address: raw.address || csvDefault?.address || '',
+    contactNo: raw.contactNo || csvDefault?.contactNo || '',
+    email: raw.email || csvDefault?.email || '',
     dob: raw.dob || '',
     qualifications: {
       madhyamik: { ...baseQual.madhyamik, ...(inQual?.madhyamik || {}) },
@@ -235,7 +244,7 @@ export function normalizeCandidateRecord(raw: Partial<CounselingCandidate> & { s
   };
 }
 
-/** Exact 29 Preloaded Candidates (Memo No. 8001/Apptt.) */
+/** Exact 29 Preloaded Candidates (Memo No. 8001/Apptt.) enriched with NORTH_24_PARGANAS_e1413558.csv */
 const RAW_CANDIDATES: Array<{
   sl: number;
   reg: string;
@@ -247,37 +256,43 @@ const RAW_CANDIDATES: Array<{
   ews: 'YES' | 'NO';
   score: number;
   rank: number;
+  guardianName: string;
+  contactNo: string;
+  email: string;
+  address: string;
 }> = [
-  { sl: 1, reg: 'SPTR250000435', roll: '095052665', name: 'RACHAYITA BISWAS', gender: 'FEMALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 71.67, rank: 20 },
-  { sl: 2, reg: 'SPTR250001277', roll: '250610001666', name: 'SHRABANI PRADHAN', gender: 'FEMALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 71.633, rank: 21 },
-  { sl: 3, reg: 'SPTR250000168', roll: '220409289471', name: 'SOMNATH SHAW', gender: 'MALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 69.733, rank: 41 },
-  { sl: 4, reg: 'SPTR250000343', roll: '220409319155', name: 'CHANDAN MANDAL', gender: 'MALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 69.67, rank: 43 },
-  { sl: 5, reg: 'SPTR250001275', roll: '220409315646', name: 'DEBANWITA BHATTACHERYA', gender: 'FEMALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 69.663, rank: 44 },
-  { sl: 6, reg: 'SPTR250002308', roll: '220412384253', name: 'NARAYAN ROY', gender: 'MALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 66.207, rank: 129 },
-  { sl: 7, reg: 'SPTR250001131', roll: '220409320152', name: 'NISHA BOSE', gender: 'FEMALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 66.197, rank: 133 },
-  { sl: 8, reg: 'SPTR250000955', roll: '250610000724', name: 'BIPLAB SARKAR', gender: 'MALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 64.733, rank: 178 },
-  { sl: 9, reg: 'SPTR250000011', roll: '220409289485', name: 'SOUMI DAS', gender: 'FEMALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 64.533, rank: 185 },
-  { sl: 10, reg: 'SPTR250001755', roll: '250610002510', name: 'DEBANJAN BHATTACHARJEE', gender: 'MALE', caste: 'GENERAL', pwbd: 'NO', ews: 'YES', score: 64.337, rank: 193 },
-  { sl: 11, reg: 'SPTR250000657', roll: '220409301606', name: 'SUJATA MANDAL', gender: 'FEMALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 62.933, rank: 254 },
-  { sl: 12, reg: 'SPTR250001659', roll: '220409303278', name: 'MIRAJUL MOLLA', gender: 'MALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 62.407, rank: 275 },
-  { sl: 13, reg: 'SPTR250000494', roll: '220410333786', name: 'TANUSREE GHOSH', gender: 'FEMALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 62.133, rank: 283 },
-  { sl: 14, reg: 'SPTR250000430', roll: '220409295457', name: 'SEULI GOSWAMI KANJILAL', gender: 'FEMALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 61.87, rank: 294 },
-  { sl: 15, reg: 'SPTR250001801', roll: '220409309463', name: 'MALAY KUMAR MONDAL', gender: 'MALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 61.227, rank: 317 },
-  { sl: 16, reg: 'SPTR250001735', roll: '220409303395', name: 'MOUSUMI SARDAR', gender: 'FEMALE', caste: 'ST', pwbd: 'NO', ews: 'NO', score: 60.73, rank: 335 },
-  { sl: 17, reg: 'SPTR250002253', roll: '250610000093', name: 'PRASENJIT DAS', gender: 'MALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 60.333, rank: 350 },
-  { sl: 18, reg: 'SPTR250001122', roll: '220409301988', name: 'ABDUS SHAID', gender: 'MALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 60.267, rank: 354 },
-  { sl: 19, reg: 'SPTR250000599', roll: '220409323452', name: 'PAYEL MONDAL', gender: 'FEMALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 59.933, rank: 368 },
-  { sl: 20, reg: 'SPTR250000476', roll: '220409327654', name: 'BILTU GHOSH', gender: 'MALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 58.993, rank: 398 },
-  { sl: 21, reg: 'SPTR250001201', roll: '220409303463', name: 'NANDITA SARKAR', gender: 'FEMALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 57.733, rank: 446 },
-  { sl: 22, reg: 'SPTR250002852', roll: '220409320094', name: 'NARATTAM BISWAS', gender: 'MALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 56.073, rank: 494 },
-  { sl: 23, reg: 'SPTR250001253', roll: '220409310584', name: 'SAHANARA KHATUN', gender: 'FEMALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 55.873, rank: 497 },
-  { sl: 24, reg: 'SPTR250001893', roll: '220409289112', name: 'PRASUN MONDAL', gender: 'MALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 55.607, rank: 508 },
-  { sl: 25, reg: 'SPTR250001414', roll: '220409299389', name: 'BISWAJIT MISTRY', gender: 'MALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 55.537, rank: 510 },
-  { sl: 26, reg: 'SPTR250001427', roll: '220409294652', name: 'MRIGANKA MANDAL', gender: 'MALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 53.137, rank: 539 },
-  { sl: 27, reg: 'SPTR250002364', roll: '095023418', name: 'SANCHITA MONDAL', gender: 'FEMALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 52.267, rank: 542 },
-  { sl: 28, reg: 'SPTR250000591', roll: '220409293700', name: 'APARNA PAUL SEN', gender: 'FEMALE', caste: 'GENERAL', pwbd: 'YES', ews: 'NO', score: 52.07, rank: 544 },
-  { sl: 29, reg: 'SPTR250001711', roll: '220409286971', name: 'SUPRITI NATH', gender: 'FEMALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 47.993, rank: 546 },
+  { sl: 1, reg: 'SPTR250000435', roll: '095052665', name: 'RACHAYITA BISWAS', gender: 'FEMALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 71.67, rank: 20, guardianName: 'PRITISH BISWAS', contactNo: '8768494864', email: 'rachayitabiswasbhakta86@gmail.com', address: 'THAKURPALLY, BONGAON, P.O. - BONGAON, P.S. - BONGAON, NORTH 24 PARGANAS, WEST BENGAL - 743235' },
+  { sl: 2, reg: 'SPTR250001277', roll: '250610001666', name: 'SHRABANI PRADHAN', gender: 'FEMALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 71.633, rank: 21, guardianName: 'KAMALESH PRADHAN', contactNo: '9903747774', email: 'shrabanipradhan1995@gmail.com', address: '1, BIHARI LAL GHOSH ROAD, P.O. - ARIADAHA, P.S. - BELGHORIA, NORTH 24 PARGANAS, WEST BENGAL - 700057' },
+  { sl: 3, reg: 'SPTR250000168', roll: '220409289471', name: 'SOMNATH SHAW', gender: 'MALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 69.733, rank: 41, guardianName: 'MADHUSUDAN SHAW', contactNo: '9231690300', email: 'shawsomnath87@gmail.com', address: '32, K.K. RAM DAS ROAD, P.O. - NIMTA, P.S. - NIMTA, NORTH 24 PARGANAS, WEST BENGAL - 700049' },
+  { sl: 4, reg: 'SPTR250000343', roll: '220409319155', name: 'CHANDAN MANDAL', gender: 'MALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 69.67, rank: 43, guardianName: 'MUKTENDU MANDAL', contactNo: '6291322178', email: 'chandanmandal8478@gmail.com', address: 'N0033, MALEKANGHUMTI, HINGALGANJ, P.O. - MALEKANGHUMTI, P.S. - HINGALGANJ, NORTH 24 PARGANAS, WEST BENGAL - 743439' },
+  { sl: 5, reg: 'SPTR250001275', roll: '220409315646', name: 'DEBANWITA BHATTACHERYA', gender: 'FEMALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 69.663, rank: 44, guardianName: 'SANAT BHATTACHERYA', contactNo: '7059235191', email: 'debanwitasen@gmail.com', address: 'UTTARAYAN, NAIHATI, P.O. - NAIHATI, P.S. - NAIHATI, NORTH 24 PARGANAS, WEST BENGAL - 743165' },
+  { sl: 6, reg: 'SPTR250002308', roll: '220412384253', name: 'NARAYAN ROY', gender: 'MALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 66.207, rank: 129, guardianName: 'LATE SUDHIR ROY', contactNo: '9007338460', email: 'narayanroybkp@gmail.com', address: '5 SHAKTINAGAR COLONY, P.O. - UNSANI, P.S. - JAGACHA, HOWRAH, WEST BENGAL - 711302' },
+  { sl: 7, reg: 'SPTR250001131', roll: '220409320152', name: 'NISHA BOSE', gender: 'FEMALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 66.197, rank: 133, guardianName: 'SUBRATA BOSE', contactNo: '8420652259', email: 'bosenisha01@gmail.com', address: '182, AGARPARA, ELIAS ROAD, P.O. - KAMARHATI, P.S. - KHARDAH, NORTH 24 PARGANAS, WEST BENGAL - 700058' },
+  { sl: 8, reg: 'SPTR250000955', roll: '250610000724', name: 'BIPLAB SARKAR', gender: 'MALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 64.733, rank: 178, guardianName: 'NITYANANDA SARKAR', contactNo: '9875564456', email: 'bsnimh16@gmail.com', address: 'DHALTITHA, P.O. - DHALTITHA, P.S. - BASIRHAT, NORTH 24 PARGANAS, WEST BENGAL - 743412' },
+  { sl: 9, reg: 'SPTR250000011', roll: '220409289485', name: 'SOUMI DAS', gender: 'FEMALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 64.533, rank: 185, guardianName: 'PRAN KRISHNA DAS', contactNo: '9433976598', email: 'soumidas798@gmail.com', address: 'DC-8/2, BAGUIATI, DESHBANDHUNAGAR, P.O. - DESHBANDHUNAGAR, P.S. - BAGUIATI, NORTH 24 PARGANAS, WEST BENGAL - 700059' },
+  { sl: 10, reg: 'SPTR250001755', roll: '250610002510', name: 'DEBANJAN BHATTACHARJEE', gender: 'MALE', caste: 'GENERAL', pwbd: 'NO', ews: 'YES', score: 64.337, rank: 193, guardianName: 'LATE RANJIT BHATTACHARJEE', contactNo: '8981823309', email: 'debanjan280@gmail.com', address: '28/D, NEOGI PARA ROAD KOLKATA, P.O. - ALAMBAZAR, P.S. - BARANAGAR, NORTH 24 PARGANAS, WEST BENGAL - 700035' },
+  { sl: 11, reg: 'SPTR250000657', roll: '220409301606', name: 'SUJATA MANDAL', gender: 'FEMALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 62.933, rank: 254, guardianName: 'ASIT KUMAR MANDAL', contactNo: '7384585701', email: 'sujataashok1992@gmail.com', address: 'KANAIKATI, HINGALGANJ, P.O. - KANAIKATI, P.S. - HINGALGANJ, NORTH 24 PARGANAS, WEST BENGAL - 743439' },
+  { sl: 12, reg: 'SPTR250001659', roll: '220409303278', name: 'MIRAJUL MOLLA', gender: 'MALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 62.407, rank: 275, guardianName: 'HARAN MOLLA', contactNo: '7501227840', email: 'mollamirajul@gmail.com', address: 'KHASBALANDA, HAROA, P.O. - KHASBALANDA, P.S. - HAROA, NORTH 24 PARGANAS, WEST BENGAL - 743425' },
+  { sl: 13, reg: 'SPTR250000494', roll: '220410333786', name: 'TANUSREE GHOSH', gender: 'FEMALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 62.133, rank: 283, guardianName: 'KALI KRISHNA GHOSH', contactNo: '8013977040', email: 'ghosh.tanusree702@gmail.com', address: '2E/29 A, DUM DUM ROAD, P.O. - COSSIPORE, P.S. - SINTHEE, KOLKATA, WEST BENGAL - 700002' },
+  { sl: 14, reg: 'SPTR250000430', roll: '220409295457', name: 'SEULI GOSWAMI KANJILAL', gender: 'FEMALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 61.87, rank: 294, guardianName: 'TAPAN GOSWAMI', contactNo: '8637845017', email: 'goswami.seuli@gmail.com', address: 'PATULIA, BARRACKPORE II, P.O. - PATULIA, P.S. - RAHARA, NORTH 24 PARGANAS, WEST BENGAL - 700119' },
+  { sl: 15, reg: 'SPTR250001801', roll: '220409309463', name: 'MALAY KUMAR MONDAL', gender: 'MALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 61.227, rank: 317, guardianName: 'NEMAI CHANDRA MONDAL', contactNo: '9635916479', email: 'mondalmalay2607@gmail.com', address: 'BAILANI, HINGALGANJ, P.O. - DHARAMBERIA, P.S. - HASNABAD, NORTH 24 PARGANAS, WEST BENGAL - 743435' },
+  { sl: 16, reg: 'SPTR250001735', roll: '220409303395', name: 'MOUSUMI SARDAR', gender: 'FEMALE', caste: 'ST', pwbd: 'NO', ews: 'NO', score: 60.73, rank: 335, guardianName: 'SANTOSH KUMAR SARDAR', contactNo: '9635303058', email: 'mousumisardar119@gmail.com', address: 'TEURIA, MINAKHAN, P.O. - NIMICHI, P.S. - MINAKHAN, NORTH 24 PARGANAS, WEST BENGAL - 743456' },
+  { sl: 17, reg: 'SPTR250002253', roll: '250610000093', name: 'PRASENJIT DAS', gender: 'MALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 60.333, rank: 350, guardianName: 'PRADIP DAS', contactNo: '8697570361', email: 'dasprasen14@gmail.com', address: 'MM SARANI, EAST ALIPUR, 3RD LANE, NIMTA, KOLKATA, P.O. - NIMTA, P.S. - NIMTA, NORTH 24 PARGANAS, WEST BENGAL - 700049' },
+  { sl: 18, reg: 'SPTR250001122', roll: '220409301988', name: 'ABDUS SHAID', gender: 'MALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 60.267, rank: 354, guardianName: 'ABDUS SAMAD', contactNo: '9382663292', email: 'abdusshaid39@gmail.com', address: 'BARA JIRAKPUR, BASIRHAT 1, P.O. - BASIRHAT RS, P.S. - BASIRHAT, NORTH 24 PARGANAS, WEST BENGAL - 743412' },
+  { sl: 19, reg: 'SPTR250000599', roll: '220409323452', name: 'PAYEL MONDAL', gender: 'FEMALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 59.933, rank: 368, guardianName: 'SUKDEV MONDAL', contactNo: '7044662312', email: 'payelmondal320@gmail.com', address: 'BARA KANTHALIA, BARRACKPORE - II, P.O. - SEWLI, TELENI PARA, P.S. - MOHANPUR, NORTH 24 PARGANAS, WEST BENGAL - 700121' },
+  { sl: 20, reg: 'SPTR250000476', roll: '220409327654', name: 'BILTU GHOSH', gender: 'MALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 58.993, rank: 398, guardianName: 'BRINDABAN GHOSH', contactNo: '8159027437', email: 'biltughosh146@gmail.com', address: 'BAMIHATI, HABRA, P.O. - JASSURE, P.S. - HABRA, NORTH 24 PARGANAS, WEST BENGAL - 743233' },
+  { sl: 21, reg: 'SPTR250001201', roll: '220409303463', name: 'NANDITA SARKAR', gender: 'FEMALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 57.733, rank: 446, guardianName: 'ANANDA SARKAR', contactNo: '7063205030', email: 'nanditamallik03081993@gmail.com', address: 'BHUMITALA, SWARUPNAGAR, P.O. - CHARGHAT, P.S. - SWARUPNAGAR, NORTH 24 PARGANAS, WEST BENGAL - 743247' },
+  { sl: 22, reg: 'SPTR250002852', roll: '220409320094', name: 'NARATTAM BISWAS', gender: 'MALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 56.073, rank: 494, guardianName: 'JIBANANDA BISWAS', contactNo: '8343842929', email: 'narattam1001@gmail.com', address: 'PALLA, BONGAON, P.O. - PALLA, P.S. - GOPALNAGAR, NORTH 24 PARGANAS, WEST BENGAL - 743701' },
+  { sl: 23, reg: 'SPTR250001253', roll: '220409310584', name: 'SAHANARA KHATUN', gender: 'FEMALE', caste: 'GENERAL', pwbd: 'NO', ews: 'NO', score: 55.873, rank: 497, guardianName: 'SAFIQUL ISLAM', contactNo: '8641089481', email: 'ksahanara630@gmail.com', address: 'PINGALESWAR, BADURIA, P.O. - JADURHATI, P.S. - BADURIA, NORTH 24 PARGANAS, WEST BENGAL - 743293' },
+  { sl: 24, reg: 'SPTR250001893', roll: '220409289112', name: 'PRASUN MONDAL', gender: 'MALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 55.607, rank: 508, guardianName: 'HARIPADA MONDAL', contactNo: '8013948962', email: 'prasunmondal45@gmail.com', address: 'KALIKAPUR, RAJARHAT, P.O. - KASHINATHPUR, P.S. - RAJARHAT, NORTH 24 PARGANAS, WEST BENGAL - 700135' },
+  { sl: 25, reg: 'SPTR250001414', roll: '220409299389', name: 'BISWAJIT MISTRY', gender: 'MALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 55.537, rank: 510, guardianName: 'NEMAI MISTRY', contactNo: '8609413946', email: 'biswajit68mistry@gmail.com', address: '14 NO SANDELERBILL, HINGALGANJ, P.O. - SANDELERBILL, P.S. - HINGALGANJ, NORTH 24 PARGANAS, WEST BENGAL - 743435' },
+  { sl: 26, reg: 'SPTR250001427', roll: '220409294652', name: 'MRIGANKA MANDAL', gender: 'MALE', caste: 'SC', pwbd: 'NO', ews: 'NO', score: 53.137, rank: 539, guardianName: 'PANKAJ KUMAR MANDAL', contactNo: '7602872939', email: 'mgnkmo@gmail.com', address: 'SAHEB KHALI, P.O. - SAHEB KHALI, P.S. - HINGALGANJ, NORTH 24 PARGANAS, WEST BENGAL - 743439' },
+  { sl: 27, reg: 'SPTR250002364', roll: '095023418', name: 'SANCHITA MONDAL', gender: 'FEMALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 52.267, rank: 542, guardianName: 'AMIYA MONDAL', contactNo: '9775518555', email: 'sanchita06121995@gmail.com', address: 'ATURIA, BADURIA, P.O. - ATURIA, P.S. - BADURIA, NORTH 24 PARGANAS, WEST BENGAL - 743427' },
+  { sl: 28, reg: 'SPTR250000591', roll: '220409293700', name: 'APARNA PAUL SEN', gender: 'FEMALE', caste: 'GENERAL', pwbd: 'YES', ews: 'NO', score: 52.07, rank: 544, guardianName: 'KABERI DAS', contactNo: '9163917972', email: 'aparnasen357@gmail.com', address: 'SRINAGAR 3 NO SHIBTALA, BARASAT-II, P.O. - MADHYAMGRAM, P.S. - MADHYAMGRAM, NORTH 24 PARGANAS, WEST BENGAL - 700129' },
+  { sl: 29, reg: 'SPTR250001711', roll: '220409286971', name: 'SUPRITI NATH', gender: 'FEMALE', caste: 'OBC', pwbd: 'NO', ews: 'NO', score: 47.993, rank: 546, guardianName: 'SUKUMAR NATH', contactNo: '9932682292', email: 'brishti.earth@gmail.com', address: 'DUTTAPARA MANDIRGHAT, P.O. - BONGAON, P.S. - BONGAON, NORTH 24 PARGANAS, WEST BENGAL - 743235' },
 ];
+
+const RAW_CANDIDATE_BY_SL = new Map(RAW_CANDIDATES.map((c) => [c.sl, c]));
 
 export function sortSchoolsByCircle(schools: CounselingSchool[]): CounselingSchool[] {
   return [...schools].sort((a, b) => {

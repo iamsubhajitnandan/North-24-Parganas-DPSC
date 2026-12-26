@@ -221,7 +221,8 @@ export function CounselingPage({
     tab: CounselingDocTab;
     candidateSl: number | null;
     overrideCandidate?: CounselingCandidate | null;
-  }>({ open: false, tab: 'form', candidateSl: null, overrideCandidate: null });
+    forceBlankOption?: boolean;
+  }>({ open: false, tab: 'form', candidateSl: null, overrideCandidate: null, forceBlankOption: false });
 
   // BroadcastChannel ref
   const channelRef = useRef<BroadcastChannel | null>(null);
@@ -375,7 +376,7 @@ export function CounselingPage({
         const list = snap.docs
           .map((d) => {
             const raw = d.data() as Partial<CounselingCandidate> & Partial<CounselingPublicBoardCandidate> & { sl: number };
-            return normalizeCandidateRecord(raw);
+            return normalizeCandidateRecord(raw, { includePiiDefaults: hasPiiAccess });
           })
           .sort((a, b) => a.sl - b.sl);
         setState((prev) => ({ ...prev, candidates: list }));
@@ -485,6 +486,36 @@ export function CounselingPage({
         .sort((a, b) => a.sl - b.sl),
     [state.candidates]
   );
+
+  const forwardedCandidates = useMemo(
+    () =>
+      [...state.candidates]
+        .filter((c) => c.forwardedToCounseling)
+        .sort((a, b) => a.sl - b.sl),
+    [state.candidates]
+  );
+
+  // Also ensure local initial state enriches empty CSV fields once Admin/Verifier signs in
+  useEffect(() => {
+    if (!canManage && !isVerifier) return;
+    setState((prev) => {
+      let changed = false;
+      const nextCands = prev.candidates.map((c) => {
+        const enriched = normalizeCandidateRecord(c, { includePiiDefaults: true });
+        if (
+          enriched.guardianName !== c.guardianName ||
+          enriched.contactNo !== c.contactNo ||
+          enriched.email !== c.email ||
+          enriched.address !== c.address
+        ) {
+          changed = true;
+          return enriched;
+        }
+        return c;
+      });
+      return changed ? { ...prev, candidates: nextCands } : prev;
+    });
+  }, [canManage, isVerifier]);
 
   const activeCandidate: CounselingCandidate | null = useMemo(() => {
     if (state.activeCandidateSl !== null) {
@@ -648,14 +679,14 @@ export function CounselingPage({
     }
   };
 
-  const handleSeedCloudDatabase = async (sourceState?: CounselingState) => {
-    if (!requireAdmin()) return;
+  const handleSeedCloudDatabase = async (sourceState?: CounselingState): Promise<boolean> => {
+    if (!requireAdmin()) return false;
     const base = sourceState || state;
     setSeedingCloud(true);
     try {
       const batch = writeBatch(db);
       for (const c of base.candidates) {
-        const norm = normalizeCandidateRecord(c);
+        const norm = normalizeCandidateRecord(c, { includePiiDefaults: true });
         const id = candidateDocId(norm.sl);
         batch.set(
           doc(db, 'counselingCandidates', id),
@@ -675,20 +706,23 @@ export function CounselingPage({
       batch.set(doc(db, 'counselingMeta', 'main'), {
         seeded: true,
         activeCandidateSl: base.activeCandidateSl ?? 1,
-        lastEvent: base.lastEvent || makeLog('call', 'Live cloud database initialized for Verification & Counseling Desks.'),
+        lastEvent: base.lastEvent || makeLog('call', 'Live cloud database initialized for Verification & Appointment Desks.'),
         updatedAt: new Date().toISOString(),
       });
       await batch.commit();
       setCloudSeeded(true);
+      cloudSeededRef.current = true;
       showBanner(
-        `Live Cloud Database synced! All ${base.candidates.length} candidates & ${base.schools.length} schools are now shared live across Verification Desk, Counseling Desk & Big TV.`,
+        `Live Cloud Database synced! All ${base.candidates.length} candidates (with CSV details) & ${base.schools.length} schools are live across Verification Desk, Appointment Desk & Big TV.`,
         'ok'
       );
+      return true;
     } catch (err) {
       showBanner(
         `Cloud sync failed: ${err instanceof Error ? err.message : 'Check Firestore permissions.'}`,
         'err'
       );
+      return false;
     } finally {
       setSeedingCloud(false);
     }
@@ -696,7 +730,7 @@ export function CounselingPage({
 
   const handleSaveVerification = async (payload: VerificationSavePayload): Promise<boolean> => {
     if (!canManage && !isVerifier) {
-      showBanner('Access restricted: Only Admin or Verification Desk officer can save verification.', 'err');
+      showBanner('Access restricted: Only Admin or Verification Desk officer can save or forward.', 'err');
       return false;
     }
     const current = state.candidates.find((c) => c.sl === payload.sl);
@@ -705,103 +739,161 @@ export function CounselingPage({
     setSavingVerification(true);
     const nowIso = new Date().toISOString();
     const isNowVerified = payload.forwardToCounseling || current.forwardedToCounseling;
-    const updated: CounselingCandidate = {
-      ...current,
-      ...payload.patch,
-      verificationStatus: isNowVerified ? 'verified' : 'in_progress',
-      verifiedByUid: user?.uid || current.verifiedByUid,
-      verifiedByName: payload.patch.verifiedByName || current.verifiedByName,
-      verifiedByDesignation: payload.patch.verifiedByDesignation || current.verifiedByDesignation,
-      verifiedAt: isNowVerified ? nowIso : current.verifiedAt,
-      forwardedToCounseling: isNowVerified,
-      forwardedAt: payload.forwardToCounseling ? nowIso : current.forwardedAt,
-      updatedAt: nowIso,
-    };
+    const updated: CounselingCandidate = normalizeCandidateRecord(
+      {
+        ...current,
+        ...payload.patch,
+        verificationStatus: isNowVerified ? 'verified' : 'in_progress',
+        verifiedByUid: user?.uid || current.verifiedByUid,
+        verifiedByName: payload.patch.verifiedByName || current.verifiedByName,
+        verifiedByDesignation: payload.patch.verifiedByDesignation || current.verifiedByDesignation,
+        verifiedAt: isNowVerified ? nowIso : current.verifiedAt,
+        forwardedToCounseling: isNowVerified,
+        forwardedAt: payload.forwardToCounseling ? nowIso : current.forwardedAt,
+        updatedAt: nowIso,
+      },
+      { includePiiDefaults: true }
+    );
 
     const logEvent = makeLog(
       payload.forwardToCounseling ? 'forward' : 'verify',
       payload.forwardToCounseling
-        ? `VERIFIED & FORWARDED: Sl No. ${updated.sl} (${updated.name}) by ${updated.verifiedByName || 'Verification Desk'}`
+        ? `FORWARDED TO APPOINTMENT DESK: Sl No. ${updated.sl} (${updated.name}) by ${updated.verifiedByName || 'Verification Desk'}`
         : `Updated particulars for Sl No. ${updated.sl} (${updated.name})`
     );
 
-    commitState((prev) => ({
+    const nextState: CounselingState = {
+      ...state,
+      candidates: state.candidates.map((c) => (c.sl === updated.sl ? updated : c)),
+      lastEvent: logEvent,
+      updatedAt: nowIso,
+    };
+
+    commitState(() => ({
       chime: payload.forwardToCounseling ? 'allot' : undefined,
-      next: {
-        ...prev,
-        candidates: prev.candidates.map((c) => (c.sl === updated.sl ? updated : c)),
-        lastEvent: logEvent,
-        updatedAt: nowIso,
-      },
+      next: nextState,
     }));
 
-    if (cloudSeededRef.current) {
+    // Real-time cloud sync to Appointment Desk (Admin)
+    let cloudOk = true;
+    if (!cloudSeededRef.current) {
+      if (canManage) {
+        cloudOk = await handleSeedCloudDatabase(nextState);
+      } else {
+        cloudOk = false;
+        showBanner(
+          'Saved in this browser only — Forwarding to Appointment Desk needs Live Cloud DB to be activated once by Admin (click "Sync All Data to Live Cloud DB" as Admin).',
+          'err'
+        );
+      }
+    } else {
       try {
         const batch = writeBatch(db);
         const id = candidateDocId(updated.sl);
-        batch.update(
-          doc(db, 'counselingCandidates', id),
-          stripUndefined({
-            name: updated.name,
-            relationType: updated.relationType,
-            guardianName: updated.guardianName,
-            address: updated.address,
-            contactNo: updated.contactNo,
-            email: updated.email,
-            dob: updated.dob,
-            roll: updated.roll,
-            rank: updated.rank,
-            caste: updated.caste,
-            qualifications: updated.qualifications,
-            verificationStatus: updated.verificationStatus,
-            verifiedByUid: updated.verifiedByUid,
-            verifiedByName: updated.verifiedByName,
-            verifiedByDesignation: updated.verifiedByDesignation,
-            verifiedAt: updated.verifiedAt,
-            verificationRemarks: updated.verificationRemarks,
-            forwardedToCounseling: updated.forwardedToCounseling,
-            forwardedAt: updated.forwardedAt,
-            updatedAt: updated.updatedAt,
-          })
-        );
-        batch.update(
-          doc(db, 'counselingPublicBoard', id),
-          stripUndefined({
-            name: updated.name,
-            roll: updated.roll,
-            rank: updated.rank,
-            caste: updated.caste,
-            verificationStatus: updated.verificationStatus,
-            forwardedToCounseling: updated.forwardedToCounseling,
-            verifiedByName: updated.verifiedByName,
-            verifiedAt: updated.verifiedAt,
-            updatedAt: updated.updatedAt,
-          })
-        );
+        if (canManage) {
+          batch.set(
+            doc(db, 'counselingCandidates', id),
+            stripUndefined(updated as unknown as Record<string, unknown>)
+          );
+          batch.set(
+            doc(db, 'counselingPublicBoard', id),
+            stripUndefined(buildPublicBoardDoc(updated) as unknown as Record<string, unknown>)
+          );
+        } else {
+          batch.update(
+            doc(db, 'counselingCandidates', id),
+            stripUndefined({
+              name: updated.name,
+              relationType: updated.relationType,
+              guardianName: updated.guardianName,
+              address: updated.address,
+              contactNo: updated.contactNo,
+              email: updated.email,
+              dob: updated.dob,
+              roll: updated.roll,
+              rank: updated.rank,
+              caste: updated.caste,
+              qualifications: {
+                madhyamik: {
+                  marksObtained: String(updated.qualifications.madhyamik.marksObtained || ''),
+                  fullMarks: String(updated.qualifications.madhyamik.fullMarks || ''),
+                  percent: String(updated.qualifications.madhyamik.percent || ''),
+                },
+                hs: {
+                  marksObtained: String(updated.qualifications.hs.marksObtained || ''),
+                  fullMarks: String(updated.qualifications.hs.fullMarks || ''),
+                  percent: String(updated.qualifications.hs.percent || ''),
+                },
+                graduation: {
+                  marksObtained: String(updated.qualifications.graduation.marksObtained || ''),
+                  fullMarks: String(updated.qualifications.graduation.fullMarks || ''),
+                  percent: String(updated.qualifications.graduation.percent || ''),
+                },
+                training: {
+                  marksObtained: String(updated.qualifications.training.marksObtained || ''),
+                  fullMarks: String(updated.qualifications.training.fullMarks || ''),
+                  percent: String(updated.qualifications.training.percent || ''),
+                },
+              },
+              verificationStatus: updated.verificationStatus,
+              verifiedByUid: user?.uid || updated.verifiedByUid,
+              verifiedByName: updated.verifiedByName,
+              verifiedByDesignation: updated.verifiedByDesignation,
+              verifiedAt: updated.verifiedAt,
+              verificationRemarks: updated.verificationRemarks,
+              forwardedToCounseling: updated.forwardedToCounseling,
+              forwardedAt: updated.forwardedAt,
+              updatedAt: updated.updatedAt,
+            })
+          );
+          batch.update(
+            doc(db, 'counselingPublicBoard', id),
+            stripUndefined({
+              name: updated.name,
+              roll: updated.roll,
+              rank: updated.rank,
+              caste: updated.caste,
+              verificationStatus: updated.verificationStatus,
+              forwardedToCounseling: updated.forwardedToCounseling,
+              verifiedByName: updated.verifiedByName,
+              verifiedAt: updated.verifiedAt,
+              updatedAt: updated.updatedAt,
+            })
+          );
+        }
         batch.update(doc(db, 'counselingMeta', 'main'), {
           lastEvent: logEvent,
           updatedAt: nowIso,
         });
         await batch.commit();
       } catch (err) {
+        cloudOk = false;
         showBanner(
-          `Saved locally. Cloud sync warning: ${err instanceof Error ? err.message : 'Permission check failed.'}`,
-          'warn'
+          `Forwarding / cloud sync failed: ${err instanceof Error ? err.message : 'Check Firestore permissions.'}`,
+          'err'
         );
       }
     }
 
     setSavingVerification(false);
     if (payload.openPrintAfter) {
-      setDocModal({ open: true, tab: 'form', candidateSl: updated.sl, overrideCandidate: updated });
+      setDocModal({
+        open: true,
+        tab: 'form',
+        candidateSl: updated.sl,
+        overrideCandidate: updated,
+        forceBlankOption: true,
+      });
     }
-    showBanner(
-      payload.forwardToCounseling
-        ? `Sl No. ${updated.sl} (${updated.name}) verified by ${updated.verifiedByName} & forwarded to Counseling Desk.`
-        : `Saved corrections for Sl No. ${updated.sl} (${updated.name}).`,
-      'ok'
-    );
-    return true;
+    if (cloudOk) {
+      showBanner(
+        payload.forwardToCounseling
+          ? `Sl No. ${updated.sl} (${updated.name}) forwarded to Appointment Desk (Admin) by ${updated.verifiedByName}.`
+          : `Saved corrections for Sl No. ${updated.sl} (${updated.name}).`,
+        'ok'
+      );
+    }
+    return cloudOk;
   };
 
   // Admin Actions (Strictly gated by isAdmin)
@@ -1424,7 +1516,7 @@ export function CounselingPage({
                   }`}
                 >
                   <UserCheck className="size-4" />
-                  Stage 2: Counseling Desk ({verifiedReadyCandidates.length} Ready)
+                  Stage 2: Appointment Desk ({forwardedCandidates.length} Forwarded)
                 </button>
               )}
               <button
@@ -1455,21 +1547,35 @@ export function CounselingPage({
               )}
             </div>
 
-            {canManage && !cloudSeeded && !cloudLoading && (
+            {canManage && (
               <button
                 type="button"
                 disabled={seedingCloud}
                 onClick={() => void handleSeedCloudDatabase()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-950 hover:bg-slate-800 disabled:opacity-60 text-amber-300 text-xs font-extrabold cursor-pointer"
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg disabled:opacity-60 text-xs font-extrabold cursor-pointer ${
+                  cloudSeeded
+                    ? 'bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900'
+                    : 'bg-slate-950 hover:bg-slate-800 text-amber-300'
+                }`}
               >
                 <CloudUpload className="size-3.5" />
-                {seedingCloud ? 'Syncing to Cloud...' : 'Sync All Data to Live Cloud DB'}
+                {seedingCloud
+                  ? 'Syncing to Cloud...'
+                  : cloudSeeded
+                    ? 'Re-Sync CSV & Cloud DB'
+                    : 'Sync CSV & Activate Live Cloud DB'}
               </button>
             )}
-            {cloudSeeded && (
+            {!canManage && cloudSeeded && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold">
                 <CheckCircle2 className="size-3.5" />
                 Live Cloud Sync Active
+              </span>
+            )}
+            {!canManage && isVerifier && !cloudSeeded && !cloudLoading && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-50 border border-red-300 text-red-900 text-xs font-bold">
+                <AlertTriangle className="size-3.5" />
+                Ask Admin to click &quot;Sync CSV &amp; Activate Live Cloud DB&quot; once to enable forwarding
               </span>
             )}
           </div>
@@ -1522,20 +1628,150 @@ export function CounselingPage({
             isAdmin={canManage}
             saving={savingVerification}
             onSaveVerification={handleSaveVerification}
-            onPrintSheet={(draftCand) =>
-              setDocModal({
-                open: true,
-                tab: 'form',
-                candidateSl: draftCand.sl,
-                overrideCandidate: draftCand,
-              })
-            }
           />
         )}
 
-        {/* Stage 2: Counseling Desk & Live TV Scoreboard */}
+        {/* Stage 2: Appointment Desk, Counseling Controls & Live TV Scoreboard */}
         {(tvMode || activeWorkspaceTab === 'counseling') && (
           <div className="space-y-4 sm:space-y-5">
+            {/* Appointment Desk (Admin Only): Forwarded Candidates Queue for Memo No., Date & Letter Printing */}
+            {!isViewOnly && (
+              <section
+                aria-label="Appointment Desk Forwarded Candidates Queue"
+                className="rounded-2xl bg-white border-2 border-emerald-500 shadow-xs overflow-hidden"
+              >
+                <div className="px-4 sm:px-5 py-3 bg-emerald-700 text-white flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm sm:text-base font-extrabold">
+                      Appointment Desk (Admin) — Forwarded from Verification Desk ({forwardedCandidates.length})
+                    </h3>
+                    <p className="text-[11px] text-emerald-100">
+                      Candidates forwarded after verification &amp; manual option submission appear here live. Assign school if pending, enter Memo No. &amp; Date, and print the Appointment Letter.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveWorkspaceTab('verification')}
+                    className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/30 text-xs font-bold cursor-pointer"
+                  >
+                    Open Verification Desk
+                  </button>
+                </div>
+
+                {forwardedCandidates.length === 0 ? (
+                  <p className="p-5 text-sm text-slate-600 text-center">
+                    No candidates forwarded yet. Once the Verification Desk clicks <strong>3. Forward to Appointment Desk</strong>, they will appear here immediately.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs border-collapse">
+                      <thead className="bg-slate-900 text-white">
+                        <tr>
+                          <th className="py-2.5 px-3 text-left font-bold">Sl</th>
+                          <th className="py-2.5 px-3 text-left font-bold">Candidate &amp; Guardian</th>
+                          <th className="py-2.5 px-3 text-left font-bold">Contact / TET Roll</th>
+                          <th className="py-2.5 px-3 text-left font-bold">Verified By</th>
+                          <th className="py-2.5 px-3 text-left font-bold">Allotted School</th>
+                          <th className="py-2.5 px-3 text-left font-bold">Memo No. &amp; Date</th>
+                          <th className="py-2.5 px-3 text-right font-bold">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {forwardedCandidates.map((fc) => {
+                          const allottedSc = fc.allottedSchoolUdise ? schoolByUdise.get(fc.allottedSchoolUdise) : null;
+                          return (
+                            <tr key={fc.sl} className="hover:bg-emerald-50/50">
+                              <td className="py-2.5 px-3 font-mono font-extrabold text-orange-700">
+                                #{String(fc.sl).padStart(2, '0')}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <p className="font-extrabold text-slate-950">{fc.name}</p>
+                                <p className="text-[11px] text-slate-600">
+                                  {fc.relationType} {fc.guardianName || '—'} · {fc.caste}
+                                </p>
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700">
+                                <p>{fc.contactNo || '—'}</p>
+                                <p>TET: {fc.roll}</p>
+                              </td>
+                              <td className="py-2.5 px-3 text-[11px]">
+                                <p className="font-bold text-emerald-900">{fc.verifiedByName || 'Verified'}</p>
+                                <p className="text-slate-500">
+                                  {fc.forwardedAt ? formatClock(fc.forwardedAt) : ''}
+                                </p>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                {allottedSc ? (
+                                  <div>
+                                    <p className="font-bold text-slate-950">{allottedSc.name}</p>
+                                    <p className="text-[11px] font-mono text-emerald-800">{allottedSc.circle} · {allottedSc.udise}</p>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCallCandidate(fc.sl)}
+                                    className="px-2.5 py-1 rounded bg-orange-600 hover:bg-orange-700 text-white font-bold cursor-pointer"
+                                  >
+                                    Select &amp; Allot School
+                                  </button>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-[11px]">
+                                {fc.appointmentMemoNo ? (
+                                  <div>
+                                    <p className="font-bold text-slate-950">{fc.appointmentMemoNo}</p>
+                                    <p className="text-slate-600">Dt: {fc.appointmentDate || EVENT_META.counselingDateDot}</p>
+                                  </div>
+                                ) : (
+                                  <span className="text-amber-800 font-semibold">Pending Memo No.</span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                {allottedSc ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDocModal({
+                                        open: true,
+                                        tab: 'letter',
+                                        candidateSl: fc.sl,
+                                        overrideCandidate: null,
+                                        forceBlankOption: false,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-amber-300 font-bold cursor-pointer"
+                                  >
+                                    <Award className="size-3.5" />
+                                    {fc.appointmentIssuedAt ? 'Reprint Letter' : 'Enter Memo & Print'}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDocModal({
+                                        open: true,
+                                        tab: 'form',
+                                        candidateSl: fc.sl,
+                                        overrideCandidate: fc,
+                                        forceBlankOption: true,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold cursor-pointer"
+                                  >
+                                    <FileText className="size-3.5" />
+                                    View Sheet
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            )}
 
         {/* 1. Top Live Stats Bar (7 Hall-Readable Counters) */}
         <section
@@ -2417,8 +2653,15 @@ export function CounselingPage({
           candidate={docCandidate}
           school={docSchool}
           allowAppointmentLetter={canManage}
+          forceBlankOptionSection={Boolean(docModal.forceBlankOption)}
           onClose={() =>
-            setDocModal({ open: false, tab: 'form', candidateSl: null, overrideCandidate: null })
+            setDocModal({
+              open: false,
+              tab: 'form',
+              candidateSl: null,
+              overrideCandidate: null,
+              forceBlankOption: false,
+            })
           }
           onSaveAppointmentDetails={handleSaveAppointmentDetails}
         />

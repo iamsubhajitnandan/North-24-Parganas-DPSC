@@ -56,7 +56,6 @@ export function VerificationDeskPanel({
   isAdmin,
   saving,
   onSaveVerification,
-  onPrintSheet,
 }: {
   candidates: CounselingCandidate[];
   selectedSl: number;
@@ -66,7 +65,6 @@ export function VerificationDeskPanel({
   isAdmin: boolean;
   saving: boolean;
   onSaveVerification: (payload: VerificationSavePayload) => Promise<boolean>;
-  onPrintSheet: (candidate: CounselingCandidate) => void;
 }) {
   const [queueFilter, setQueueFilter] = useState<'all' | 'pending' | 'verified'>('all');
   const [search, setSearch] = useState('');
@@ -97,6 +95,7 @@ export function VerificationDeskPanel({
   const [authorityName, setAuthorityName] = useState(verifierAuthorityName);
   const [authorityDesignation, setAuthorityDesignation] = useState(verifierDesignation);
   const [formError, setFormError] = useState('');
+  const [formSuccess, setFormSuccess] = useState('');
 
   useEffect(() => {
     if (!selectedCandidate) return;
@@ -124,6 +123,7 @@ export function VerificationDeskPanel({
       selectedCandidate.verifiedByDesignation || verifierDesignation || 'Verification Officer'
     );
     setFormError('');
+    setFormSuccess('');
   }, [selectedCandidate?.sl, selectedCandidate?.updatedAt, verifierAuthorityName, verifierDesignation]);
 
   const counts = useMemo(() => {
@@ -166,22 +166,26 @@ export function VerificationDeskPanel({
     });
   };
 
-  const handleAction = async (forwardToCounseling: boolean, openPrintAfter: boolean) => {
+  const handleAction = async (forwardToAppointmentDesk: boolean, openPrintAfter: boolean) => {
     if (!selectedCandidate) return;
     if (!name.trim()) {
       setFormError('Candidate Name (Sl. No. 1) cannot be empty.');
+      setFormSuccess('');
       return;
     }
-    if (forwardToCounseling && !guardianName.trim()) {
-      setFormError('Please enter S/o, D/o, W/o Name (Sl. No. 2) before forwarding.');
+    if ((forwardToAppointmentDesk || openPrintAfter) && !guardianName.trim()) {
+      setFormError('Please enter S/o, D/o, W/o Name (Sl. No. 2) before printing or forwarding.');
+      setFormSuccess('');
       return;
     }
-    if (forwardToCounseling && !authorityName.trim()) {
-      setFormError('Verification Authority Name is required before verifying & printing.');
+    if ((forwardToAppointmentDesk || openPrintAfter) && !authorityName.trim()) {
+      setFormError('Verification Authority Name is required before printing or forwarding.');
+      setFormSuccess('');
       return;
     }
     const parsedRank = Number.parseInt(rankStr.trim(), 10);
     setFormError('');
+    setFormSuccess('');
 
     const finalAuthority = isAdmin
       ? authorityName.trim() || verifierAuthorityName
@@ -190,7 +194,7 @@ export function VerificationDeskPanel({
       ? authorityDesignation.trim() || verifierDesignation
       : verifierDesignation || authorityDesignation.trim();
 
-    await onSaveVerification({
+    const ok = await onSaveVerification({
       sl: selectedCandidate.sl,
       patch: {
         name: name.trim().toUpperCase(),
@@ -208,30 +212,19 @@ export function VerificationDeskPanel({
         verifiedByName: finalAuthority,
         verifiedByDesignation: finalDesig,
       },
-      forwardToCounseling,
+      forwardToCounseling: forwardToAppointmentDesk,
       openPrintAfter,
     });
-  };
 
-  const buildDraftPreviewCandidate = (): CounselingCandidate | null => {
-    if (!selectedCandidate) return null;
-    const parsedRank = Number.parseInt(rankStr.trim(), 10);
-    return {
-      ...selectedCandidate,
-      name: name.trim().toUpperCase() || selectedCandidate.name,
-      relationType,
-      guardianName: guardianName.trim().toUpperCase(),
-      address: address.trim(),
-      contactNo: contactNo.trim(),
-      email: email.trim(),
-      roll: roll.trim() || selectedCandidate.roll,
-      rank: Number.isFinite(parsedRank) ? parsedRank : selectedCandidate.rank,
-      dob: dob.trim(),
-      caste: caste.trim().toUpperCase(),
-      qualifications,
-      verifiedByName: authorityName.trim() || verifierAuthorityName,
-      verifiedByDesignation: authorityDesignation.trim() || verifierDesignation,
-    };
+    if (ok) {
+      setFormSuccess(
+        forwardToAppointmentDesk
+          ? `Forwarded Sl No. ${selectedCandidate.sl} (${name.trim().toUpperCase()}) to Appointment Desk (Admin).`
+          : openPrintAfter
+            ? `Saved particulars & opened Verification Sheet (Option section blank for manual writing).`
+            : `Saved corrections for Sl No. ${selectedCandidate.sl}.`
+      );
+    }
   };
 
   return (
@@ -348,7 +341,7 @@ export function VerificationDeskPanel({
             <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-orange-700">
-                  Stage 1 · Document Verification &amp; Particulars Correction
+                  Stage 1 · Verification Desk (Auto-Populated — Edit If Incorrect)
                 </p>
                 <h3 className="text-lg font-extrabold text-slate-950">
                   Sl No. {String(selectedCandidate.sl).padStart(2, '0')} — {selectedCandidate.name}
@@ -360,7 +353,7 @@ export function VerificationDeskPanel({
               {selectedCandidate.forwardedToCounseling ? (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-extrabold">
                   <CheckCircle2 className="size-4" />
-                  Verified &amp; Forwarded
+                  Forwarded to Appointment Desk
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-100 border border-amber-400 text-amber-950 text-xs font-extrabold">
@@ -607,7 +600,14 @@ export function VerificationDeskPanel({
                 </p>
               )}
 
-              {/* Action Buttons */}
+              {formSuccess && (
+                <p className="text-xs font-bold text-emerald-900 bg-emerald-50 border border-emerald-300 rounded-lg px-3 py-2 flex items-center gap-1.5">
+                  <CheckCircle2 className="size-4 shrink-0 text-emerald-700" />
+                  {formSuccess}
+                </p>
+              )}
+
+              {/* Step-by-Step Workflow Action Buttons */}
               <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-200">
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -617,32 +617,35 @@ export function VerificationDeskPanel({
                     className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs sm:text-sm font-bold cursor-pointer"
                   >
                     <Save className="size-4" />
-                    {saving ? 'Saving...' : 'Save Corrections'}
+                    {saving ? 'Saving...' : '1. Save Corrections'}
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      const draft = buildDraftPreviewCandidate();
-                      if (draft) onPrintSheet(draft);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 text-xs sm:text-sm font-bold cursor-pointer"
+                    disabled={saving}
+                    onClick={() => void handleAction(selectedCandidate.forwardedToCounseling, true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-white hover:bg-orange-50 border border-orange-400 text-orange-900 text-xs sm:text-sm font-bold cursor-pointer"
                   >
                     <Printer className="size-4" />
-                    Print Sheet
+                    2. Print Form (Blank Option)
                   </button>
                 </div>
 
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => void handleAction(true, true)}
+                  onClick={() => void handleAction(true, false)}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold cursor-pointer shadow-xs"
                 >
                   <UserCheck className="size-4" />
-                  Verify, Print &amp; Forward to Counseling Desk
+                  {selectedCandidate.forwardedToCounseling
+                    ? '3. Re-Forward to Appointment Desk'
+                    : '3. Forward to Appointment Desk'}
                   <ArrowRight className="size-4" />
                 </button>
               </div>
+              <p className="text-[11px] text-slate-600">
+                Print Step 2 keeps the <strong>TO BE FILLED BY THE CANDIDATE</strong> section blank for handwriting. After the candidate writes and submits the form, click <strong>3. Forward to Appointment Desk</strong> to send them to Admin for school allotment &amp; Appointment Letter Memo No. / Date entry.
+              </p>
             </div>
           </>
         ) : null}

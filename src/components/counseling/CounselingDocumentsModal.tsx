@@ -31,9 +31,11 @@ function formatDateShort(iso?: string): string {
 function VerificationAndOptionSheet({
   candidate,
   school,
+  forceBlankOptionSection = false,
 }: {
   candidate: CounselingCandidate;
   school: CounselingSchool | null;
+  forceBlankOptionSection?: boolean;
 }) {
   const qualRows: Array<{ label: string; key: keyof CounselingCandidate['qualifications'] }> = [
     { label: 'A) Madhyamik', key: 'madhyamik' },
@@ -42,8 +44,9 @@ function VerificationAndOptionSheet({
     { label: 'D) Training', key: 'training' },
   ];
 
-  const schoolOptedUpper = school ? school.name.toUpperCase() : '';
-  const circleOptedUpper = school ? school.circle.toUpperCase() : '';
+  const effectiveSchool = forceBlankOptionSection ? null : school;
+  const schoolOptedUpper = effectiveSchool ? effectiveSchool.name.toUpperCase() : '';
+  const circleOptedUpper = effectiveSchool ? effectiveSchool.circle.toUpperCase() : '';
   const guardianLine = candidate.guardianName
     ? `${candidate.relationType || ''} ${candidate.guardianName}`.trim()
     : '';
@@ -217,17 +220,17 @@ function VerificationAndOptionSheet({
         </p>
       </div>
 
-      {/* School Option Section */}
-      <div className="mt-3 space-y-2 text-[11.5px]">
+      {/* School Option Section (left blank for manual writing when printed from Verification Desk) */}
+      <div className="mt-3 space-y-2.5 text-[11.5px]">
         <div className="flex flex-wrap items-baseline gap-2">
           <span className="font-semibold">Name of the School Opted (Block Letter):</span>
-          <span className="font-sans font-bold uppercase border-b border-dotted border-black flex-1 min-w-[200px] px-1">
-            {schoolOptedUpper ? `${schoolOptedUpper} (${school?.udise})` : '\u00A0'}
+          <span className="font-sans font-bold uppercase border-b border-black flex-1 min-w-[200px] min-h-[20px] px-1">
+            {schoolOptedUpper ? `${schoolOptedUpper} (${effectiveSchool?.udise})` : '\u00A0'}
           </span>
         </div>
         <div className="flex flex-wrap items-baseline gap-2">
           <span className="font-semibold">Name of the Circle (Block Letter):</span>
-          <span className="font-sans font-bold uppercase border-b border-dotted border-black flex-1 min-w-[200px] px-1">
+          <span className="font-sans font-bold uppercase border-b border-black flex-1 min-w-[200px] min-h-[20px] px-1">
             {circleOptedUpper || '\u00A0'}
           </span>
         </div>
@@ -240,11 +243,11 @@ function VerificationAndOptionSheet({
           have participated the counseling session organized by North 24 Parganas D.P.S.C on{' '}
           <strong>{EVENT_META.counselingDateDash}</strong> as an empanelled candidate of Special Education Teacher.
           I, voluntarily and with proper consciousness, have selected{' '}
-          <span className="font-sans font-bold uppercase border-b border-black px-2 inline-block min-w-[160px] text-center">
+          <span className="font-sans font-bold uppercase border-b border-black px-2 inline-block min-w-[180px] text-center">
             {schoolOptedUpper || '\u00A0'}
           </span>{' '}
           School under{' '}
-          <span className="font-sans font-bold uppercase border-b border-black px-2 inline-block min-w-[120px] text-center">
+          <span className="font-sans font-bold uppercase border-b border-black px-2 inline-block min-w-[140px] text-center">
             {circleOptedUpper || '\u00A0'}
           </span>{' '}
           Circle from the School list displayed North 24 Parganas D.P.S.C during the counseling process.
@@ -448,6 +451,7 @@ export function CounselingDocumentsModal({
   candidate,
   school,
   allowAppointmentLetter = true,
+  forceBlankOptionSection = false,
   onClose,
   onSaveAppointmentDetails,
 }: {
@@ -456,6 +460,7 @@ export function CounselingDocumentsModal({
   candidate: CounselingCandidate | null;
   school: CounselingSchool | null;
   allowAppointmentLetter?: boolean;
+  forceBlankOptionSection?: boolean;
   onClose: () => void;
   onSaveAppointmentDetails?: (payload: {
     sl: number;
@@ -476,10 +481,7 @@ export function CounselingDocumentsModal({
   useEffect(() => {
     if (!open || !candidate) return;
     setActiveTab(initialTab === 'letter' && canOpenLetter ? 'letter' : 'form');
-    setMemoNo(
-      candidate.appointmentMemoNo ||
-        `8001(${candidate.sl})/Apptt./DPSC-N24P`
-    );
+    setMemoNo(candidate.appointmentMemoNo || '');
     setLetterDate(candidate.appointmentDate || EVENT_META.counselingDateDot);
     setMemoError('');
     setSavedNotice(false);
@@ -490,11 +492,11 @@ export function CounselingDocumentsModal({
   const handleSaveLetterMeta = (markIssued: boolean) => {
     if (!onSaveAppointmentDetails) return true;
     if (!memoNo.trim()) {
-      setMemoError('Please enter an Appointment Order Memo No.');
+      setMemoError('Please enter the official Memo No. before saving or printing the Appointment Letter.');
       return false;
     }
     if (!letterDate.trim()) {
-      setMemoError('Please enter the Appointment Order Date.');
+      setMemoError('Please enter the Appointment Letter Date.');
       return false;
     }
     setMemoError('');
@@ -565,14 +567,14 @@ export function CounselingDocumentsModal({
               Official Form · Sl No. {String(candidate.sl).padStart(2, '0')} — {candidate.name}
             </p>
             <h3 className="text-sm sm:text-base font-extrabold truncate">
-              {school
-                ? `${school.name} (${school.circle} Circle)`
-                : 'Verification Sheet (Before School Option)'}
+              {forceBlankOptionSection || !school
+                ? 'Verification Sheet (Option section blank for candidate handwriting)'
+                : `${school.name} (${school.circle} Circle)`}
             </h3>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {canOpenLetter && (
+            {canOpenLetter && !forceBlankOptionSection && (
               <div className="flex items-center gap-1 p-1 bg-slate-800 rounded-lg border border-slate-700">
                 <button
                   type="button"
@@ -596,7 +598,7 @@ export function CounselingDocumentsModal({
                   }`}
                 >
                   <Award className="size-3.5" />
-                  Office Memorandum
+                  Appointment Letter
                 </button>
               </div>
             )}
@@ -607,7 +609,7 @@ export function CounselingDocumentsModal({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer transition-colors"
             >
               <Printer className="size-3.5" />
-              {activeTab === 'form' ? 'Print Sheet (A4)' : 'Issue & Print Order'}
+              {activeTab === 'form' ? 'Print Sheet (A4)' : 'Save & Print Letter'}
             </button>
 
             <button
@@ -622,7 +624,7 @@ export function CounselingDocumentsModal({
         </div>
 
         {/* Appointment Order Memo/Date Bar (Only on Letter Tab, Hidden on Print) */}
-        {activeTab === 'letter' && canOpenLetter && (
+        {activeTab === 'letter' && canOpenLetter && !forceBlankOptionSection && (
           <div className="no-print-counseling bg-amber-50 border-b border-amber-300 px-4 sm:px-6 py-3 space-y-2">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
               <div className="sm:col-span-6">
@@ -636,7 +638,7 @@ export function CounselingDocumentsModal({
                     setMemoNo(e.target.value);
                     setMemoError('');
                   }}
-                  placeholder="e.g. 8001(1)/Apptt./DPSC-N24P"
+                  placeholder={`e.g. 8001(${candidate.sl})/Apptt./DPSC-N24P`}
                   className="w-full px-3 py-2 rounded-lg border border-amber-400 bg-white focus:border-orange-600 focus:outline-none font-mono text-xs sm:text-sm font-bold text-slate-950"
                 />
               </div>
@@ -670,7 +672,7 @@ export function CounselingDocumentsModal({
             {savedNotice && (
               <p className="text-xs font-bold text-emerald-800 inline-flex items-center gap-1">
                 <CheckCircle2 className="size-3.5" />
-                Appointment Order Memo No. &amp; Date saved.
+                Appointment Letter Memo No. &amp; Date saved.
               </p>
             )}
           </div>
@@ -679,8 +681,12 @@ export function CounselingDocumentsModal({
         {/* Printable Document Area */}
         <div className="p-3 sm:p-5 overflow-y-auto max-h-[78vh]">
           <div id="counseling-print-sheet" className="bg-white shadow-sm rounded-lg border border-slate-200 mx-auto">
-            {activeTab === 'form' || !school ? (
-              <VerificationAndOptionSheet candidate={candidate} school={school} />
+            {activeTab === 'form' || !school || forceBlankOptionSection ? (
+              <VerificationAndOptionSheet
+                candidate={candidate}
+                school={school}
+                forceBlankOptionSection={forceBlankOptionSection}
+              />
             ) : (
               <OfficeMemorandumAppointmentLetter
                 candidate={candidate}

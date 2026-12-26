@@ -324,24 +324,32 @@ function OfficeMemorandumAppointmentLetter({
   const honorific = candidate.gender === 'MALE' ? 'Sri' : 'Smt.';
   const relationPhrase = formatRelationWords(candidate.relationType, candidate.gender);
   const guardianName = candidate.guardianName || '______________________';
-  const memoText = memoNo.trim() || '__________________';
+  const copyForwardCount = 7;
+  const trimmedMemo = memoNo.trim();
+  const memoText = trimmedMemo || '__________________';
+  const baseMemo = trimmedMemo.replace(/\/+$/, '');
+  const endorsementMemoText = baseMemo
+    ? baseMemo.endsWith(`/1(${copyForwardCount})`)
+      ? baseMemo
+      : `${baseMemo}/1(${copyForwardCount})`
+    : '__________________';
   const dateText = letterDate.trim() || EVENT_META.counselingDateDot;
 
   return (
-    <div className="bg-white text-black font-serif leading-[1.6] px-6 sm:px-10 py-6 sm:py-8 text-[13.5px] min-h-[1000px] print:min-h-[278mm] print:px-[6mm] print:py-[5mm] print:text-[11pt] print:leading-[1.52] flex flex-col justify-between">
-      <div className="space-y-5">
+    <div className="bg-white text-black font-serif leading-[1.6] px-6 sm:px-10 py-6 sm:py-8 text-[13.5px] min-h-[1000px] print:min-h-0 print:px-[6mm] print:py-[4mm] print:text-[10pt] print:leading-[1.38] flex flex-col justify-between print:block">
+      <div className="space-y-5 print:space-y-3">
         {/* Letterhead matching uploaded OFFICE MEMORANDUM PDF */}
-        <div className="text-center space-y-0.5 pb-2">
-          <h2 className="text-[19px] sm:text-[21px] font-bold tracking-wide uppercase">
+        <div className="text-center space-y-0.5 pb-2 print:pb-1">
+          <h2 className="text-[19px] sm:text-[21px] print:text-[15.5pt] font-bold tracking-wide uppercase leading-tight">
             {EVENT_META.councilEn}
           </h2>
-          <p className="text-[13px] font-bold uppercase tracking-wide">
+          <p className="text-[13px] print:text-[9.8pt] font-bold uppercase tracking-wide">
             {EVENT_META.officeAddress}
           </p>
         </div>
 
         {/* Memo No & Dated */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] font-bold pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] print:text-[9.8pt] font-bold pt-1 print:pt-0">
           <p>
             Memo No.{' '}
             <span className="font-mono">{memoText}</span>
@@ -353,12 +361,12 @@ function OfficeMemorandumAppointmentLetter({
         </div>
 
         {/* Title */}
-        <h3 className="text-center text-[15px] font-bold uppercase underline underline-offset-4 tracking-wide pt-2 pb-1">
+        <h3 className="text-center text-[15px] print:text-[11.5pt] font-bold uppercase underline underline-offset-4 tracking-wide pt-2 pb-1 print:pt-1 print:pb-0.5">
           OFFICE MEMORANDUM
         </h3>
 
         {/* Body Paragraph 1 — exact wording from uploaded PDF */}
-        <p className="text-justify leading-[1.72]">
+        <p className="text-justify leading-[1.72] print:leading-[1.42]">
           In terms of the West Bengal Primary School Special Education Teachers Recruitment Rules, 2025,
           framed under the provisions of the West Bengal Primary Education Act, 1973,{' '}
           <strong>{honorific} {candidate.name}</strong>, {relationPhrase}{' '}
@@ -373,7 +381,7 @@ function OfficeMemorandumAppointmentLetter({
         </p>
 
         {/* Body Paragraph 2 — exact wording from uploaded PDF */}
-        <p className="text-justify leading-[1.72]">
+        <p className="text-justify leading-[1.72] print:leading-[1.42]">
           The appointment letter will be treated as cancelled automatically if he/ she fails to join the
           post within 15 working days from the date of issue of this Memo. This appointment letter also be
           automatically become null and void if any lapses or discrepancies are detected by the authority
@@ -382,19 +390,19 @@ function OfficeMemorandumAppointmentLetter({
         </p>
 
         {/* Signature 1 */}
-        <div className="flex justify-end pt-8 pr-2">
-          <div className="text-center w-72 space-y-0.5 text-[13px]">
+        <div className="flex justify-end pt-8 print:pt-4 pr-2">
+          <div className="text-center w-72 space-y-0.5 text-[13px] print:text-[9.5pt]">
             <p>Sd/-</p>
-            <p className="font-bold pt-2">Chairman</p>
-            <p className="font-bold">North 24 Parganas District Primary School Council</p>
+            <p className="font-bold pt-2 print:pt-1">Chairman</p>
+            <p className="font-bold leading-snug">North 24 Parganas District Primary School Council</p>
           </div>
         </div>
 
-        {/* Endorsement Memo & Dated */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] font-bold pt-4">
+        {/* Endorsement Memo (By Memo) & Dated */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] print:text-[9.8pt] font-bold pt-4 print:pt-2">
           <p>
             Memo No.{' '}
-            <span className="font-mono">{memoText}</span>
+            <span className="font-mono">{endorsementMemoText}</span>
           </p>
           <p>
             Dated:{' '}
@@ -403,9 +411,9 @@ function OfficeMemorandumAppointmentLetter({
         </div>
 
         {/* Copy Forwarded 1 to 7 — exact wording from uploaded PDF */}
-        <div className="space-y-2 text-[12.5px] leading-[1.58]">
+        <div className="space-y-2 print:space-y-1 text-[12.5px] print:text-[9.1pt] leading-[1.58] print:leading-[1.34]">
           <p>Copy forwarded for information and necessary action to:-</p>
-          <ol className="list-decimal pl-6 space-y-1.5 text-justify">
+          <ol className="list-decimal pl-6 space-y-1.5 print:space-y-[3.5px] text-justify">
             <li>
               The Commissioner of School Education, Directorate of School Education, Govt. of West Bengal,
               BikashBhavan, 7<sup>th</sup> Floor, Salt Lake, Kolkata – 700 091.
@@ -440,10 +448,10 @@ function OfficeMemorandumAppointmentLetter({
       </div>
 
       {/* Signature 2 */}
-      <div className="flex justify-end pt-10 pr-2">
-        <div className="text-center w-72 space-y-0.5 text-[13px]">
+      <div className="flex justify-end pt-10 print:pt-9 pr-2">
+        <div className="text-center w-72 space-y-0.5 text-[13px] print:text-[9.5pt]">
           <p className="font-bold">Chairman</p>
-          <p className="font-bold">North 24 Parganas District Primary School Council</p>
+          <p className="font-bold leading-snug">North 24 Parganas District Primary School Council</p>
         </div>
       </div>
     </div>

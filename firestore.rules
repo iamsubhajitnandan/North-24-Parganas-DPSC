@@ -2371,23 +2371,51 @@ service cloud.firestore {
       allow delete: if isCounselingAdmin() && isValidId(verifierUid);
     }
 
+    function isValidVerifierCandidateUpdate(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.relationType in ['S/o', 'D/o', 'W/o']
+        && data.guardianName is string && data.guardianName.size() <= 120
+        && data.address is string && data.address.size() <= 360
+        && data.contactNo is string && data.contactNo.size() <= 40
+        && data.email is string && data.email.size() <= 160
+        && data.dob is string && data.dob.size() <= 32
+        && data.roll is string && data.roll.size() <= 40
+        && data.rank is number && data.rank >= 0 && data.rank <= 50000
+        && data.caste is string && data.caste.size() <= 40
+        && data.qualifications is map
+        && data.qualifications.keys().hasAll(['madhyamik', 'hs', 'graduation', 'training'])
+        && data.qualifications.keys().hasOnly(['madhyamik', 'hs', 'graduation', 'training'])
+        && isValidCounselingQualEntry(data.qualifications.madhyamik)
+        && isValidCounselingQualEntry(data.qualifications.hs)
+        && isValidCounselingQualEntry(data.qualifications.graduation)
+        && isValidCounselingQualEntry(data.qualifications.training)
+        && data.verificationStatus in ['pending', 'in_progress', 'verified']
+        && data.forwardedToCounseling is bool
+        && data.updatedAt is string && data.updatedAt.size() <= 64
+        && (!('verifiedByUid' in data) || (data.verifiedByUid is string && data.verifiedByUid.size() <= 128 && data.verifiedByUid == request.auth.uid))
+        && (!('verifiedByName' in data) || (data.verifiedByName is string && data.verifiedByName.size() <= 120))
+        && (!('verifiedByDesignation' in data) || (data.verifiedByDesignation is string && data.verifiedByDesignation.size() <= 120))
+        && (!('verifiedAt' in data) || (data.verifiedAt is string && data.verifiedAt.size() <= 64))
+        && (!('verificationRemarks' in data) || (data.verificationRemarks is string && data.verificationRemarks.size() <= 360))
+        && (!('forwardedAt' in data) || (data.forwardedAt is string && data.forwardedAt.size() <= 64));
+    }
+
     match /counselingCandidates/{candidateId} {
       allow get: if isValidId(candidateId) && (isCounselingAdmin() || isActiveCounselingVerifier());
       allow list: if isCounselingAdmin() || isActiveCounselingVerifier();
       allow create: if isCounselingAdmin() && isValidId(candidateId) && isValidCounselingCandidate(incoming());
       allow update: if isValidId(candidateId)
-        && isValidCounselingCandidate(incoming())
         && (
-          isCounselingAdmin()
+          (isCounselingAdmin() && isValidCounselingCandidate(incoming()))
           || (
             isActiveCounselingVerifier()
+            && isValidVerifierCandidateUpdate(incoming())
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'relationType', 'guardianName', 'address', 'contactNo', 'email',
               'dob', 'roll', 'rank', 'caste', 'qualifications',
               'verificationStatus', 'verifiedByUid', 'verifiedByName', 'verifiedByDesignation',
               'verifiedAt', 'verificationRemarks', 'forwardedToCounseling', 'forwardedAt', 'updatedAt'
             ])
-            && (!('verifiedByUid' in incoming()) || incoming().verifiedByUid == request.auth.uid)
           )
         );
       allow delete: if isCounselingAdmin() && isValidId(candidateId);

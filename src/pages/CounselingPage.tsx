@@ -879,7 +879,7 @@ export function CounselingPage({
         caste: updated.caste,
         qualifications: updated.qualifications,
         verificationStatus: updated.verificationStatus,
-        verifiedByUid: user?.uid || updated.verifiedByUid,
+        verifiedByUid: auth.currentUser?.uid || user?.uid || updated.verifiedByUid,
         verifiedByName: updated.verifiedByName,
         verifiedByDesignation: updated.verifiedByDesignation,
         verifiedAt: updated.verifiedAt,

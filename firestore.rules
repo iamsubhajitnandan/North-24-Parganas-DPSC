@@ -2259,7 +2259,7 @@ service cloud.firestore {
     function isValidCounselingCandidate(data) {
       return data.keys().hasAll(['sl', 'reg', 'roll', 'name', 'gender', 'caste', 'pwbd', 'ews', 'score', 'rank', 'relationType', 'guardianName', 'address', 'contactNo', 'email', 'dob', 'qualifications', 'verificationStatus', 'forwardedToCounseling', 'status', 'updatedAt'])
         && data.keys().hasOnly(['sl', 'reg', 'roll', 'name', 'gender', 'caste', 'pwbd', 'ews', 'score', 'rank', 'relationType', 'guardianName', 'address', 'contactNo', 'email', 'dob', 'qualifications', 'verificationStatus', 'verifiedByUid', 'verifiedByName', 'verifiedByDesignation', 'verifiedAt', 'verificationRemarks', 'forwardedToCounseling', 'forwardedAt', 'status', 'allottedSchoolUdise', 'allottedSchoolName', 'allottedSchoolCircle', 'allottedSchoolBlock', 'allottedAt', 'counselingRefNo', 'counselingOfficerName', 'appointmentMemoNo', 'appointmentDate', 'appointmentIssuedAt', 'joiningDeadline', 'updatedAt'])
-        && data.sl is int && data.sl >= 1 && data.sl <= 200
+        && data.sl is number && data.sl >= 1 && data.sl <= 200
         && data.reg is string && data.reg.size() <= 40
         && data.roll is string && data.roll.size() <= 40
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
@@ -2268,7 +2268,7 @@ service cloud.firestore {
         && data.pwbd in ['YES', 'NO']
         && data.ews in ['YES', 'NO']
         && data.score is number && data.score >= 0 && data.score <= 200
-        && data.rank is int && data.rank >= 0 && data.rank <= 50000
+        && data.rank is number && data.rank >= 0 && data.rank <= 50000
         && data.relationType in ['S/o', 'D/o', 'W/o']
         && data.guardianName is string && data.guardianName.size() <= 120
         && data.address is string && data.address.size() <= 360
@@ -2278,10 +2278,6 @@ service cloud.firestore {
         && data.qualifications is map
         && data.qualifications.keys().hasAll(['madhyamik', 'hs', 'graduation', 'training'])
         && data.qualifications.keys().hasOnly(['madhyamik', 'hs', 'graduation', 'training'])
-        && isValidCounselingQualEntry(data.qualifications.madhyamik)
-        && isValidCounselingQualEntry(data.qualifications.hs)
-        && isValidCounselingQualEntry(data.qualifications.graduation)
-        && isValidCounselingQualEntry(data.qualifications.training)
         && data.verificationStatus in ['pending', 'in_progress', 'verified']
         && data.forwardedToCounseling is bool
         && data.status in ['waiting', 'calling', 'allotted', 'absent', 'hold']
@@ -2308,7 +2304,7 @@ service cloud.firestore {
     function isValidCounselingPublicBoard(data) {
       return data.keys().hasAll(['sl', 'reg', 'roll', 'name', 'gender', 'caste', 'pwbd', 'ews', 'score', 'rank', 'verificationStatus', 'forwardedToCounseling', 'status', 'updatedAt'])
         && data.keys().hasOnly(['sl', 'reg', 'roll', 'name', 'gender', 'caste', 'pwbd', 'ews', 'score', 'rank', 'verificationStatus', 'forwardedToCounseling', 'verifiedByName', 'verifiedAt', 'status', 'allottedSchoolUdise', 'allottedSchoolName', 'allottedSchoolCircle', 'allottedSchoolBlock', 'allottedAt', 'appointmentIssuedAt', 'updatedAt'])
-        && data.sl is int && data.sl >= 1 && data.sl <= 200
+        && data.sl is number && data.sl >= 1 && data.sl <= 200
         && data.reg is string && data.reg.size() <= 40
         && data.roll is string && data.roll.size() <= 40
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
@@ -2317,7 +2313,7 @@ service cloud.firestore {
         && data.pwbd in ['YES', 'NO']
         && data.ews in ['YES', 'NO']
         && data.score is number && data.score >= 0 && data.score <= 200
-        && data.rank is int && data.rank >= 0 && data.rank <= 50000
+        && data.rank is number && data.rank >= 0 && data.rank <= 50000
         && data.verificationStatus in ['pending', 'in_progress', 'verified']
         && data.forwardedToCounseling is bool
         && data.status in ['waiting', 'calling', 'allotted', 'absent', 'hold']
@@ -2341,13 +2337,13 @@ service cloud.firestore {
         && data.circle is string && data.circle.size() <= 120
         && data.subDivision is string && data.subDivision.size() <= 120
         && data.medium is string && data.medium.size() <= 120
-        && data.cwsnEnrolled is int && data.cwsnEnrolled >= 0 && data.cwsnEnrolled <= 10000
+        && data.cwsnEnrolled is number && data.cwsnEnrolled >= 0 && data.cwsnEnrolled <= 10000
         && data.status in ['available', 'blocked']
-        && (!('originalSrl' in data) || data.originalSrl is int)
+        && (!('originalSrl' in data) || data.originalSrl is number)
         && (!('district' in data) || (data.district is string && data.district.size() <= 120))
-        && (!('vacancy' in data) || data.vacancy is int)
+        && (!('vacancy' in data) || data.vacancy is number)
         && (!('schoolType' in data) || (data.schoolType is string && data.schoolType.size() <= 80))
-        && (!('allottedToSl' in data) || data.allottedToSl is int)
+        && (!('allottedToSl' in data) || data.allottedToSl is number)
         && (!('allottedToName' in data) || (data.allottedToName is string && data.allottedToName.size() <= 120))
         && (!('allottedAt' in data) || (data.allottedAt is string && data.allottedAt.size() <= 64));
     }

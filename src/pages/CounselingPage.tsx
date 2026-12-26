@@ -846,6 +846,17 @@ export function CounselingPage({
         candOk = true;
       } catch (e) {
         const i = logCounselingFirestoreError(e, OperationType.WRITE, `counselingCandidates/${id}`);
+        console.error(
+          'counselingCandidates payload diagnostics:',
+          JSON.stringify({
+            keys: Object.keys(candPayload),
+            sl: candPayload.sl,
+            rank: candPayload.rank,
+            score: candPayload.score,
+            emailVerified: auth.currentUser?.emailVerified,
+            providers: auth.currentUser?.providerData?.map((p) => p.providerId),
+          })
+        );
         failedSteps.push(`counselingCandidates/${id}: ${i.error}`);
       }
       try {

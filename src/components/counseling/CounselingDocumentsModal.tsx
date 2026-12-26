@@ -56,94 +56,94 @@ function VerificationAndOptionSheet({
   const verifiedDateText = candidate.verifiedAt ? formatDateShort(candidate.verifiedAt) : '';
 
   return (
-    <div className="bg-white text-black font-serif leading-snug px-4 sm:px-7 py-4 sm:py-5 print:px-[4mm] print:py-[1.5mm] print:w-full print:min-h-[274mm] print:flex print:flex-col print:justify-between">
+    <div className="bg-white text-black font-serif leading-snug px-4 sm:px-7 py-4 sm:py-5 print:px-[4mm] print:py-[2mm] print:w-full print:min-h-[268mm] print:flex print:flex-col print:justify-between">
       <div>
         {/* Header matching uploaded VERIFICATION AND OPTION SHEET PDF */}
-        <div className="text-center space-y-0.5 mb-2.5 print:mb-2">
-          <h2 className="text-[17px] sm:text-[19px] print:text-[18pt] font-bold tracking-wide uppercase leading-tight">
+        <div className="text-center space-y-0.5 mb-2.5 print:mb-1.5">
+          <h2 className="text-[17px] sm:text-[19px] print:text-[15.5pt] font-bold tracking-wide uppercase leading-tight">
             {EVENT_META.councilEn}
           </h2>
-          <p className="text-[12px] print:text-[10.5pt] font-bold uppercase tracking-wide">
+          <p className="text-[12px] print:text-[9.5pt] font-bold uppercase tracking-wide">
             {EVENT_META.officeAddress}
           </p>
-          <p className="text-[13px] print:text-[12pt] font-bold uppercase tracking-wide pt-1">
+          <p className="text-[13px] print:text-[10.5pt] font-bold uppercase tracking-wide pt-0.5">
             VERIFICATION AND OPTION SHEET
           </p>
-          <p className="text-[11px] print:text-[9.5pt] underline underline-offset-2 leading-tight pt-0.5 max-w-2xl mx-auto">
+          <p className="text-[11px] print:text-[8.5pt] underline underline-offset-2 leading-tight pt-0.5 max-w-2xl mx-auto">
             Appointment: {EVENT_META.wbbpeMemoLine}
           </p>
         </div>
 
         {/* Sl. No. 1 to 9 Table */}
-        <table className="w-full border-collapse border border-black text-[11.5px] print:text-[10pt]">
+        <table className="w-full border-collapse border border-black text-[11.5px] print:text-[9pt] print:leading-[1.22]">
           <tbody>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold w-[5%]">1</td>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px] w-[28%]">Name of Candidate:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold uppercase text-[12px] print:text-[10.5pt]" colSpan={3}>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold w-[5%]">1</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] w-[28%]">Name of Candidate:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold uppercase text-[12px] print:text-[9.5pt]" colSpan={3}>
                 {candidate.name}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold">2</td>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px]">S/o, D/o, W/o :-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-semibold uppercase" colSpan={3}>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold">2</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]">S/o, D/o, W/o :-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-semibold uppercase" colSpan={3}>
                 {guardianLine || '\u00A0'}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold">3</td>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px]">Address (With PIN Code):-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans text-[11px] print:text-[9.5pt]" colSpan={3}>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold">3</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]">Address (With PIN Code):-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans text-[11px] print:text-[8.5pt]" colSpan={3}>
                 {candidate.address || '\u00A0'}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold">4</td>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px]">Contact No.:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-semibold tabular-nums" colSpan={3}>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold">4</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]">Contact No.:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-semibold tabular-nums" colSpan={3}>
                 {candidate.contactNo || '\u00A0'}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold">5</td>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px]">e-mail address:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans text-[11px] print:text-[9.5pt]" colSpan={3}>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold">5</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]">e-mail address:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans text-[11px] print:text-[8.5pt]" colSpan={3}>
                 {candidate.email || '\u00A0'}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold">6</td>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px]">TET Roll No.:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold tabular-nums w-[29%]">
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold">6</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]">TET Roll No.:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold tabular-nums w-[29%]">
                 {candidate.roll}
               </td>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px] w-[26%]">
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] w-[26%]">
                 State Wide Merit Position:
               </td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold tabular-nums text-center w-[12%]">
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold tabular-nums text-center w-[12%]">
                 {candidate.rank}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold">7</td>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px]">Date of Birth</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-semibold tabular-nums" colSpan={3}>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold">7</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]">Date of Birth</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-semibold tabular-nums" colSpan={3}>
                 {candidate.dob || '\u00A0'}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold">8</td>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px]">Category :-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold uppercase" colSpan={3}>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold">8</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]">Category :-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold uppercase" colSpan={3}>
                 {candidate.caste}
                 {candidate.pwbd === 'YES' ? ' (PwBD)' : ''}
                 {candidate.ews === 'YES' ? ' (EWS)' : ''}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold align-top">9</td>
-              <td className="border border-black px-2 py-1.5 print:py-[3.5px]" colSpan={4}>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold align-top">9</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]" colSpan={4}>
                 Educational Qualification (Marks obtained/Total Marks):-
               </td>
             </tr>
@@ -151,15 +151,15 @@ function VerificationAndOptionSheet({
         </table>
 
         {/* Nested Educational Qualification Marks Table */}
-        <table className="w-[82%] border-collapse border-x border-b border-black text-[11px] print:text-[9.5pt] -mt-[1px]">
+        <table className="w-[82%] border-collapse border-x border-b border-black text-[11px] print:text-[8.5pt] print:leading-[1.2] -mt-[1px]">
           <thead>
             <tr>
-              <th className="border border-black px-2 py-1 text-left font-normal w-[38%]">Examination</th>
-              <th className="border border-black px-2 py-1 text-center font-normal w-[22%]">
+              <th className="border border-black px-2 py-1 print:py-[2.5px] text-left font-normal w-[38%]">Examination</th>
+              <th className="border border-black px-2 py-1 print:py-[2.5px] text-center font-normal w-[22%]">
                 Marks Obtained
               </th>
-              <th className="border border-black px-2 py-1 text-center font-normal w-[20%]">Full Marks</th>
-              <th className="border border-black px-2 py-1 text-center font-normal w-[20%]">% Scored</th>
+              <th className="border border-black px-2 py-1 print:py-[2.5px] text-center font-normal w-[20%]">Full Marks</th>
+              <th className="border border-black px-2 py-1 print:py-[2.5px] text-center font-normal w-[20%]">% Scored</th>
             </tr>
           </thead>
           <tbody>
@@ -167,14 +167,14 @@ function VerificationAndOptionSheet({
               const q = candidate.qualifications[row.key];
               return (
                 <tr key={row.key}>
-                  <td className="border border-black px-2 py-1.5 print:py-[3.5px]">{row.label}</td>
-                  <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-sans font-semibold tabular-nums">
+                  <td className="border border-black px-2 py-1.5 print:py-[2.5px]">{row.label}</td>
+                  <td className="border border-black px-2 py-1.5 print:py-[2.5px] text-center font-sans font-semibold tabular-nums">
                     {q.marksObtained || '\u00A0'}
                   </td>
-                  <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-sans font-semibold tabular-nums">
+                  <td className="border border-black px-2 py-1.5 print:py-[2.5px] text-center font-sans font-semibold tabular-nums">
                     {q.fullMarks || '\u00A0'}
                   </td>
-                  <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-sans font-bold tabular-nums">
+                  <td className="border border-black px-2 py-1.5 print:py-[2.5px] text-center font-sans font-bold tabular-nums">
                     {q.percent ? `${q.percent}%` : '\u00A0'}
                   </td>
                 </tr>
@@ -184,16 +184,16 @@ function VerificationAndOptionSheet({
         </table>
 
         {/* Verification Authority Attestation */}
-        <div className="mt-2 pr-2 text-right text-[10.5px] print:text-[9pt]">
+        <div className="mt-2 print:mt-1 pr-2 text-right text-[10.5px] print:text-[8.5pt]">
           (Sl. No. 1 to 9 are checked &amp; verified)
         </div>
 
-        <div className="mt-10 print:mt-8 grid grid-cols-2 gap-10 px-3 text-center text-[11.5px] print:text-[9.5pt]">
+        <div className="mt-10 print:mt-6 grid grid-cols-2 gap-10 px-3 text-center text-[11.5px] print:text-[9pt]">
           <div>
             <div className="border-t border-black pt-1">
               Full Signature of Candidate with Date
             </div>
-            <p className="text-[10px] print:text-[8.5pt] font-sans text-slate-700 mt-0.5">
+            <p className="text-[10px] print:text-[8pt] font-sans text-slate-700 mt-0.5">
               Sl No. {String(candidate.sl).padStart(2, '0')} · Reg: {candidate.reg}
             </p>
           </div>
@@ -202,13 +202,13 @@ function VerificationAndOptionSheet({
               Sign. of Verifying Official with Date
             </div>
             {verifierName ? (
-              <p className="text-[11px] print:text-[8.5pt] font-sans font-bold uppercase text-black mt-0.5">
+              <p className="text-[11px] print:text-[8pt] font-sans font-bold uppercase text-black mt-0.5">
                 {verifierName}
                 {verifierDesig ? ` — ${verifierDesig}` : ''}
                 {verifiedDateText ? ` (${verifiedDateText})` : ''}
               </p>
             ) : (
-              <p className="text-[10px] print:text-[8.5pt] font-sans text-slate-600 mt-0.5">
+              <p className="text-[10px] print:text-[8pt] font-sans text-slate-600 mt-0.5">
                 Verification Authority Name: _______________________
               </p>
             )}
@@ -216,14 +216,14 @@ function VerificationAndOptionSheet({
         </div>
 
         {/* Double Divider Bar */}
-        <div className="mt-5 print:mt-4 border-t-[3px] border-b-[1px] border-black py-1 text-center">
-          <p className="text-[11.5px] print:text-[10pt] font-bold uppercase tracking-wide">
+        <div className="mt-5 print:mt-3 border-t-[3px] border-b-[1px] border-black py-1 print:py-[2px] text-center">
+          <p className="text-[11.5px] print:text-[9.5pt] font-bold uppercase tracking-wide">
             TO BE FILLED BY THE CANDIDATE
           </p>
         </div>
 
         {/* School Option Section (left blank for manual writing when printed from Verification Desk) */}
-        <div className="mt-3 print:mt-3 space-y-2.5 print:space-y-2.5 text-[11.5px] print:text-[9.5pt]">
+        <div className="mt-3 print:mt-2.5 space-y-2.5 print:space-y-2 text-[11.5px] print:text-[9pt]">
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="font-semibold">Name of the School Opted (Block Letter):</span>
             <span className="font-sans font-bold uppercase border-b border-black flex-1 min-w-[200px] min-h-[20px] px-1">
@@ -237,7 +237,7 @@ function VerificationAndOptionSheet({
             </span>
           </div>
 
-          <p className="pt-2 print:pt-1.5 leading-relaxed print:leading-[1.52] text-justify">
+          <p className="pt-2 print:pt-1 leading-relaxed print:leading-[1.42] text-justify">
             I,{' '}
             <span className="font-sans font-bold uppercase underline decoration-dotted underline-offset-4 px-1">
               {candidate.name}
@@ -256,7 +256,7 @@ function VerificationAndOptionSheet({
           </p>
         </div>
 
-        <div className="mt-10 print:mt-9 grid grid-cols-2 gap-10 px-3 text-center text-[11.5px] print:text-[9.5pt]">
+        <div className="mt-10 print:mt-7 grid grid-cols-2 gap-10 px-3 text-center text-[11.5px] print:text-[9pt]">
           <div className="border-t border-black pt-1">
             Full Signature of Candidate with Date
           </div>
@@ -267,41 +267,41 @@ function VerificationAndOptionSheet({
       </div>
 
       {/* Candidate Copy Detachable Summary (Anchored cleanly to bottom of A4 page) */}
-      <div className="mt-6 print:mt-5 pt-3 border-t border-dashed border-black">
-        <p className="text-center text-[12px] print:text-[10.5pt] font-bold uppercase tracking-wide mb-2">
+      <div className="mt-6 print:mt-3 pt-3 print:pt-2 border-t border-dashed border-black pb-2">
+        <p className="text-center text-[12px] print:text-[9.5pt] font-bold uppercase tracking-wide mb-2 print:mb-1.5">
           Candidate Copy
         </p>
-        <table className="w-full border-collapse border border-black text-[11.5px] print:text-[10pt]">
+        <table className="w-full border-collapse border border-black text-[11.5px] print:text-[9pt] print:leading-[1.22]">
           <tbody>
             <tr>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] w-[38%]">Name:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold uppercase">
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] w-[38%]">Name:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold uppercase">
                 {candidate.name}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px]">TET Roll No.:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold tabular-nums">
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px]">TET Roll No.:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold tabular-nums">
                 {candidate.roll}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px]">Name of the School Allotted:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold uppercase">
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px]">Name of the School Allotted:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold uppercase">
                 {schoolOptedUpper || '\u00A0'}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px]">Name of the Circle:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold uppercase">
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px]">Name of the Circle:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold uppercase">
                 {circleOptedUpper || '\u00A0'}
               </td>
             </tr>
           </tbody>
         </table>
 
-        <div className="mt-9 print:mt-9 flex justify-end px-4">
-          <div className="w-64 text-center border-t border-black pt-1 text-[11.5px] print:text-[9.5pt]">
+        <div className="mt-10 print:mt-7 flex justify-end px-4 pb-1">
+          <div className="w-72 text-center border-t border-black pt-1 text-[11.5px] print:text-[9pt] text-black whitespace-nowrap">
             Signature of Counseling Officer with Date
           </div>
         </div>
@@ -585,9 +585,7 @@ export function CounselingDocumentsModal({
             display: block !important;
             position: static !important;
             width: 100% !important;
-            max-width: 198mm !important;
-            max-height: 285mm !important;
-            overflow: hidden !important;
+            max-width: 196mm !important;
             margin: 0 auto !important;
             padding: 0 !important;
             background: #ffffff !important;
@@ -600,7 +598,7 @@ export function CounselingDocumentsModal({
           }
           @page {
             size: A4 portrait;
-            margin: 5mm 6mm;
+            margin: 5mm 7mm;
           }
         }
       `}</style>

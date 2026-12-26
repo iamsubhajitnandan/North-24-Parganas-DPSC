@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Award, CheckCircle2, FileText, Printer, Save, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AlertTriangle, Award, CheckCircle2, FileText, Loader2, Printer, Save, X } from 'lucide-react';
 import {
   EVENT_META,
   type CounselingCandidate,
@@ -55,248 +56,252 @@ function VerificationAndOptionSheet({
   const verifiedDateText = candidate.verifiedAt ? formatDateShort(candidate.verifiedAt) : '';
 
   return (
-    <div className="bg-white text-black font-serif leading-snug px-4 sm:px-7 py-5 sm:py-6">
-      {/* Header matching uploaded VERIFICATION AND OPTION SHEET PDF */}
-      <div className="text-center space-y-0.5 mb-3">
-        <h2 className="text-[17px] sm:text-[19px] font-bold tracking-wide uppercase">
-          {EVENT_META.councilEn}
-        </h2>
-        <p className="text-[12px] font-bold uppercase tracking-wide">
-          {EVENT_META.officeAddress}
-        </p>
-        <p className="text-[13px] font-semibold uppercase tracking-wide pt-1">
-          VERIFICATION AND OPTION SHEET
-        </p>
-        <p className="text-[11px] underline underline-offset-2 leading-tight pt-0.5 max-w-2xl mx-auto">
-          Appointment: {EVENT_META.wbbpeMemoLine}
-        </p>
-      </div>
-
-      {/* Sl. No. 1 to 9 Table */}
-      <table className="w-full border-collapse border border-black text-[11.5px]">
-        <tbody>
-          <tr>
-            <td className="border border-black px-2 py-1.5 text-center font-semibold w-[5%]">1</td>
-            <td className="border border-black px-2 py-1.5 w-[28%]">Name of Candidate:-</td>
-            <td className="border border-black px-2.5 py-1.5 font-sans font-bold uppercase text-[12px]" colSpan={3}>
-              {candidate.name}
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-black px-2 py-1.5 text-center font-semibold">2</td>
-            <td className="border border-black px-2 py-1.5">S/o, D/o, W/o :-</td>
-            <td className="border border-black px-2.5 py-1.5 font-sans font-semibold uppercase" colSpan={3}>
-              {guardianLine || '\u00A0'}
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-black px-2 py-1.5 text-center font-semibold">3</td>
-            <td className="border border-black px-2 py-1.5">Address (With PIN Code):-</td>
-            <td className="border border-black px-2.5 py-1.5 font-sans text-[11px]" colSpan={3}>
-              {candidate.address || '\u00A0'}
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-black px-2 py-1.5 text-center font-semibold">4</td>
-            <td className="border border-black px-2 py-1.5">Contact No.:-</td>
-            <td className="border border-black px-2.5 py-1.5 font-sans font-semibold tabular-nums" colSpan={3}>
-              {candidate.contactNo || '\u00A0'}
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-black px-2 py-1.5 text-center font-semibold">5</td>
-            <td className="border border-black px-2 py-1.5">e-mail address:-</td>
-            <td className="border border-black px-2.5 py-1.5 font-sans text-[11px]" colSpan={3}>
-              {candidate.email || '\u00A0'}
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-black px-2 py-1.5 text-center font-semibold">6</td>
-            <td className="border border-black px-2 py-1.5">TET Roll No.:-</td>
-            <td className="border border-black px-2.5 py-1.5 font-sans font-bold tabular-nums w-[29%]">
-              {candidate.roll}
-            </td>
-            <td className="border border-black px-2 py-1.5 w-[26%]">
-              State Wide Merit Position:
-            </td>
-            <td className="border border-black px-2.5 py-1.5 font-sans font-bold tabular-nums text-center w-[12%]">
-              {candidate.rank}
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-black px-2 py-1.5 text-center font-semibold">7</td>
-            <td className="border border-black px-2 py-1.5">Date of Birth</td>
-            <td className="border border-black px-2.5 py-1.5 font-sans font-semibold tabular-nums" colSpan={3}>
-              {candidate.dob || '\u00A0'}
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-black px-2 py-1.5 text-center font-semibold">8</td>
-            <td className="border border-black px-2 py-1.5">Category :-</td>
-            <td className="border border-black px-2.5 py-1.5 font-sans font-bold uppercase" colSpan={3}>
-              {candidate.caste}
-              {candidate.pwbd === 'YES' ? ' (PwBD)' : ''}
-              {candidate.ews === 'YES' ? ' (EWS)' : ''}
-            </td>
-          </tr>
-          <tr>
-            <td className="border border-black px-2 py-1.5 text-center font-semibold align-top">9</td>
-            <td className="border border-black px-2 py-1.5" colSpan={4}>
-              Educational Qualification (Marks obtained/Total Marks):-
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      {/* Nested Educational Qualification Marks Table */}
-      <table className="w-[78%] border-collapse border-x border-b border-black text-[11px] -mt-[1px]">
-        <thead>
-          <tr>
-            <th className="border border-black px-2 py-1 text-left font-normal w-[38%]">Examination</th>
-            <th className="border border-black px-2 py-1 text-center font-normal w-[22%]">
-              Marks<br />Obtained
-            </th>
-            <th className="border border-black px-2 py-1 text-center font-normal w-[20%]">Full Marks</th>
-            <th className="border border-black px-2 py-1 text-center font-normal w-[20%]">% Scored</th>
-          </tr>
-        </thead>
-        <tbody>
-          {qualRows.map((row) => {
-            const q = candidate.qualifications[row.key];
-            return (
-              <tr key={row.key}>
-                <td className="border border-black px-2 py-1.5">{row.label}</td>
-                <td className="border border-black px-2 py-1.5 text-center font-sans font-semibold tabular-nums">
-                  {q.marksObtained || '\u00A0'}
-                </td>
-                <td className="border border-black px-2 py-1.5 text-center font-sans font-semibold tabular-nums">
-                  {q.fullMarks || '\u00A0'}
-                </td>
-                <td className="border border-black px-2 py-1.5 text-center font-sans font-bold tabular-nums">
-                  {q.percent ? `${q.percent}%` : '\u00A0'}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-
-      {/* Verification Authority Attestation */}
-      <div className="mt-2 pr-2 text-right text-[10.5px]">
-        (Sl. No. 1 to 9 are checked &amp; verified)
-      </div>
-
-      <div className="mt-10 grid grid-cols-2 gap-10 px-3 text-center text-[11.5px]">
-        <div>
-          <div className="border-t border-black pt-1">
-            Full Signature of Candidate with Date
-          </div>
-          <p className="text-[10px] font-sans text-slate-700 mt-0.5">
-            Sl No. {String(candidate.sl).padStart(2, '0')} · Reg: {candidate.reg}
+    <div className="bg-white text-black font-serif leading-snug px-4 sm:px-7 py-4 sm:py-5 print:px-[4mm] print:py-[1.5mm] print:w-full print:min-h-[274mm] print:flex print:flex-col print:justify-between">
+      <div>
+        {/* Header matching uploaded VERIFICATION AND OPTION SHEET PDF */}
+        <div className="text-center space-y-0.5 mb-2.5 print:mb-2">
+          <h2 className="text-[17px] sm:text-[19px] print:text-[18pt] font-bold tracking-wide uppercase leading-tight">
+            {EVENT_META.councilEn}
+          </h2>
+          <p className="text-[12px] print:text-[10.5pt] font-bold uppercase tracking-wide">
+            {EVENT_META.officeAddress}
+          </p>
+          <p className="text-[13px] print:text-[12pt] font-bold uppercase tracking-wide pt-1">
+            VERIFICATION AND OPTION SHEET
+          </p>
+          <p className="text-[11px] print:text-[9.5pt] underline underline-offset-2 leading-tight pt-0.5 max-w-2xl mx-auto">
+            Appointment: {EVENT_META.wbbpeMemoLine}
           </p>
         </div>
-        <div>
-          <div className="border-t border-black pt-1">
-            Sign. of Verifying Official with Date
-          </div>
-          {verifierName ? (
-            <p className="text-[11px] font-sans font-bold uppercase text-black mt-0.5">
-              {verifierName}
-              {verifierDesig ? ` — ${verifierDesig}` : ''}
-              {verifiedDateText ? ` (${verifiedDateText})` : ''}
-            </p>
-          ) : (
-            <p className="text-[10px] font-sans text-slate-600 mt-0.5">
-              Verification Authority Name: _______________________
-            </p>
-          )}
-        </div>
-      </div>
 
-      {/* Double Divider Bar */}
-      <div className="mt-5 border-t-[3px] border-b-[1px] border-slate-500 py-0.5 text-center">
-        <p className="text-[11.5px] font-bold uppercase tracking-wide">
-          TO BE FILLED BY THE CANDIDATE
-        </p>
-      </div>
-
-      {/* School Option Section (left blank for manual writing when printed from Verification Desk) */}
-      <div className="mt-3 space-y-2.5 text-[11.5px]">
-        <div className="flex flex-wrap items-baseline gap-2">
-          <span className="font-semibold">Name of the School Opted (Block Letter):</span>
-          <span className="font-sans font-bold uppercase border-b border-black flex-1 min-w-[200px] min-h-[20px] px-1">
-            {schoolOptedUpper ? `${schoolOptedUpper} (${effectiveSchool?.udise})` : '\u00A0'}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-baseline gap-2">
-          <span className="font-semibold">Name of the Circle (Block Letter):</span>
-          <span className="font-sans font-bold uppercase border-b border-black flex-1 min-w-[200px] min-h-[20px] px-1">
-            {circleOptedUpper || '\u00A0'}
-          </span>
-        </div>
-
-        <p className="pt-2 leading-relaxed text-justify">
-          I,{' '}
-          <span className="font-sans font-bold uppercase underline decoration-dotted underline-offset-4 px-1">
-            {candidate.name}
-          </span>{' '}
-          have participated the counseling session organized by North 24 Parganas D.P.S.C on{' '}
-          <strong>{EVENT_META.counselingDateDash}</strong> as an empanelled candidate of Special Education Teacher.
-          I, voluntarily and with proper consciousness, have selected{' '}
-          <span className="font-sans font-bold uppercase border-b border-black px-2 inline-block min-w-[180px] text-center">
-            {schoolOptedUpper || '\u00A0'}
-          </span>{' '}
-          School under{' '}
-          <span className="font-sans font-bold uppercase border-b border-black px-2 inline-block min-w-[140px] text-center">
-            {circleOptedUpper || '\u00A0'}
-          </span>{' '}
-          Circle from the School list displayed North 24 Parganas D.P.S.C during the counseling process.
-        </p>
-      </div>
-
-      <div className="mt-10 grid grid-cols-2 gap-10 px-3 text-center text-[11.5px]">
-        <div className="border-t border-black pt-1">
-          Full Signature of Candidate with Date
-        </div>
-        <div className="border-t border-black pt-1">
-          Signature of Counseling Officer with Date
-        </div>
-      </div>
-
-      {/* Candidate Copy Detachable Summary */}
-      <div className="mt-6 pt-3 border-t border-dashed border-slate-500">
-        <p className="text-center text-[12px] font-semibold mb-2">Candidate Copy</p>
-        <table className="w-full border-collapse border border-black text-[11.5px]">
+        {/* Sl. No. 1 to 9 Table */}
+        <table className="w-full border-collapse border border-black text-[11.5px] print:text-[10pt]">
           <tbody>
             <tr>
-              <td className="border border-black px-2.5 py-1.5 w-[38%]">Name:-</td>
-              <td className="border border-black px-2.5 py-1.5 font-sans font-bold uppercase">
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold w-[5%]">1</td>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px] w-[28%]">Name of Candidate:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold uppercase text-[12px] print:text-[10.5pt]" colSpan={3}>
                 {candidate.name}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2.5 py-1.5">TET Roll No.:-</td>
-              <td className="border border-black px-2.5 py-1.5 font-sans font-bold tabular-nums">
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold">2</td>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px]">S/o, D/o, W/o :-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-semibold uppercase" colSpan={3}>
+                {guardianLine || '\u00A0'}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold">3</td>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px]">Address (With PIN Code):-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans text-[11px] print:text-[9.5pt]" colSpan={3}>
+                {candidate.address || '\u00A0'}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold">4</td>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px]">Contact No.:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-semibold tabular-nums" colSpan={3}>
+                {candidate.contactNo || '\u00A0'}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold">5</td>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px]">e-mail address:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans text-[11px] print:text-[9.5pt]" colSpan={3}>
+                {candidate.email || '\u00A0'}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold">6</td>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px]">TET Roll No.:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold tabular-nums w-[29%]">
+                {candidate.roll}
+              </td>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px] w-[26%]">
+                State Wide Merit Position:
+              </td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold tabular-nums text-center w-[12%]">
+                {candidate.rank}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold">7</td>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px]">Date of Birth</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-semibold tabular-nums" colSpan={3}>
+                {candidate.dob || '\u00A0'}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold">8</td>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px]">Category :-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold uppercase" colSpan={3}>
+                {candidate.caste}
+                {candidate.pwbd === 'YES' ? ' (PwBD)' : ''}
+                {candidate.ews === 'YES' ? ' (EWS)' : ''}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-semibold align-top">9</td>
+              <td className="border border-black px-2 py-1.5 print:py-[3.5px]" colSpan={4}>
+                Educational Qualification (Marks obtained/Total Marks):-
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        {/* Nested Educational Qualification Marks Table */}
+        <table className="w-[82%] border-collapse border-x border-b border-black text-[11px] print:text-[9.5pt] -mt-[1px]">
+          <thead>
+            <tr>
+              <th className="border border-black px-2 py-1 text-left font-normal w-[38%]">Examination</th>
+              <th className="border border-black px-2 py-1 text-center font-normal w-[22%]">
+                Marks Obtained
+              </th>
+              <th className="border border-black px-2 py-1 text-center font-normal w-[20%]">Full Marks</th>
+              <th className="border border-black px-2 py-1 text-center font-normal w-[20%]">% Scored</th>
+            </tr>
+          </thead>
+          <tbody>
+            {qualRows.map((row) => {
+              const q = candidate.qualifications[row.key];
+              return (
+                <tr key={row.key}>
+                  <td className="border border-black px-2 py-1.5 print:py-[3.5px]">{row.label}</td>
+                  <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-sans font-semibold tabular-nums">
+                    {q.marksObtained || '\u00A0'}
+                  </td>
+                  <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-sans font-semibold tabular-nums">
+                    {q.fullMarks || '\u00A0'}
+                  </td>
+                  <td className="border border-black px-2 py-1.5 print:py-[3.5px] text-center font-sans font-bold tabular-nums">
+                    {q.percent ? `${q.percent}%` : '\u00A0'}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+
+        {/* Verification Authority Attestation */}
+        <div className="mt-2 pr-2 text-right text-[10.5px] print:text-[9pt]">
+          (Sl. No. 1 to 9 are checked &amp; verified)
+        </div>
+
+        <div className="mt-10 print:mt-8 grid grid-cols-2 gap-10 px-3 text-center text-[11.5px] print:text-[9.5pt]">
+          <div>
+            <div className="border-t border-black pt-1">
+              Full Signature of Candidate with Date
+            </div>
+            <p className="text-[10px] print:text-[8.5pt] font-sans text-slate-700 mt-0.5">
+              Sl No. {String(candidate.sl).padStart(2, '0')} · Reg: {candidate.reg}
+            </p>
+          </div>
+          <div>
+            <div className="border-t border-black pt-1">
+              Sign. of Verifying Official with Date
+            </div>
+            {verifierName ? (
+              <p className="text-[11px] print:text-[8.5pt] font-sans font-bold uppercase text-black mt-0.5">
+                {verifierName}
+                {verifierDesig ? ` — ${verifierDesig}` : ''}
+                {verifiedDateText ? ` (${verifiedDateText})` : ''}
+              </p>
+            ) : (
+              <p className="text-[10px] print:text-[8.5pt] font-sans text-slate-600 mt-0.5">
+                Verification Authority Name: _______________________
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Double Divider Bar */}
+        <div className="mt-5 print:mt-4 border-t-[3px] border-b-[1px] border-black py-1 text-center">
+          <p className="text-[11.5px] print:text-[10pt] font-bold uppercase tracking-wide">
+            TO BE FILLED BY THE CANDIDATE
+          </p>
+        </div>
+
+        {/* School Option Section (left blank for manual writing when printed from Verification Desk) */}
+        <div className="mt-3 print:mt-3 space-y-2.5 print:space-y-2.5 text-[11.5px] print:text-[9.5pt]">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <span className="font-semibold">Name of the School Opted (Block Letter):</span>
+            <span className="font-sans font-bold uppercase border-b border-black flex-1 min-w-[200px] min-h-[20px] px-1">
+              {schoolOptedUpper ? `${schoolOptedUpper} (${effectiveSchool?.udise})` : '\u00A0'}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-baseline gap-2">
+            <span className="font-semibold">Name of the Circle (Block Letter):</span>
+            <span className="font-sans font-bold uppercase border-b border-black flex-1 min-w-[200px] min-h-[20px] px-1">
+              {circleOptedUpper || '\u00A0'}
+            </span>
+          </div>
+
+          <p className="pt-2 print:pt-1.5 leading-relaxed print:leading-[1.52] text-justify">
+            I,{' '}
+            <span className="font-sans font-bold uppercase underline decoration-dotted underline-offset-4 px-1">
+              {candidate.name}
+            </span>{' '}
+            have participated the counseling session organized by North 24 Parganas D.P.S.C on{' '}
+            <strong>{EVENT_META.counselingDateDash}</strong> as an empanelled candidate of Special Education Teacher.
+            I, voluntarily and with proper consciousness, have selected{' '}
+            <span className="font-sans font-bold uppercase border-b border-black px-2 inline-block min-w-[180px] text-center">
+              {schoolOptedUpper || '\u00A0'}
+            </span>{' '}
+            School under{' '}
+            <span className="font-sans font-bold uppercase border-b border-black px-2 inline-block min-w-[140px] text-center">
+              {circleOptedUpper || '\u00A0'}
+            </span>{' '}
+            Circle from the School list displayed North 24 Parganas D.P.S.C during the counseling process.
+          </p>
+        </div>
+
+        <div className="mt-10 print:mt-9 grid grid-cols-2 gap-10 px-3 text-center text-[11.5px] print:text-[9.5pt]">
+          <div className="border-t border-black pt-1">
+            Full Signature of Candidate with Date
+          </div>
+          <div className="border-t border-black pt-1">
+            Signature of Counseling Officer with Date
+          </div>
+        </div>
+      </div>
+
+      {/* Candidate Copy Detachable Summary (Anchored cleanly to bottom of A4 page) */}
+      <div className="mt-6 print:mt-5 pt-3 border-t border-dashed border-black">
+        <p className="text-center text-[12px] print:text-[10.5pt] font-bold uppercase tracking-wide mb-2">
+          Candidate Copy
+        </p>
+        <table className="w-full border-collapse border border-black text-[11.5px] print:text-[10pt]">
+          <tbody>
+            <tr>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] w-[38%]">Name:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold uppercase">
+                {candidate.name}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px]">TET Roll No.:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold tabular-nums">
                 {candidate.roll}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2.5 py-1.5">Name of the School Allotted:-</td>
-              <td className="border border-black px-2.5 py-1.5 font-sans font-bold uppercase">
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px]">Name of the School Allotted:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold uppercase">
                 {schoolOptedUpper || '\u00A0'}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2.5 py-1.5">Name of the Circle:-</td>
-              <td className="border border-black px-2.5 py-1.5 font-sans font-bold uppercase">
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px]">Name of the Circle:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[3.5px] font-sans font-bold uppercase">
                 {circleOptedUpper || '\u00A0'}
               </td>
             </tr>
           </tbody>
         </table>
 
-        <div className="mt-9 flex justify-end px-4">
-          <div className="w-64 text-center border-t border-black pt-1 text-[11.5px]">
+        <div className="mt-9 print:mt-9 flex justify-end px-4">
+          <div className="w-64 text-center border-t border-black pt-1 text-[11.5px] print:text-[9.5pt]">
             Signature of Counseling Officer with Date
           </div>
         </div>
@@ -323,7 +328,7 @@ function OfficeMemorandumAppointmentLetter({
   const dateText = letterDate.trim() || EVENT_META.counselingDateDot;
 
   return (
-    <div className="bg-white text-black font-serif leading-[1.6] px-6 sm:px-10 py-7 sm:py-9 text-[13.5px] min-h-[1000px] flex flex-col justify-between">
+    <div className="bg-white text-black font-serif leading-[1.6] px-6 sm:px-10 py-6 sm:py-8 text-[13.5px] min-h-[1000px] print:min-h-[278mm] print:px-[6mm] print:py-[5mm] print:text-[11pt] print:leading-[1.52] flex flex-col justify-between">
       <div className="space-y-5">
         {/* Letterhead matching uploaded OFFICE MEMORANDUM PDF */}
         <div className="text-center space-y-0.5 pb-2">
@@ -468,53 +473,86 @@ export function CounselingDocumentsModal({
     appointmentDate: string;
     joiningDeadline: string;
     markIssued: boolean;
-  }) => void;
+  }) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string } | void;
 }) {
   const [activeTab, setActiveTab] = useState<CounselingDocTab>(initialTab);
   const [memoNo, setMemoNo] = useState('');
   const [letterDate, setLetterDate] = useState<string>(EVENT_META.counselingDateDot);
   const [memoError, setMemoError] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const lastSyncKeyRef = useRef<string>('');
 
   const canOpenLetter = Boolean(allowAppointmentLetter && school);
+  const candidateSl = candidate?.sl ?? null;
 
   useEffect(() => {
-    if (!open || !candidate) return;
-    setActiveTab(initialTab === 'letter' && canOpenLetter ? 'letter' : 'form');
-    setMemoNo(candidate.appointmentMemoNo || '');
-    setLetterDate(candidate.appointmentDate || EVENT_META.counselingDateDot);
-    setMemoError('');
-    setSavedNotice(false);
-  }, [open, initialTab, candidate, canOpenLetter]);
+    if (!open || !candidate) {
+      lastSyncKeyRef.current = '';
+      return;
+    }
+    const syncKey = `${candidateSl ?? ''}:${initialTab}:${canOpenLetter ? '1' : '0'}:${forceBlankOptionSection ? '1' : '0'}`;
+    if (lastSyncKeyRef.current === syncKey) return;
+    const isSameCandidate = lastSyncKeyRef.current.startsWith(`${candidateSl ?? ''}:`);
+    lastSyncKeyRef.current = syncKey;
+
+    setActiveTab(initialTab === 'letter' && canOpenLetter && !forceBlankOptionSection ? 'letter' : 'form');
+    if (!isSameCandidate) {
+      setMemoNo(candidate.appointmentMemoNo || '');
+      setLetterDate(candidate.appointmentDate || EVENT_META.counselingDateDot);
+      setMemoError('');
+      setSavedNotice(false);
+    }
+  }, [open, candidateSl, initialTab, canOpenLetter, forceBlankOptionSection, candidate]);
 
   if (!open || !candidate) return null;
 
-  const handleSaveLetterMeta = (markIssued: boolean) => {
+  const handleSaveLetterMeta = async (markIssued: boolean): Promise<boolean> => {
     if (!onSaveAppointmentDetails) return true;
-    if (!memoNo.trim()) {
+    const trimmedMemo = memoNo.trim();
+    const trimmedDate = letterDate.trim();
+    if (!trimmedMemo) {
       setMemoError('Please enter the official Memo No. before saving or printing the Appointment Letter.');
       return false;
     }
-    if (!letterDate.trim()) {
+    if (!trimmedDate) {
       setMemoError('Please enter the Appointment Letter Date.');
       return false;
     }
     setMemoError('');
-    onSaveAppointmentDetails({
-      sl: candidate.sl,
-      appointmentMemoNo: memoNo.trim(),
-      appointmentDate: letterDate.trim(),
-      joiningDeadline: 'within 15 working days from the date of issue of this Memo',
-      markIssued,
-    });
-    setSavedNotice(true);
-    window.setTimeout(() => setSavedNotice(false), 3000);
-    return true;
+    setSavedNotice(false);
+    setSaving(true);
+    try {
+      const res = await onSaveAppointmentDetails({
+        sl: candidate.sl,
+        appointmentMemoNo: trimmedMemo,
+        appointmentDate: trimmedDate,
+        joiningDeadline: 'within 15 working days from the date of issue of this Memo',
+        markIssued,
+      });
+      if (res && res.ok === false) {
+        setMemoError(res.error || 'Could not save Appointment Letter details to the cloud database. Please try again.');
+        return false;
+      }
+      setSavedNotice(true);
+      window.setTimeout(() => setSavedNotice(false), 4000);
+      return true;
+    } catch (err) {
+      setMemoError(
+        err instanceof Error
+          ? `Save failed: ${err.message}`
+          : 'Could not save Appointment Letter details. Check Admin permissions and connection.'
+      );
+      return false;
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handlePrint = () => {
-    if (activeTab === 'letter') {
-      const ok = handleSaveLetterMeta(true);
+  const handlePrint = async () => {
+    if (saving) return;
+    if (activeTab === 'letter' && canOpenLetter && !forceBlankOptionSection) {
+      const ok = await handleSaveLetterMeta(true);
       if (!ok) return;
     }
     window.setTimeout(() => {
@@ -531,30 +569,38 @@ export function CounselingDocumentsModal({
     >
       <style>{`
         @media print {
-          body * {
-            visibility: hidden !important;
-          }
-          #counseling-print-sheet,
-          #counseling-print-sheet * {
-            visibility: visible !important;
-          }
-          #counseling-print-sheet {
-            position: fixed !important;
-            left: 0 !important;
-            top: 0 !important;
-            width: 100% !important;
+          html, body {
             margin: 0 !important;
-            padding: 4mm !important;
+            padding: 0 !important;
+            width: 210mm !important;
+            height: auto !important;
             background: #ffffff !important;
-            box-shadow: none !important;
-            border: none !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
+          body > *:not(#counseling-print-portal) {
+            display: none !important;
+          }
+          #counseling-print-portal {
+            display: block !important;
+            position: static !important;
+            width: 100% !important;
+            max-width: 198mm !important;
+            max-height: 285mm !important;
+            overflow: hidden !important;
+            margin: 0 auto !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+            page-break-after: avoid !important;
           }
           .no-print-counseling {
             display: none !important;
           }
           @page {
             size: A4 portrait;
-            margin: 6mm;
+            margin: 5mm 6mm;
           }
         }
       `}</style>
@@ -605,11 +651,16 @@ export function CounselingDocumentsModal({
 
             <button
               type="button"
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer transition-colors"
+              onClick={() => void handlePrint()}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-800 disabled:opacity-80 text-white text-xs font-bold cursor-pointer disabled:cursor-wait transition-colors"
             >
-              <Printer className="size-3.5" />
-              {activeTab === 'form' ? 'Print Sheet (A4)' : 'Save & Print Letter'}
+              {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Printer className="size-3.5" />}
+              {activeTab === 'form'
+                ? 'Print Sheet (A4)'
+                : saving
+                  ? 'Saving & Issuing...'
+                  : 'Save & Print Letter'}
             </button>
 
             <button
@@ -660,27 +711,33 @@ export function CounselingDocumentsModal({
               <div className="sm:col-span-3">
                 <button
                   type="button"
-                  onClick={() => handleSaveLetterMeta(true)}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                  onClick={() => void handleSaveLetterMeta(true)}
+                  disabled={saving}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-600 text-white text-xs font-bold cursor-pointer disabled:cursor-wait"
                 >
-                  <Save className="size-3.5" />
-                  Save Memo No.
+                  {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+                  {saving ? 'Saving...' : 'Save Memo No.'}
                 </button>
               </div>
             </div>
-            {memoError && <p className="text-xs font-bold text-red-700">{memoError}</p>}
+            {memoError && (
+              <p className="text-xs font-bold text-red-800 bg-red-50 border border-red-300 rounded-lg px-3 py-2 flex items-start gap-2">
+                <AlertTriangle className="size-4 shrink-0 mt-0.5 text-red-700" />
+                <span>{memoError}</span>
+              </p>
+            )}
             {savedNotice && (
               <p className="text-xs font-bold text-emerald-800 inline-flex items-center gap-1">
                 <CheckCircle2 className="size-3.5" />
-                Appointment Letter Memo No. &amp; Date saved.
+                Appointment Letter Memo No. &amp; Date saved to live database.
               </p>
             )}
           </div>
         )}
 
-        {/* Printable Document Area */}
+        {/* Printable Document Area (On-screen A4 preview) */}
         <div className="p-3 sm:p-5 overflow-y-auto max-h-[78vh]">
-          <div id="counseling-print-sheet" className="bg-white shadow-sm rounded-lg border border-slate-200 mx-auto">
+          <div id="counseling-print-sheet" className="bg-white shadow-sm rounded-lg border border-slate-200 mx-auto max-w-[210mm]">
             {activeTab === 'form' || !school || forceBlankOptionSection ? (
               <VerificationAndOptionSheet
                 candidate={candidate}
@@ -698,6 +755,28 @@ export function CounselingDocumentsModal({
           </div>
         </div>
       </div>
+
+      {/* Dedicated Print-Only Portal: ensures ONLY 1 clean full A4 page ever prints (zero blank trailing pages) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <div id="counseling-print-portal" className="hidden">
+            {activeTab === 'form' || !school || forceBlankOptionSection ? (
+              <VerificationAndOptionSheet
+                candidate={candidate}
+                school={school}
+                forceBlankOptionSection={forceBlankOptionSection}
+              />
+            ) : (
+              <OfficeMemorandumAppointmentLetter
+                candidate={candidate}
+                school={school}
+                memoNo={memoNo}
+                letterDate={letterDate}
+              />
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

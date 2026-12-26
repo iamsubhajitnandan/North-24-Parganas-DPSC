@@ -13,6 +13,7 @@ import {
   ExternalLink,
   FileText,
   KeyRound,
+  Loader2,
   Lock,
   LogIn,
   LogOut,
@@ -22,6 +23,7 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  Trash2,
   Tv,
   Undo2,
   Upload,
@@ -35,6 +37,7 @@ import {
   collection,
   doc,
   onSnapshot,
+  setDoc,
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
@@ -202,6 +205,7 @@ export function CounselingPage({
   const [schoolDropdownSearch, setSchoolDropdownSearch] = useState<string>('');
   const [schoolDropdownOpen, setSchoolDropdownOpen] = useState<boolean>(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const adminControlsRef = useRef<HTMLElement | null>(null);
 
   // Vacancy Board filters
   const [vacancySearch, setVacancySearch] = useState('');
@@ -212,6 +216,8 @@ export function CounselingPage({
 
   // Modals (no window.alert / window.confirm)
   const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [clearCandidateTarget, setClearCandidateTarget] = useState<CounselingCandidate | null>(null);
+  const [clearingTestData, setClearingTestData] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [csvDraft, setCsvDraft] = useState('');
   const [csvError, setCsvError] = useState('');
@@ -620,10 +626,11 @@ export function CounselingPage({
   // Automatically close privileged modals when signed out or unauthorized
   useEffect(() => {
     if (!canManage && !isVerifier) {
-      setDocModal({ open: false, tab: 'form', candidateSl: null, overrideCandidate: null });
+      setDocModal({ open: false, tab: 'form', candidateSl: null, overrideCandidate: null, forceBlankOption: false });
     }
     if (!canManage) {
       setResetModalOpen(false);
+      setClearCandidateTarget(null);
       setImportModalOpen(false);
       setSchoolDropdownOpen(false);
     }
@@ -695,47 +702,207 @@ export function CounselingPage({
     },
   });
 
+  const sanitizeCandidateForCloud = (
+    raw: Partial<CounselingCandidate> & { sl: number },
+    nowIso?: string
+  ): CounselingCandidate => {
+    const norm = normalizeCandidateRecord(raw, { includePiiDefaults: true });
+    const scoreNum = Number(norm.score);
+    const safeScore = Number.isFinite(scoreNum) ? Math.min(200, Math.max(0, scoreNum)) : 0;
+    const safeName = clampStr((norm.name || '').trim() || `Candidate #${norm.sl}`, 120);
+    return {
+      ...norm,
+      sl: clampInt(norm.sl, 1, 200, 1),
+      reg: clampStr(norm.reg, 40),
+      roll: clampStr(norm.roll, 40),
+      name: safeName,
+      gender: norm.gender === 'MALE' ? 'MALE' : 'FEMALE',
+      caste: clampStr(norm.caste || 'GENERAL', 40),
+      pwbd: norm.pwbd === 'YES' ? 'YES' : 'NO',
+      ews: norm.ews === 'YES' ? 'YES' : 'NO',
+      score: safeScore,
+      rank: clampInt(norm.rank, 0, 50000, 0),
+      relationType:
+        norm.relationType === 'D/o' || norm.relationType === 'W/o' || norm.relationType === 'S/o'
+          ? norm.relationType
+          : norm.gender === 'FEMALE'
+            ? 'D/o'
+            : 'S/o',
+      guardianName: clampStr(norm.guardianName, 120),
+      address: clampStr(norm.address, 360),
+      contactNo: clampStr(norm.contactNo, 40),
+      email: clampStr(norm.email, 160),
+      dob: clampStr(norm.dob, 32),
+      qualifications: sanitizeQuals(norm.qualifications),
+      verificationStatus:
+        norm.verificationStatus === 'verified' || norm.verificationStatus === 'in_progress'
+          ? norm.verificationStatus
+          : 'pending',
+      verifiedByUid: norm.verifiedByUid ? clampStr(norm.verifiedByUid, 128) : undefined,
+      verifiedByName: norm.verifiedByName ? clampStr(norm.verifiedByName, 120) : undefined,
+      verifiedByDesignation: norm.verifiedByDesignation ? clampStr(norm.verifiedByDesignation, 120) : undefined,
+      verifiedAt: norm.verifiedAt ? clampStr(norm.verifiedAt, 64) : undefined,
+      verificationRemarks: clampStr(norm.verificationRemarks, 360),
+      forwardedToCounseling: Boolean(norm.forwardedToCounseling),
+      forwardedAt: norm.forwardedAt ? clampStr(norm.forwardedAt, 64) : undefined,
+      status:
+        norm.status === 'calling' ||
+        norm.status === 'allotted' ||
+        norm.status === 'absent' ||
+        norm.status === 'hold'
+          ? norm.status
+          : 'waiting',
+      allottedSchoolUdise: norm.allottedSchoolUdise ? clampStr(norm.allottedSchoolUdise.trim(), 40) : undefined,
+      allottedSchoolName: norm.allottedSchoolName ? clampStr(norm.allottedSchoolName, 200) : undefined,
+      allottedSchoolCircle: norm.allottedSchoolCircle ? clampStr(norm.allottedSchoolCircle, 120) : undefined,
+      allottedSchoolBlock: norm.allottedSchoolBlock ? clampStr(norm.allottedSchoolBlock, 120) : undefined,
+      allottedAt: norm.allottedAt ? clampStr(norm.allottedAt, 64) : undefined,
+      counselingRefNo: norm.counselingRefNo ? clampStr(norm.counselingRefNo, 80) : undefined,
+      counselingOfficerName: norm.counselingOfficerName ? clampStr(norm.counselingOfficerName, 120) : undefined,
+      appointmentMemoNo: norm.appointmentMemoNo ? clampStr(norm.appointmentMemoNo, 120) : undefined,
+      appointmentDate: norm.appointmentDate ? clampStr(norm.appointmentDate, 40) : undefined,
+      appointmentIssuedAt: norm.appointmentIssuedAt ? clampStr(norm.appointmentIssuedAt, 64) : undefined,
+      joiningDeadline: norm.joiningDeadline ? clampStr(norm.joiningDeadline, 240) : undefined,
+      updatedAt: clampStr(nowIso || norm.updatedAt || new Date().toISOString(), 64),
+    };
+  };
+
+  const sanitizeSchoolForCloud = (sc: CounselingSchool): CounselingSchool => ({
+    udise: clampStr(String(sc.udise || '').trim(), 40),
+    name: clampStr(String(sc.name || '').trim() || 'Primary School', 200),
+    block: clampStr(sc.block, 120),
+    circle: clampStr(sc.circle, 120),
+    subDivision: clampStr(sc.subDivision, 120),
+    medium: clampStr(sc.medium, 120),
+    cwsnEnrolled: clampInt(sc.cwsnEnrolled, 0, 10000, 0),
+    originalSrl: typeof sc.originalSrl === 'number' && Number.isFinite(sc.originalSrl) ? Math.round(sc.originalSrl) : undefined,
+    district: sc.district ? clampStr(sc.district, 120) : undefined,
+    vacancy: typeof sc.vacancy === 'number' && Number.isFinite(sc.vacancy) ? Math.round(sc.vacancy) : undefined,
+    schoolType: sc.schoolType ? clampStr(sc.schoolType, 80) : undefined,
+    status: sc.status === 'blocked' ? 'blocked' : 'available',
+    allottedToSl:
+      sc.allottedToSl !== undefined && Number.isFinite(Number(sc.allottedToSl))
+        ? Math.round(Number(sc.allottedToSl))
+        : undefined,
+    allottedToName: sc.allottedToName ? clampStr(sc.allottedToName, 120) : undefined,
+    allottedAt: sc.allottedAt ? clampStr(sc.allottedAt, 64) : undefined,
+  });
+
   const syncCandidateToCloud = async (
     candidate: CounselingCandidate,
     extraSchools?: CounselingSchool[],
     activeSl?: number | null,
     lastEvent?: CounselingActivityLog | null
-  ) => {
-    if (!cloudSeededRef.current) return;
-    const id = candidateDocId(candidate.sl);
+  ): Promise<{ ok: boolean; error?: string; warning?: string }> => {
+    const cleanCandidate = sanitizeCandidateForCloud(candidate);
+    const id = candidateDocId(cleanCandidate.sl);
+    const candPayload = stripUndefined(cleanCandidate as unknown as Record<string, unknown>);
+    const pubPayload = stripUndefined(buildPublicBoardDoc(cleanCandidate) as unknown as Record<string, unknown>);
+    const cleanSchools = (extraSchools || []).map(sanitizeSchoolForCloud);
+    const metaPayload: Record<string, unknown> = {
+      updatedAt: cleanCandidate.updatedAt || new Date().toISOString(),
+    };
+    if (lastEvent !== undefined) metaPayload.lastEvent = lastEvent;
+    if (activeSl !== undefined) metaPayload.activeCandidateSl = activeSl;
+
+    if (!cloudSeededRef.current) {
+      return {
+        ok: false,
+        error: 'Live Cloud DB is not initialized yet. Click "Sync CSV & Activate Live Cloud DB" once.',
+      };
+    }
+
     try {
       const batch = writeBatch(db);
-      batch.set(
-        doc(db, 'counselingCandidates', id),
-        stripUndefined(candidate as unknown as Record<string, unknown>)
+      batch.set(doc(db, 'counselingCandidates', id), candPayload);
+      batch.set(doc(db, 'counselingPublicBoard', id), pubPayload);
+      for (const sc of cleanSchools) {
+        batch.set(
+          doc(db, 'counselingSchools', sc.udise),
+          stripUndefined(sc as unknown as Record<string, unknown>)
+        );
+      }
+      if (lastEvent !== undefined || activeSl !== undefined) {
+        batch.update(doc(db, 'counselingMeta', 'main'), metaPayload);
+      }
+      await batch.commit();
+      return { ok: true };
+    } catch (batchErr) {
+      const roleLabel = canManage ? 'Admin' : isVerifier ? 'Verifier' : 'Guest';
+      logCounselingFirestoreError(
+        batchErr,
+        OperationType.WRITE,
+        `batch:counselingCandidates/${id},counselingPublicBoard/${id},counselingMeta/main`
       );
-      batch.set(
-        doc(db, 'counselingPublicBoard', id),
-        stripUndefined(buildPublicBoardDoc(candidate) as unknown as Record<string, unknown>)
-      );
-      if (extraSchools && extraSchools.length > 0) {
-        for (const sc of extraSchools) {
-          batch.set(
+
+      // Fallback & pinpoint diagnostic per collection so we always see the exact rejection
+      const failedSteps: string[] = [];
+      let candOk = false;
+      let pubOk = false;
+      let schoolsOk = true;
+
+      try {
+        await setDoc(doc(db, 'counselingCandidates', id), candPayload);
+        candOk = true;
+      } catch (e) {
+        const i = logCounselingFirestoreError(e, OperationType.WRITE, `counselingCandidates/${id}`);
+        failedSteps.push(`counselingCandidates/${id}: ${i.error}`);
+      }
+      try {
+        await setDoc(doc(db, 'counselingPublicBoard', id), pubPayload);
+        pubOk = true;
+      } catch (e) {
+        const i = logCounselingFirestoreError(e, OperationType.WRITE, `counselingPublicBoard/${id}`);
+        failedSteps.push(`counselingPublicBoard/${id}: ${i.error}`);
+      }
+      for (const sc of cleanSchools) {
+        try {
+          await setDoc(
             doc(db, 'counselingSchools', sc.udise),
             stripUndefined(sc as unknown as Record<string, unknown>)
           );
+        } catch (e) {
+          schoolsOk = false;
+          const i = logCounselingFirestoreError(e, OperationType.WRITE, `counselingSchools/${sc.udise}`);
+          failedSteps.push(`counselingSchools/${sc.udise}: ${i.error}`);
         }
       }
       if (lastEvent !== undefined || activeSl !== undefined) {
-        const metaUpdate: Record<string, unknown> = {
-          updatedAt: candidate.updatedAt || new Date().toISOString(),
-        };
-        if (lastEvent !== undefined) metaUpdate.lastEvent = lastEvent;
-        if (activeSl !== undefined) metaUpdate.activeCandidateSl = activeSl;
-        batch.update(doc(db, 'counselingMeta', 'main'), metaUpdate);
+        try {
+          await updateDoc(doc(db, 'counselingMeta', 'main'), metaPayload);
+        } catch (e) {
+          try {
+            await setDoc(doc(db, 'counselingMeta', 'main'), {
+              seeded: true,
+              ...metaPayload,
+            });
+          } catch (e2) {
+            const i = logCounselingFirestoreError(e2, OperationType.WRITE, 'counselingMeta/main');
+            failedSteps.push(`counselingMeta/main: ${i.error}`);
+          }
+          if (e instanceof Error && !failedSteps.some((s) => s.startsWith('counselingMeta/'))) {
+            console.warn('counselingMeta/main recreated via setDoc after updateDoc error:', e.message);
+          }
+        }
       }
-      await batch.commit();
-    } catch (err) {
-      const info = logCounselingFirestoreError(err, OperationType.WRITE, `counselingCandidates/${id}`);
-      showBanner(
-        `Saved locally. Cloud sync notice (${auth.currentUser?.email || 'signed-out'}): ${info.error}`,
-        'warn'
-      );
+
+      if (candOk && pubOk && schoolsOk) {
+        const warnMsg = failedSteps.length > 0 ? failedSteps.join(' | ') : undefined;
+        if (warnMsg) {
+          showBanner(`Saved, but activity log notice: ${warnMsg}`, 'warn');
+        }
+        return { ok: true, warning: warnMsg };
+      }
+
+      const detail =
+        failedSteps.length > 0
+          ? failedSteps.join(' | ')
+          : batchErr instanceof Error
+            ? batchErr.message
+            : 'Check Firestore permissions.';
+      const errMsg = `Cloud save failed (${auth.currentUser?.email || 'signed-out'} · ${roleLabel}): ${detail}`;
+      showBanner(errMsg, 'err');
+      return { ok: false, error: errMsg };
     }
   };
 
@@ -1092,7 +1259,7 @@ export function CounselingPage({
     handleCallCandidate(nextCandidate.sl);
   };
 
-  const handleMarkAllotted = () => {
+  const handleMarkAllotted = async () => {
     if (!requireAdmin()) return;
     if (!activeCandidate) return;
     if (activeCandidate.status === 'allotted') {
@@ -1113,66 +1280,92 @@ export function CounselingPage({
       'allot',
       `ALLOTTED: Sl No. ${cand.sl} (${cand.name}) → ${chosen.name} [${chosen.circle}]`
     );
-    const updatedCand: CounselingCandidate = {
-      ...cand,
-      status: 'allotted',
-      allottedSchoolUdise: chosen.udise,
-      allottedSchoolName: chosen.name,
-      allottedSchoolCircle: chosen.circle,
-      allottedSchoolBlock: chosen.block,
-      allottedAt: nowIso,
-      counselingRefNo: refNo,
-      updatedAt: nowIso,
-    };
-    const updatedSchool: CounselingSchool = {
+    const updatedCand = sanitizeCandidateForCloud(
+      {
+        ...cand,
+        status: 'allotted',
+        allottedSchoolUdise: chosen.udise,
+        allottedSchoolName: chosen.name,
+        allottedSchoolCircle: chosen.circle,
+        allottedSchoolBlock: chosen.block,
+        allottedAt: nowIso,
+        counselingRefNo: refNo,
+        updatedAt: nowIso,
+      },
+      nowIso
+    );
+    const updatedSchool = sanitizeSchoolForCloud({
       ...chosen,
       status: 'blocked',
       allottedToSl: cand.sl,
       allottedToName: cand.name,
       allottedAt: nowIso,
+    });
+
+    const nextState: CounselingState = {
+      ...state,
+      activeCandidateSl: cand.sl,
+      candidates: state.candidates.map((c) => (c.sl === cand.sl ? updatedCand : c)),
+      schools: state.schools.map((s) => (s.udise === chosen.udise ? updatedSchool : s)),
+      lastEvent: logEvent,
+      updatedAt: nowIso,
     };
+
+    if (!cloudSeededRef.current) {
+      const seeded = await handleSeedCloudDatabase(nextState);
+      if (!seeded) return;
+    } else {
+      const res = await syncCandidateToCloud(updatedCand, [updatedSchool], cand.sl, logEvent);
+      if (!res.ok) return;
+    }
 
     commitState((prev) => {
       const liveSchool = prev.schools.find((s) => s.udise === chosen.udise);
       if (!liveSchool || liveSchool.status === 'blocked') {
-        return { next: prev };
+        return {
+          chime: 'allot',
+          next: {
+            ...prev,
+            activeCandidateSl: cand.sl,
+            candidates: prev.candidates.map((c) => (c.sl === cand.sl ? updatedCand : c)),
+            schools: prev.schools.map((s) => (s.udise === chosen.udise ? updatedSchool : s)),
+            lastEvent: logEvent,
+            updatedAt: nowIso,
+          },
+        };
       }
-
-      const nextSchools = prev.schools.map((s) =>
-        s.udise === chosen.udise ? updatedSchool : s
-      );
-
-      const nextCandidates = prev.candidates.map((c) =>
-        c.sl === cand.sl ? updatedCand : c
-      );
 
       return {
         chime: 'allot',
         next: {
           ...prev,
           activeCandidateSl: cand.sl,
-          candidates: nextCandidates,
-          schools: nextSchools,
+          candidates: prev.candidates.map((c) => (c.sl === cand.sl ? updatedCand : c)),
+          schools: prev.schools.map((s) => (s.udise === chosen.udise ? updatedSchool : s)),
           lastEvent: logEvent,
           updatedAt: nowIso,
         },
       };
     });
 
-    void syncCandidateToCloud(updatedCand, [updatedSchool], cand.sl, logEvent);
-
     setSelectedSchoolUdise('');
     setSchoolDropdownSearch('');
     setSchoolDropdownOpen(false);
     // Immediately open Official Verification & Option Sheet filled with opted school for print / Appointment Order issue
-    setDocModal({ open: true, tab: 'form', candidateSl: cand.sl, overrideCandidate: null });
+    setDocModal({
+      open: true,
+      tab: 'form',
+      candidateSl: cand.sl,
+      overrideCandidate: null,
+      forceBlankOption: false,
+    });
     showBanner(
       `Allotted ${chosen.name} (${chosen.circle}) to Sl No. ${cand.sl}. School auto-blocked & Option Sheet generated.`,
       'ok'
     );
   };
 
-  const handleSaveAppointmentDetails = ({
+  const handleSaveAppointmentDetails = async ({
     sl,
     appointmentMemoNo,
     appointmentDate,
@@ -1184,48 +1377,72 @@ export function CounselingPage({
     appointmentDate: string;
     joiningDeadline: string;
     markIssued: boolean;
-  }) => {
-    if (!requireAdmin()) return;
-    const nowIso = new Date().toISOString();
+  }): Promise<{ ok: boolean; error?: string }> => {
+    if (!requireAdmin()) {
+      return {
+        ok: false,
+        error: 'Access denied: Please sign in as Admin to save and issue Appointment Letters.',
+      };
+    }
     const target = state.candidates.find((c) => c.sl === sl);
+    if (!target) {
+      return {
+        ok: false,
+        error: `Candidate Sl No. ${sl} not found in the active counseling list.`,
+      };
+    }
+    const nowIso = new Date().toISOString();
+    const safeMemo = clampStr(appointmentMemoNo.trim(), 120);
+    const safeDate = clampStr(appointmentDate.trim(), 40);
+    const safeDeadline = clampStr(joiningDeadline.trim(), 240);
+    const updatedCand = sanitizeCandidateForCloud(
+      {
+        ...target,
+        appointmentMemoNo: safeMemo,
+        appointmentDate: safeDate,
+        joiningDeadline: safeDeadline,
+        appointmentIssuedAt: markIssued ? nowIso : target.appointmentIssuedAt,
+        updatedAt: nowIso,
+      },
+      nowIso
+    );
     const logEvent = makeLog(
       'allot',
-      `Appointment Order issued for Sl No. ${sl} (Memo: ${appointmentMemoNo}, Date: ${appointmentDate})`
+      `Appointment Order issued for Sl No. ${sl} (Memo: ${safeMemo}, Date: ${safeDate})`
     );
+    const nextState: CounselingState = {
+      ...state,
+      candidates: state.candidates.map((c) => (c.sl === sl ? updatedCand : c)),
+      lastEvent: logEvent,
+      updatedAt: nowIso,
+    };
+
+    if (!cloudSeededRef.current) {
+      const seeded = await handleSeedCloudDatabase(nextState);
+      if (!seeded) {
+        return {
+          ok: false,
+          error:
+            'Live Cloud DB is not initialized yet. Click "Sync CSV & Activate Live Cloud DB" at the top of the page, then try saving again.',
+        };
+      }
+    } else {
+      const res = await syncCandidateToCloud(updatedCand, undefined, undefined, logEvent);
+      if (!res.ok) {
+        return { ok: false, error: res.error || 'Cloud save failed. Please check Firestore permissions.' };
+      }
+    }
+
     commitState((prev) => ({
       next: {
         ...prev,
-        candidates: prev.candidates.map((c) =>
-          c.sl === sl
-            ? {
-                ...c,
-                appointmentMemoNo,
-                appointmentDate,
-                joiningDeadline,
-                appointmentIssuedAt: markIssued ? nowIso : c.appointmentIssuedAt,
-                updatedAt: nowIso,
-              }
-            : c
-        ),
+        candidates: prev.candidates.map((c) => (c.sl === sl ? updatedCand : c)),
         lastEvent: logEvent,
         updatedAt: nowIso,
       },
     }));
-    if (target) {
-      void syncCandidateToCloud(
-        {
-          ...target,
-          appointmentMemoNo,
-          appointmentDate,
-          joiningDeadline,
-          appointmentIssuedAt: markIssued ? nowIso : target.appointmentIssuedAt,
-          updatedAt: nowIso,
-        },
-        undefined,
-        undefined,
-        logEvent
-      );
-    }
+    showBanner(`Appointment Letter saved for Sl No. ${sl} (Memo: ${safeMemo}).`, 'ok');
+    return { ok: true };
   };
 
   const handleMarkAbsent = () => {
@@ -1377,18 +1594,187 @@ export function CounselingPage({
     );
   };
 
-  const handleConfirmReset = () => {
+  const handleClearCandidateTestData = async (cand: CounselingCandidate) => {
     if (!requireAdmin()) return;
-    const fresh = buildInitialCounselingState();
-    fresh.lastEvent = makeLog('reset', 'All counseling allotments reset to initial state.');
-    commitState(() => ({ next: fresh, chime: 'undo' }));
-    if (cloudSeededRef.current) {
-      void handleSeedCloudDatabase(fresh);
+    setClearingTestData(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const oldUdise = cand.allottedSchoolUdise?.trim();
+      const oldSchool = oldUdise ? schoolByUdise.get(oldUdise) : undefined;
+      const unlockedSchool = oldSchool
+        ? sanitizeSchoolForCloud({
+            ...oldSchool,
+            status: 'available',
+            allottedToSl: undefined,
+            allottedToName: undefined,
+            allottedAt: undefined,
+          })
+        : undefined;
+
+      const cleanedCand = sanitizeCandidateForCloud(
+        {
+          ...cand,
+          verificationStatus: 'pending',
+          verifiedByUid: undefined,
+          verifiedByName: undefined,
+          verifiedByDesignation: undefined,
+          verifiedAt: undefined,
+          verificationRemarks: '',
+          forwardedToCounseling: false,
+          forwardedAt: undefined,
+          status: state.activeCandidateSl === cand.sl ? 'calling' : 'waiting',
+          allottedSchoolUdise: undefined,
+          allottedSchoolName: undefined,
+          allottedSchoolCircle: undefined,
+          allottedSchoolBlock: undefined,
+          allottedAt: undefined,
+          counselingRefNo: undefined,
+          counselingOfficerName: undefined,
+          appointmentMemoNo: undefined,
+          appointmentDate: undefined,
+          appointmentIssuedAt: undefined,
+          joiningDeadline: undefined,
+          updatedAt: nowIso,
+        },
+        nowIso
+      );
+
+      const logEvent = makeLog(
+        'reset',
+        `Cleared test data for Sl No. ${cand.sl} (${cand.name})${
+          oldSchool ? ` & unlocked ${oldSchool.name}` : ''
+        }.`
+      );
+
+      if (cloudSeededRef.current) {
+        const res = await syncCandidateToCloud(
+          cleanedCand,
+          unlockedSchool ? [unlockedSchool] : undefined,
+          undefined,
+          logEvent
+        );
+        if (!res.ok) return;
+      }
+
+      commitState((prev) => ({
+        chime: 'undo',
+        next: {
+          ...prev,
+          candidates: prev.candidates.map((c) => (c.sl === cand.sl ? cleanedCand : c)),
+          schools: unlockedSchool
+            ? prev.schools.map((s) => (s.udise === unlockedSchool.udise ? unlockedSchool : s))
+            : prev.schools,
+          lastEvent: logEvent,
+          updatedAt: nowIso,
+        },
+      }));
+
+      setSelectedSchoolUdise('');
+      setSchoolDropdownSearch('');
+      setClearCandidateTarget(null);
+      showBanner(
+        `Removed test data for Sl No. ${cand.sl} (${cand.name}). Official CSV particulars were kept intact${
+          oldSchool ? ` and ${oldSchool.name} is AVAILABLE again` : ''
+        }.`,
+        'ok'
+      );
+    } finally {
+      setClearingTestData(false);
     }
-    setSelectedSchoolUdise('');
-    setSchoolDropdownSearch('');
-    setResetModalOpen(false);
-    showBanner('All counseling data has been reset (29 candidates waiting, all 158 official schools available).', 'warn');
+  };
+
+  const handleClearAllTestEntries = async () => {
+    if (!requireAdmin()) return;
+    setClearingTestData(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const logEvent = makeLog(
+        'reset',
+        'Cleared all test verifications, forwards, school allotments & appointment memos (CSV data preserved).'
+      );
+      const cleanedCandidates = state.candidates.map((c) =>
+        sanitizeCandidateForCloud(
+          {
+            ...c,
+            verificationStatus: 'pending',
+            verifiedByUid: undefined,
+            verifiedByName: undefined,
+            verifiedByDesignation: undefined,
+            verifiedAt: undefined,
+            verificationRemarks: '',
+            forwardedToCounseling: false,
+            forwardedAt: undefined,
+            status: c.sl === 1 ? 'calling' : 'waiting',
+            allottedSchoolUdise: undefined,
+            allottedSchoolName: undefined,
+            allottedSchoolCircle: undefined,
+            allottedSchoolBlock: undefined,
+            allottedAt: undefined,
+            counselingRefNo: undefined,
+            counselingOfficerName: undefined,
+            appointmentMemoNo: undefined,
+            appointmentDate: undefined,
+            appointmentIssuedAt: undefined,
+            joiningDeadline: undefined,
+            updatedAt: nowIso,
+          },
+          nowIso
+        )
+      );
+      const unlockedSchools = state.schools.map((s) =>
+        sanitizeSchoolForCloud({
+          ...s,
+          status: 'available',
+          allottedToSl: undefined,
+          allottedToName: undefined,
+          allottedAt: undefined,
+        })
+      );
+      const nextState: CounselingState = {
+        ...state,
+        activeCandidateSl: 1,
+        candidates: cleanedCandidates,
+        schools: unlockedSchools,
+        lastEvent: logEvent,
+        updatedAt: nowIso,
+      };
+
+      if (cloudSeededRef.current) {
+        const synced = await handleSeedCloudDatabase(nextState);
+        if (!synced) return;
+      }
+
+      commitState(() => ({ next: nextState, chime: 'undo' }));
+      setSelectedSchoolUdise('');
+      setSchoolDropdownSearch('');
+      setResetModalOpen(false);
+      showBanner(
+        `All test data removed! All ${unlockedSchools.length} schools are AVAILABLE and all ${cleanedCandidates.length} candidates are reset to pending (CSV details preserved).`,
+        'ok'
+      );
+    } finally {
+      setClearingTestData(false);
+    }
+  };
+
+  const handleConfirmReset = async () => {
+    if (!requireAdmin()) return;
+    setClearingTestData(true);
+    try {
+      const fresh = buildInitialCounselingState();
+      fresh.lastEvent = makeLog('reset', 'All counseling allotments reset to initial state.');
+      if (cloudSeededRef.current) {
+        const synced = await handleSeedCloudDatabase(fresh);
+        if (!synced) return;
+      }
+      commitState(() => ({ next: fresh, chime: 'undo' }));
+      setSelectedSchoolUdise('');
+      setSchoolDropdownSearch('');
+      setResetModalOpen(false);
+      showBanner('All counseling data has been reset (29 candidates waiting, all 158 official schools available).', 'warn');
+    } finally {
+      setClearingTestData(false);
+    }
   };
 
   const handleImportCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1468,9 +1854,28 @@ export function CounselingPage({
     (docModal.candidateSl
       ? state.candidates.find((c) => c.sl === docModal.candidateSl) || null
       : null);
-  const docSchool = docCandidate?.allottedSchoolUdise
-    ? schoolByUdise.get(docCandidate.allottedSchoolUdise) || null
-    : null;
+  const docSchool: CounselingSchool | null = useMemo(() => {
+    if (!docCandidate?.allottedSchoolUdise) return null;
+    const trimmedUdise = docCandidate.allottedSchoolUdise.trim();
+    const found = schoolByUdise.get(trimmedUdise);
+    if (found) return found;
+    if (docCandidate.allottedSchoolName) {
+      return {
+        udise: trimmedUdise,
+        name: docCandidate.allottedSchoolName,
+        circle: docCandidate.allottedSchoolCircle || '',
+        block: docCandidate.allottedSchoolBlock || '',
+        subDivision: '',
+        medium: '',
+        cwsnEnrolled: 0,
+        status: 'blocked',
+        allottedToSl: docCandidate.sl,
+        allottedToName: docCandidate.name,
+        allottedAt: docCandidate.allottedAt,
+      };
+    }
+    return null;
+  }, [docCandidate, schoolByUdise]);
 
   return (
     <div
@@ -1792,7 +2197,18 @@ export function CounselingPage({
                       </thead>
                       <tbody className="divide-y divide-slate-200">
                         {forwardedCandidates.map((fc) => {
-                          const allottedSc = fc.allottedSchoolUdise ? schoolByUdise.get(fc.allottedSchoolUdise) : null;
+                          const trimmedUdise = fc.allottedSchoolUdise?.trim() || '';
+                          const allottedSc = trimmedUdise
+                            ? schoolByUdise.get(trimmedUdise) ||
+                              (fc.allottedSchoolName
+                                ? {
+                                    udise: trimmedUdise,
+                                    name: fc.allottedSchoolName,
+                                    circle: fc.allottedSchoolCircle || '',
+                                    block: fc.allottedSchoolBlock || '',
+                                  }
+                                : null)
+                            : null;
                           return (
                             <tr key={fc.sl} className="hover:bg-emerald-50/50">
                               <td className="py-2.5 px-3 font-mono font-extrabold text-orange-700">
@@ -1823,7 +2239,15 @@ export function CounselingPage({
                                 ) : (
                                   <button
                                     type="button"
-                                    onClick={() => handleCallCandidate(fc.sl)}
+                                    onClick={() => {
+                                      handleCallCandidate(fc.sl);
+                                      window.setTimeout(() => {
+                                        adminControlsRef.current?.scrollIntoView({
+                                          behavior: 'smooth',
+                                          block: 'center',
+                                        });
+                                      }, 60);
+                                    }}
                                     className="px-2.5 py-1 rounded bg-orange-600 hover:bg-orange-700 text-white font-bold cursor-pointer"
                                   >
                                     Select &amp; Allot School
@@ -1841,41 +2265,52 @@ export function CounselingPage({
                                 )}
                               </td>
                               <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                                {allottedSc ? (
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  {allottedSc ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setDocModal({
+                                          open: true,
+                                          tab: 'letter',
+                                          candidateSl: fc.sl,
+                                          overrideCandidate: null,
+                                          forceBlankOption: false,
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-amber-300 font-bold cursor-pointer"
+                                    >
+                                      <Award className="size-3.5" />
+                                      {fc.appointmentIssuedAt ? 'Reprint Letter' : 'Enter Memo & Print'}
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setDocModal({
+                                          open: true,
+                                          tab: 'form',
+                                          candidateSl: fc.sl,
+                                          overrideCandidate: fc,
+                                          forceBlankOption: true,
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold cursor-pointer"
+                                    >
+                                      <FileText className="size-3.5" />
+                                      View Sheet
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      setDocModal({
-                                        open: true,
-                                        tab: 'letter',
-                                        candidateSl: fc.sl,
-                                        overrideCandidate: null,
-                                        forceBlankOption: false,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-amber-300 font-bold cursor-pointer"
+                                    onClick={() => setClearCandidateTarget(fc)}
+                                    title={`Clear test data for Sl No. ${fc.sl}`}
+                                    className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-700 font-bold cursor-pointer"
                                   >
-                                    <Award className="size-3.5" />
-                                    {fc.appointmentIssuedAt ? 'Reprint Letter' : 'Enter Memo & Print'}
+                                    <Trash2 className="size-3.5" />
+                                    Clear
                                   </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setDocModal({
-                                        open: true,
-                                        tab: 'form',
-                                        candidateSl: fc.sl,
-                                        overrideCandidate: fc,
-                                        forceBlankOption: true,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold cursor-pointer"
-                                  >
-                                    <FileText className="size-3.5" />
-                                    View Sheet
-                                  </button>
-                                )}
+                                </div>
                               </td>
                             </tr>
                           );
@@ -2060,7 +2495,13 @@ export function CounselingPage({
                         <button
                           type="button"
                           onClick={() =>
-                            setDocModal({ open: true, tab: 'form', candidateSl: activeCandidate.sl })
+                            setDocModal({
+                              open: true,
+                              tab: 'form',
+                              candidateSl: activeCandidate.sl,
+                              overrideCandidate: null,
+                              forceBlankOption: false,
+                            })
                           }
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-100 border border-emerald-500 text-emerald-900 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
                         >
@@ -2070,7 +2511,13 @@ export function CounselingPage({
                         <button
                           type="button"
                           onClick={() =>
-                            setDocModal({ open: true, tab: 'letter', candidateSl: activeCandidate.sl })
+                            setDocModal({
+                              open: true,
+                              tab: 'letter',
+                              candidateSl: activeCandidate.sl,
+                              overrideCandidate: null,
+                              forceBlankOption: false,
+                            })
                           }
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-amber-300 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
                         >
@@ -2192,6 +2639,7 @@ export function CounselingPage({
         {/* 3. Admin Controls Panel (Strictly restricted to logged-in DPSC Admin only) */}
         {!isViewOnly && activeCandidate && (
           <section
+            ref={adminControlsRef}
             aria-label="Counseling Admin Controls"
             className="rounded-2xl bg-white border border-slate-300 shadow-xs p-4 sm:p-5 space-y-4"
           >
@@ -2224,13 +2672,26 @@ export function CounselingPage({
                   <Upload className="size-3.5" />
                   Replace School CSV
                 </button>
+                {(activeCandidate.forwardedToCounseling ||
+                  activeCandidate.verificationStatus !== 'pending' ||
+                  activeCandidate.status === 'allotted' ||
+                  activeCandidate.appointmentMemoNo) && (
+                  <button
+                    type="button"
+                    onClick={() => setClearCandidateTarget(activeCandidate)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
+                  >
+                    <Trash2 className="size-3.5" />
+                    Clear Sl #{activeCandidate.sl} Test Data
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setResetModalOpen(true)}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-red-50 border border-red-300 text-red-700 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
                 >
                   <RotateCcw className="size-3.5" />
-                  Reset All Data
+                  Clear Test Data / Reset
                 </button>
               </div>
             </div>
@@ -2382,7 +2843,7 @@ export function CounselingPage({
 
                 <button
                   type="button"
-                  onClick={handleMarkAllotted}
+                  onClick={() => void handleMarkAllotted()}
                   disabled={activeCandidate.status === 'allotted' || !effectiveSelectedSchool}
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-500 text-white text-sm font-bold whitespace-nowrap cursor-pointer disabled:cursor-not-allowed transition-colors"
                 >
@@ -2395,7 +2856,13 @@ export function CounselingPage({
                     <button
                       type="button"
                       onClick={() =>
-                        setDocModal({ open: true, tab: 'form', candidateSl: activeCandidate.sl })
+                        setDocModal({
+                          open: true,
+                          tab: 'form',
+                          candidateSl: activeCandidate.sl,
+                          overrideCandidate: null,
+                          forceBlankOption: false,
+                        })
                       }
                       className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-500 text-emerald-950 text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer"
                     >
@@ -2405,7 +2872,13 @@ export function CounselingPage({
                     <button
                       type="button"
                       onClick={() =>
-                        setDocModal({ open: true, tab: 'letter', candidateSl: activeCandidate.sl })
+                        setDocModal({
+                          open: true,
+                          tab: 'letter',
+                          candidateSl: activeCandidate.sl,
+                          overrideCandidate: null,
+                          forceBlankOption: false,
+                        })
                       }
                       className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-amber-300 text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer"
                     >
@@ -2788,8 +3261,8 @@ export function CounselingPage({
         onLoginSuccess={() => setActiveWorkspaceTab('verification')}
       />
 
-      {/* Reset All Data Confirmation Modal (Admin Only, No window.confirm) */}
-      {canManage && resetModalOpen && (
+      {/* Remove Single Candidate Test Data Confirmation Modal (Admin Only, No window.confirm) */}
+      {canManage && clearCandidateTarget && (
         <div
           role="dialog"
           aria-modal="true"
@@ -2797,30 +3270,108 @@ export function CounselingPage({
         >
           <div className="bg-white rounded-2xl border border-slate-300 shadow-2xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-start gap-3">
-              <div className="size-10 rounded-xl bg-red-100 text-red-700 flex items-center justify-center shrink-0">
-                <AlertTriangle className="size-5" />
+              <div className="size-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                <Trash2 className="size-5" />
               </div>
               <div>
-                <h4 className="text-lg font-extrabold text-slate-950">Reset All Counseling Data?</h4>
+                <h4 className="text-lg font-extrabold text-slate-950">
+                  Clear Test Data for Sl No. {clearCandidateTarget.sl}?
+                </h4>
                 <p className="text-sm text-slate-600 mt-1">
-                  This clears every allotment and issued appointment letter record, unlocks all {sortedSchools.length} schools back to AVAILABLE, resets all 29 candidates to waiting (with Sl No. 1 active), and syncs immediately to the popped-out TV screen.
+                  Removes verification, forwarding, allotted school, Memo No. and Appointment Letter records for{' '}
+                  <strong className="text-slate-900">{clearCandidateTarget.name}</strong> and unlocks any allotted school back to AVAILABLE. Official CSV particulars remain untouched.
                 </p>
               </div>
             </div>
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
-                onClick={() => setResetModalOpen(false)}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                disabled={clearingTestData}
+                onClick={() => setClearCandidateTarget(null)}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-bold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-60"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={handleConfirmReset}
-                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-bold cursor-pointer"
+                disabled={clearingTestData}
+                onClick={() => void handleClearCandidateTestData(clearCandidateTarget)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white text-sm font-bold cursor-pointer disabled:cursor-wait"
               >
-                Confirm Reset
+                {clearingTestData && <Loader2 className="size-4 animate-spin" />}
+                {clearingTestData ? 'Clearing...' : 'Remove Test Data'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Clear Test Data / Full Reset Confirmation Modal (Admin Only, No window.confirm) */}
+      {canManage && resetModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl border border-slate-300 shadow-2xl max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="size-10 rounded-xl bg-red-100 text-red-700 flex items-center justify-center shrink-0">
+                <AlertTriangle className="size-5" />
+              </div>
+              <div>
+                <h4 className="text-lg font-extrabold text-slate-950">Clear Test Data or Reset Counseling</h4>
+                <p className="text-sm text-slate-600 mt-1">
+                  Choose how you want to clean up test entries. Both options sync immediately to the live Firestore database and the popped-out TV screen.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-1">
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-xs text-amber-950">
+                  <p className="font-extrabold">Clear All Test Entries (Recommended)</p>
+                  <p className="text-amber-900 mt-0.5">
+                    Removes all test verifications, forwards, school allotments &amp; memo numbers, unlocks all {sortedSchools.length} schools, and keeps official CSV details intact.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={clearingTestData}
+                  onClick={() => void handleClearAllTestEntries()}
+                  className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:bg-amber-400 text-white text-xs font-bold cursor-pointer disabled:cursor-wait"
+                >
+                  {clearingTestData && <Loader2 className="size-3.5 animate-spin" />}
+                  Clear Test Data
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-xs text-red-950">
+                  <p className="font-extrabold">Full Reset to Default Panel</p>
+                  <p className="text-red-900 mt-0.5">
+                    Replaces all 29 candidates &amp; {sortedSchools.length} schools with the fresh preloaded CSV defaults.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={clearingTestData}
+                  onClick={() => void handleConfirmReset()}
+                  className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white text-xs font-bold cursor-pointer disabled:cursor-wait"
+                >
+                  {clearingTestData && <Loader2 className="size-3.5 animate-spin" />}
+                  Full Reset
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end pt-1">
+              <button
+                type="button"
+                disabled={clearingTestData}
+                onClick={() => setResetModalOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-bold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-60"
+              >
+                Cancel
               </button>
             </div>
           </div>

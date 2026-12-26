@@ -61,10 +61,12 @@ function DpscLetterheadHeader({
   memoText,
   dateText,
   showBlankLines = false,
+  showMemoRow = true,
 }: {
   memoText?: string;
   dateText?: string;
   showBlankLines?: boolean;
+  showMemoRow?: boolean;
 }) {
   return (
     <div className="w-full mb-2 print:mb-1.5">
@@ -73,28 +75,30 @@ function DpscLetterheadHeader({
         alt="North 24 Parganas District Primary School Council Official Letterhead"
         className="w-full h-auto block select-none"
       />
-      <div className="flex items-baseline justify-between gap-4 pt-1.5 print:pt-1 px-0.5 text-[12.5px] print:text-[9.5pt] font-serif text-black">
-        <p className="font-bold whitespace-nowrap">
-          Memo No.:{' '}
-          {memoText ? (
-            <span className="font-mono font-bold">{memoText}</span>
-          ) : showBlankLines ? (
-            <span className="inline-block border-b border-black min-w-[160px] print:min-w-[46mm]">&nbsp;</span>
-          ) : (
-            <span className="font-mono font-normal">__________________</span>
-          )}
-        </p>
-        <p className="font-bold whitespace-nowrap">
-          Date:{' '}
-          {dateText ? (
-            <span className="font-mono font-bold">{dateText}</span>
-          ) : showBlankLines ? (
-            <span className="inline-block border-b border-black min-w-[100px] print:min-w-[26mm]">&nbsp;</span>
-          ) : (
-            <span className="font-mono font-normal">____________</span>
-          )}
-        </p>
-      </div>
+      {showMemoRow && (
+        <div className="flex items-baseline justify-between gap-4 pt-2 print:pt-1.5 px-0.5 text-[13px] print:text-[10.5pt] font-serif text-black">
+          <p className="font-bold whitespace-nowrap">
+            Memo No.:{' '}
+            {memoText ? (
+              <span className="font-mono font-bold">{memoText}</span>
+            ) : showBlankLines ? (
+              <span className="inline-block border-b border-black min-w-[160px] print:min-w-[46mm]">&nbsp;</span>
+            ) : (
+              <span className="font-mono font-normal">__________________</span>
+            )}
+          </p>
+          <p className="font-bold whitespace-nowrap">
+            Date:{' '}
+            {dateText ? (
+              <span className="font-mono font-bold">{dateText}</span>
+            ) : showBlankLines ? (
+              <span className="inline-block border-b border-black min-w-[100px] print:min-w-[26mm]">&nbsp;</span>
+            ) : (
+              <span className="font-mono font-normal">____________</span>
+            )}
+          </p>
+        </div>
+      )}
     </div>
   );
 }
@@ -141,12 +145,8 @@ function VerificationAndOptionSheet({
   return (
     <div className="bg-white text-black font-serif leading-snug px-4 sm:px-6 py-3 sm:py-4 print:px-[2mm] print:py-[1mm] print:w-full print:min-h-[280mm] print:flex print:flex-col print:justify-between">
       <div>
-        {/* New Official DPSC Letterhead (replaces previous plain text heading) */}
-        <DpscLetterheadHeader
-          memoText={candidate.appointmentMemoNo || ''}
-          dateText={candidate.appointmentDate || EVENT_META.counselingDateDot}
-          showBlankLines
-        />
+        {/* New Official DPSC Letterhead (no Memo No. / Date on Verification & Option Sheet) */}
+        <DpscLetterheadHeader showMemoRow={false} />
 
         {/* Sheet Title & WBBPE Memo Line (main text preserved exactly) */}
         <div className="text-center space-y-0.5 mb-2 print:mb-1.5">
@@ -410,98 +410,96 @@ function AppointmentLetterDefaultBody({
   const guardianName = candidate.guardianName || '______________________';
 
   return (
-    <div className="flex-1 flex flex-col justify-between space-y-5 print:space-y-2.5">
-      <div className="space-y-4 print:space-y-2.5">
-        {/* Title */}
-        <h3 className="text-center text-[15px] print:text-[11.2pt] font-bold uppercase underline underline-offset-4 tracking-wide pt-1 pb-0.5 print:pt-0.5 print:pb-0">
-          OFFICE MEMORANDUM
-        </h3>
+    <div className="space-y-4 print:space-y-3">
+      {/* Title */}
+      <h3 className="text-center text-[15.5px] print:text-[12.8pt] font-bold uppercase underline underline-offset-4 tracking-wide pt-1 pb-0.5 print:pt-1.5 print:pb-1">
+        OFFICE MEMORANDUM
+      </h3>
 
-        {/* Body Paragraph 1 — exact wording from uploaded PDF */}
-        <p className="text-justify leading-[1.68] print:leading-[1.38]">
-          In terms of the West Bengal Primary School Special Education Teachers Recruitment Rules, 2025,
-          framed under the provisions of the West Bengal Primary Education Act, 1973,{' '}
-          <strong>{honorific} {candidate.name}</strong>, {relationPhrase}{' '}
-          <strong>{guardianName}</strong>, duly recommended by the West Bengal Board of Primary Education
-          (vide Memo No. {EVENT_META.wbbpeMemoShort}) under <strong>{candidate.caste}</strong> category as
-          trained candidate is hereby appointed to the post of Special Education Teacher of{' '}
-          <strong>{school.name}</strong> Primary/ Junior Basic School under{' '}
-          <strong>{school.circle}</strong> Circle in the Scale of Pay Rs. 7,100/- - 37,600/- (PB-3) + Grade
-          Pay Rs. 3,600/- under ROPA 2009, corresponding to the revised Pay under ROPA 2019 in the Pay Level
-          – 9 and Cell – 1 plus usual allowance as admissible under Rules with effect from the date of which
-          he/ she joins the post.
-        </p>
+      {/* Body Paragraph 1 — exact wording from uploaded PDF */}
+      <p className="text-justify leading-[1.72] print:leading-[1.48]">
+        In terms of the West Bengal Primary School Special Education Teachers Recruitment Rules, 2025,
+        framed under the provisions of the West Bengal Primary Education Act, 1973,{' '}
+        <strong>{honorific} {candidate.name}</strong>, {relationPhrase}{' '}
+        <strong>{guardianName}</strong>, duly recommended by the West Bengal Board of Primary Education
+        (vide Memo No. {EVENT_META.wbbpeMemoShort}) under <strong>{candidate.caste}</strong> category as
+        trained candidate is hereby appointed to the post of Special Education Teacher of{' '}
+        <strong>{school.name}</strong> Primary/ Junior Basic School under{' '}
+        <strong>{school.circle}</strong> Circle in the Scale of Pay Rs. 7,100/- - 37,600/- (PB-3) + Grade
+        Pay Rs. 3,600/- under ROPA 2009, corresponding to the revised Pay under ROPA 2019 in the Pay Level
+        – 9 and Cell – 1 plus usual allowance as admissible under Rules with effect from the date of which
+        he/ she joins the post.
+      </p>
 
-        {/* Body Paragraph 2 — exact wording from uploaded PDF */}
-        <p className="text-justify leading-[1.68] print:leading-[1.38]">
-          The appointment letter will be treated as cancelled automatically if he/ she fails to join the
-          post within 15 working days from the date of issue of this Memo. This appointment letter also be
-          automatically become null and void if any lapses or discrepancies are detected by the authority
-          after joining the said post, in respect of age, qualification, certificate or other documents,
-          etc. relating to such appointment.
-        </p>
+      {/* Body Paragraph 2 — exact wording from uploaded PDF */}
+      <p className="text-justify leading-[1.72] print:leading-[1.48]">
+        The appointment letter will be treated as cancelled automatically if he/ she fails to join the
+        post within 15 working days from the date of issue of this Memo. This appointment letter also be
+        automatically become null and void if any lapses or discrepancies are detected by the authority
+        after joining the said post, in respect of age, qualification, certificate or other documents,
+        etc. relating to such appointment.
+      </p>
 
-        {/* Signature 1 */}
-        <div className="flex justify-end pt-6 print:pt-3 pr-2">
-          <div className="text-center w-72 space-y-0.5 text-[13px] print:text-[9.2pt]">
-            <p>Sd/-</p>
-            <p className="font-bold pt-2 print:pt-1">Chairman</p>
-            <p className="font-bold leading-snug">North 24 Parganas District Primary School Council</p>
-          </div>
-        </div>
-
-        {/* Endorsement Memo (By Memo) & Dated */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] print:text-[9.5pt] font-bold pt-3 print:pt-1.5">
-          <p>
-            Memo No.{' '}
-            <span className="font-mono">{endorsementMemoText}</span>
-          </p>
-          <p>
-            Dated:{' '}
-            <span className="font-mono">{dateText}</span>
-          </p>
-        </div>
-
-        {/* Copy Forwarded 1 to 7 — exact wording from uploaded PDF */}
-        <div className="space-y-1.5 print:space-y-1 text-[12.5px] print:text-[8.8pt] leading-[1.52] print:leading-[1.28]">
-          <p>Copy forwarded for information and necessary action to:-</p>
-          <ol className="list-decimal pl-6 space-y-1.5 print:space-y-[2.5px] text-justify">
-            <li>
-              The Commissioner of School Education, Directorate of School Education, Govt. of West Bengal,
-              BikashBhavan, 7<sup>th</sup> Floor, Salt Lake, Kolkata – 700 091.
-            </li>
-            <li>
-              The Secretary, West Bengal Board of Primary Education, DK – 7/1, Sector – II, Salt Lake,
-              Kolkata – 700091.
-            </li>
-            <li>
-              The District Inspector of Schools (PE), North 24 Parganas.
-            </li>
-            <li>
-              The Sub-Inspector of Schools, <strong>{school.circle}</strong> Circle. He/ She is requested
-              to verify carefully the original certificates in regard to teacher’s qualification, age and
-              other testimonials of the new appointee before accepting his/ her joining report and drawal
-              of his/ her first salary bill. He/ She is also requested to submit a copy of the joining
-              report of the teacher and an attested copy of his/ her qualification i.e. Marksheet/
-              Certificate alongwith the said bill.
-            </li>
-            <li>
-              The H.T./ TIC, <strong>{school.name}</strong> Primary/ Junior Basic School.
-            </li>
-            <li>
-              <strong>{honorific} {candidate.name}</strong>. He/ She is instructed to join the post as
-              per order above within 15 working days from the date of issue of this memo and to submit his/
-              her joining report to the Sub-Inspector of Schools of the Circle concerned through proper
-              channel.
-            </li>
-            <li>Office Copy.</li>
-          </ol>
+      {/* Signature 1 */}
+      <div className="flex justify-end pt-7 print:pt-6 pr-2">
+        <div className="text-center w-80 space-y-0.5 text-[13.5px] print:text-[10.2pt]">
+          <p>Sd/-</p>
+          <p className="font-bold pt-2 print:pt-1.5">Chairman</p>
+          <p className="font-bold leading-snug">North 24 Parganas District Primary School Council</p>
         </div>
       </div>
 
+      {/* Endorsement Memo (By Memo) & Dated */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13.5px] print:text-[10.5pt] font-bold pt-4 print:pt-3.5">
+        <p>
+          Memo No.{' '}
+          <span className="font-mono">{endorsementMemoText}</span>
+        </p>
+        <p>
+          Dated:{' '}
+          <span className="font-mono">{dateText}</span>
+        </p>
+      </div>
+
+      {/* Copy Forwarded 1 to 7 — exact wording from uploaded PDF */}
+      <div className="space-y-2 print:space-y-1.5 text-[13px] print:text-[9.6pt] leading-[1.58] print:leading-[1.38]">
+        <p>Copy forwarded for information and necessary action to:-</p>
+        <ol className="list-decimal pl-6 space-y-1.5 print:space-y-[4px] text-justify">
+          <li>
+            The Commissioner of School Education, Directorate of School Education, Govt. of West Bengal,
+            BikashBhavan, 7<sup>th</sup> Floor, Salt Lake, Kolkata – 700 091.
+          </li>
+          <li>
+            The Secretary, West Bengal Board of Primary Education, DK – 7/1, Sector – II, Salt Lake,
+            Kolkata – 700091.
+          </li>
+          <li>
+            The District Inspector of Schools (PE), North 24 Parganas.
+          </li>
+          <li>
+            The Sub-Inspector of Schools, <strong>{school.circle}</strong> Circle. He/ She is requested
+            to verify carefully the original certificates in regard to teacher’s qualification, age and
+            other testimonials of the new appointee before accepting his/ her joining report and drawal
+            of his/ her first salary bill. He/ She is also requested to submit a copy of the joining
+            report of the teacher and an attested copy of his/ her qualification i.e. Marksheet/
+            Certificate alongwith the said bill.
+          </li>
+          <li>
+            The H.T./ TIC, <strong>{school.name}</strong> Primary/ Junior Basic School.
+          </li>
+          <li>
+            <strong>{honorific} {candidate.name}</strong>. He/ She is instructed to join the post as
+            per order above within 15 working days from the date of issue of this memo and to submit his/
+            her joining report to the Sub-Inspector of Schools of the Circle concerned through proper
+            channel.
+          </li>
+          <li>Office Copy.</li>
+        </ol>
+      </div>
+
       {/* Signature 2 */}
-      <div className="flex justify-end pt-8 print:pt-7 pr-2">
-        <div className="text-center w-72 space-y-0.5 text-[13px] print:text-[9.2pt]">
+      <div className="flex justify-end pt-10 print:pt-10 pr-2 pb-1">
+        <div className="text-center w-80 space-y-0.5 text-[13.5px] print:text-[10.2pt]">
           <p className="font-bold">Chairman</p>
           <p className="font-bold leading-snug">North 24 Parganas District Primary School Council</p>
         </div>
@@ -543,7 +541,7 @@ function OfficeMemorandumAppointmentLetter({
   const dateText = letterDate.trim() || EVENT_META.counselingDateDot;
 
   return (
-    <div className="bg-white text-black font-serif leading-[1.55] px-5 sm:px-8 py-4 sm:py-5 text-[13px] min-h-[1000px] print:min-h-[280mm] print:px-[2mm] print:py-[1mm] print:text-[9.6pt] print:leading-[1.34] flex flex-col">
+    <div className="bg-white text-black font-serif leading-[1.6] px-5 sm:px-8 py-4 sm:py-6 text-[13.8px] print:min-h-0 print:px-[3mm] print:py-[1mm] print:text-[10.4pt] print:leading-[1.46] flex flex-col">
       {/* New Official DPSC Letterhead (Memo No. & Date sit directly below horizontal rule) */}
       <DpscLetterheadHeader memoText={memoText} dateText={dateText} />
 
@@ -555,16 +553,15 @@ function OfficeMemorandumAppointmentLetter({
           onInput={onEditorInput}
           spellCheck
           aria-label="Editable Appointment Letter content"
-          className="flex-1 flex flex-col justify-between rounded-md border-2 border-dashed border-sky-500 bg-sky-50/20 px-3 py-2 outline-none focus:border-sky-600 focus:bg-white transition-colors"
+          className="rounded-md border-2 border-dashed border-sky-500 bg-sky-50/20 px-3 py-2 outline-none focus:border-sky-600 focus:bg-white transition-colors"
         />
       ) : customHtml !== null && customHtml !== undefined ? (
         <div
           ref={bodyRef}
-          className="flex-1 flex flex-col justify-between"
           dangerouslySetInnerHTML={{ __html: customHtml }}
         />
       ) : (
-        <div ref={bodyRef} className="flex-1 flex flex-col justify-between">
+        <div ref={bodyRef}>
           <AppointmentLetterDefaultBody
             candidate={candidate}
             school={school}

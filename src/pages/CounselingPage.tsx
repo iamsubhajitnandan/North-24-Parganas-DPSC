@@ -72,8 +72,8 @@ import {
   type CounselingSchool,
   type CounselingState,
 } from '../data/counselingData';
-import { db } from '../lib/firebase';
-import type { AppRoute } from '../types/sports';
+import { auth, db, type FirestoreErrorInfo } from '../lib/firebase';
+import { OperationType, type AppRoute } from '../types/sports';
 
 const SOUND_PREF_KEY = 'dpsc_counseling_sound_enabled';
 
@@ -636,6 +636,63 @@ export function CounselingPage({
     return out;
   };
 
+  const logCounselingFirestoreError = (
+    error: unknown,
+    operationType: OperationType,
+    path: string
+  ) => {
+    const errInfo: FirestoreErrorInfo = {
+      error: error instanceof Error ? error.message : String(error),
+      operationType,
+      path,
+      authInfo: {
+        userId: auth.currentUser?.uid,
+        email: auth.currentUser?.email,
+        emailVerified: auth.currentUser?.emailVerified,
+        isAnonymous: auth.currentUser?.isAnonymous,
+        tenantId: auth.currentUser?.tenantId,
+        providerInfo:
+          auth.currentUser?.providerData?.map((p) => ({
+            providerId: p.providerId,
+            email: p.email,
+          })) || [],
+      },
+    };
+    console.error('Counseling Firestore Error:', JSON.stringify(errInfo));
+    return errInfo;
+  };
+
+  const clampStr = (val: unknown, max: number): string => String(val ?? '').slice(0, max);
+
+  const clampInt = (val: unknown, min: number, max: number, fallback: number): number => {
+    const num = Math.round(Number(val));
+    if (!Number.isFinite(num)) return fallback;
+    return Math.min(max, Math.max(min, num));
+  };
+
+  const sanitizeQuals = (q: CounselingCandidate['qualifications']): CounselingCandidate['qualifications'] => ({
+    madhyamik: {
+      marksObtained: clampStr(q?.madhyamik?.marksObtained, 24),
+      fullMarks: clampStr(q?.madhyamik?.fullMarks, 24),
+      percent: clampStr(q?.madhyamik?.percent, 16),
+    },
+    hs: {
+      marksObtained: clampStr(q?.hs?.marksObtained, 24),
+      fullMarks: clampStr(q?.hs?.fullMarks, 24),
+      percent: clampStr(q?.hs?.percent, 16),
+    },
+    graduation: {
+      marksObtained: clampStr(q?.graduation?.marksObtained, 24),
+      fullMarks: clampStr(q?.graduation?.fullMarks, 24),
+      percent: clampStr(q?.graduation?.percent, 16),
+    },
+    training: {
+      marksObtained: clampStr(q?.training?.marksObtained, 24),
+      fullMarks: clampStr(q?.training?.fullMarks, 24),
+      percent: clampStr(q?.training?.percent, 16),
+    },
+  });
+
   const syncCandidateToCloud = async (
     candidate: CounselingCandidate,
     extraSchools?: CounselingSchool[],
@@ -643,9 +700,9 @@ export function CounselingPage({
     lastEvent?: CounselingActivityLog | null
   ) => {
     if (!cloudSeededRef.current) return;
+    const id = candidateDocId(candidate.sl);
     try {
       const batch = writeBatch(db);
-      const id = candidateDocId(candidate.sl);
       batch.set(
         doc(db, 'counselingCandidates', id),
         stripUndefined(candidate as unknown as Record<string, unknown>)
@@ -672,8 +729,9 @@ export function CounselingPage({
       }
       await batch.commit();
     } catch (err) {
+      const info = logCounselingFirestoreError(err, OperationType.WRITE, `counselingCandidates/${id}`);
       showBanner(
-        `Saved locally. Cloud sync notice: ${err instanceof Error ? err.message : 'Check permissions.'}`,
+        `Saved locally. Cloud sync notice (${auth.currentUser?.email || 'signed-out'}): ${info.error}`,
         'warn'
       );
     }
@@ -718,8 +776,10 @@ export function CounselingPage({
       );
       return true;
     } catch (err) {
+      const info = logCounselingFirestoreError(err, OperationType.WRITE, 'counselingMeta/main');
+      const roleLabel = canManage ? 'Admin' : isVerifier ? 'Verifier' : 'Guest';
       showBanner(
-        `Cloud sync failed: ${err instanceof Error ? err.message : 'Check Firestore permissions.'}`,
+        `Cloud sync failed (${auth.currentUser?.email || 'signed-out'} · ${roleLabel}): ${info.error}`,
         'err'
       );
       return false;
@@ -739,7 +799,7 @@ export function CounselingPage({
     setSavingVerification(true);
     const nowIso = new Date().toISOString();
     const isNowVerified = payload.forwardToCounseling || current.forwardedToCounseling;
-    const updated: CounselingCandidate = normalizeCandidateRecord(
+    const rawUpdated: CounselingCandidate = normalizeCandidateRecord(
       {
         ...current,
         ...payload.patch,
@@ -755,6 +815,27 @@ export function CounselingPage({
       { includePiiDefaults: true }
     );
 
+    const updated: CounselingCandidate = {
+      ...rawUpdated,
+      name: clampStr(rawUpdated.name, 120) || current.name,
+      reg: clampStr(rawUpdated.reg, 40),
+      roll: clampStr(rawUpdated.roll, 40),
+      caste: clampStr(rawUpdated.caste, 40),
+      rank: clampInt(rawUpdated.rank, 0, 50000, current.rank),
+      score: Number.isFinite(Number(rawUpdated.score)) ? Math.min(200, Math.max(0, Number(rawUpdated.score))) : current.score,
+      guardianName: clampStr(rawUpdated.guardianName, 120),
+      address: clampStr(rawUpdated.address, 360),
+      contactNo: clampStr(rawUpdated.contactNo, 40),
+      email: clampStr(rawUpdated.email, 160),
+      dob: clampStr(rawUpdated.dob, 32),
+      qualifications: sanitizeQuals(rawUpdated.qualifications),
+      verifiedByUid: rawUpdated.verifiedByUid ? clampStr(rawUpdated.verifiedByUid, 128) : undefined,
+      verifiedByName: rawUpdated.verifiedByName ? clampStr(rawUpdated.verifiedByName, 120) : undefined,
+      verifiedByDesignation: rawUpdated.verifiedByDesignation ? clampStr(rawUpdated.verifiedByDesignation, 120) : undefined,
+      verificationRemarks: clampStr(rawUpdated.verificationRemarks, 360),
+      updatedAt: clampStr(nowIso, 64),
+    };
+
     const logEvent = makeLog(
       payload.forwardToCounseling ? 'forward' : 'verify',
       payload.forwardToCounseling
@@ -769,12 +850,8 @@ export function CounselingPage({
       updatedAt: nowIso,
     };
 
-    commitState(() => ({
-      chime: payload.forwardToCounseling ? 'allot' : undefined,
-      next: nextState,
-    }));
-
-    // Real-time cloud sync to Appointment Desk (Admin)
+    // Real-time cloud sync to Appointment Desk (Admin) — commit locally only after Firestore accepts the write
+    const id = candidateDocId(updated.sl);
     let cloudOk = true;
     if (!cloudSeededRef.current) {
       if (canManage) {
@@ -782,14 +859,13 @@ export function CounselingPage({
       } else {
         cloudOk = false;
         showBanner(
-          'Saved in this browser only — Forwarding to Appointment Desk needs Live Cloud DB to be activated once by Admin (click "Sync All Data to Live Cloud DB" as Admin).',
+          'Forwarding blocked — Live Cloud DB is not initialized yet. Ask Admin to sign in and click "Sync CSV & Activate Live Cloud DB" once.',
           'err'
         );
       }
     } else {
       try {
         const batch = writeBatch(db);
-        const id = candidateDocId(updated.sl);
         if (canManage) {
           batch.set(
             doc(db, 'counselingCandidates', id),
@@ -813,28 +889,7 @@ export function CounselingPage({
               roll: updated.roll,
               rank: updated.rank,
               caste: updated.caste,
-              qualifications: {
-                madhyamik: {
-                  marksObtained: String(updated.qualifications.madhyamik.marksObtained || ''),
-                  fullMarks: String(updated.qualifications.madhyamik.fullMarks || ''),
-                  percent: String(updated.qualifications.madhyamik.percent || ''),
-                },
-                hs: {
-                  marksObtained: String(updated.qualifications.hs.marksObtained || ''),
-                  fullMarks: String(updated.qualifications.hs.fullMarks || ''),
-                  percent: String(updated.qualifications.hs.percent || ''),
-                },
-                graduation: {
-                  marksObtained: String(updated.qualifications.graduation.marksObtained || ''),
-                  fullMarks: String(updated.qualifications.graduation.fullMarks || ''),
-                  percent: String(updated.qualifications.graduation.percent || ''),
-                },
-                training: {
-                  marksObtained: String(updated.qualifications.training.marksObtained || ''),
-                  fullMarks: String(updated.qualifications.training.fullMarks || ''),
-                  percent: String(updated.qualifications.training.percent || ''),
-                },
-              },
+              qualifications: updated.qualifications,
               verificationStatus: updated.verificationStatus,
               verifiedByUid: user?.uid || updated.verifiedByUid,
               verifiedByName: updated.verifiedByName,
@@ -868,11 +923,24 @@ export function CounselingPage({
         await batch.commit();
       } catch (err) {
         cloudOk = false;
+        const info = logCounselingFirestoreError(
+          err,
+          OperationType.UPDATE,
+          `counselingCandidates/${id},counselingPublicBoard/${id},counselingMeta/main`
+        );
+        const roleLabel = canManage ? 'Admin' : isVerifier ? 'Verifier' : 'Guest';
         showBanner(
-          `Forwarding / cloud sync failed: ${err instanceof Error ? err.message : 'Check Firestore permissions.'}`,
+          `Forwarding / cloud sync failed (${auth.currentUser?.email || 'signed-out'} · ${roleLabel}): ${info.error}`,
           'err'
         );
       }
+    }
+
+    if (cloudOk) {
+      commitState(() => ({
+        chime: payload.forwardToCounseling ? 'allot' : undefined,
+        next: nextState,
+      }));
     }
 
     setSavingVerification(false);
@@ -964,7 +1032,9 @@ export function CounselingPage({
         lastEvent: logEvent,
         updatedAt: nowIso,
       });
-      void batch.commit().catch(() => {});
+      void batch.commit().catch((err) => {
+        logCounselingFirestoreError(err, OperationType.WRITE, 'counselingMeta/main');
+      });
     }
     showBanner(`Now calling Sl No. ${target.sl} — ${target.name}.`, 'ok');
   };

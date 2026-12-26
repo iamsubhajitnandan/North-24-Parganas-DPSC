@@ -1,6 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Award, CheckCircle2, FileText, Loader2, Printer, Save, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  Award,
+  Bold,
+  Check,
+  CheckCircle2,
+  FileText,
+  Italic,
+  Loader2,
+  PencilLine,
+  Printer,
+  Redo2,
+  RotateCcw,
+  Save,
+  Underline,
+  Undo2,
+  X,
+} from 'lucide-react';
 import {
   EVENT_META,
   type CounselingCandidate,
@@ -14,6 +34,69 @@ function formatRelationWords(rel?: CounselingCandidate['relationType'], gender?:
   if (rel === 'D/o') return 'Daughter of';
   if (rel === 'S/o') return 'Son of';
   return gender === 'FEMALE' ? 'Daughter of' : 'Son of';
+}
+
+const DPSC_LETTERHEAD_HEADER_SRC = '/assets/aistudio/dpsc_letterhead_header.png';
+
+function sanitizeEditableHtml(rawHtml: string): string {
+  if (typeof window === 'undefined' || !rawHtml) return '';
+  const parser = new DOMParser();
+  const parsed = parser.parseFromString(rawHtml, 'text/html');
+  parsed
+    .querySelectorAll('script, style, iframe, object, embed, link, meta, form, input, button')
+    .forEach((node) => node.remove());
+  parsed.querySelectorAll('*').forEach((el) => {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const val = attr.value.trim().toLowerCase();
+      if (name.startsWith('on') || ((name === 'href' || name === 'src') && val.startsWith('javascript:'))) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  });
+  return parsed.body.innerHTML;
+}
+
+function DpscLetterheadHeader({
+  memoText,
+  dateText,
+  showBlankLines = false,
+}: {
+  memoText?: string;
+  dateText?: string;
+  showBlankLines?: boolean;
+}) {
+  return (
+    <div className="w-full mb-2 print:mb-1.5">
+      <img
+        src={DPSC_LETTERHEAD_HEADER_SRC}
+        alt="North 24 Parganas District Primary School Council Official Letterhead"
+        className="w-full h-auto block select-none"
+      />
+      <div className="flex items-baseline justify-between gap-4 pt-1.5 print:pt-1 px-0.5 text-[12.5px] print:text-[9.5pt] font-serif text-black">
+        <p className="font-bold whitespace-nowrap">
+          Memo No.:{' '}
+          {memoText ? (
+            <span className="font-mono font-bold">{memoText}</span>
+          ) : showBlankLines ? (
+            <span className="inline-block border-b border-black min-w-[160px] print:min-w-[46mm]">&nbsp;</span>
+          ) : (
+            <span className="font-mono font-normal">__________________</span>
+          )}
+        </p>
+        <p className="font-bold whitespace-nowrap">
+          Date:{' '}
+          {dateText ? (
+            <span className="font-mono font-bold">{dateText}</span>
+          ) : showBlankLines ? (
+            <span className="inline-block border-b border-black min-w-[100px] print:min-w-[26mm]">&nbsp;</span>
+          ) : (
+            <span className="font-mono font-normal">____________</span>
+          )}
+        </p>
+      </div>
+    </div>
+  );
 }
 
 function formatDateShort(iso?: string): string {
@@ -56,94 +139,95 @@ function VerificationAndOptionSheet({
   const verifiedDateText = candidate.verifiedAt ? formatDateShort(candidate.verifiedAt) : '';
 
   return (
-    <div className="bg-white text-black font-serif leading-snug px-4 sm:px-7 py-4 sm:py-5 print:px-[4mm] print:py-[2mm] print:w-full print:min-h-[268mm] print:flex print:flex-col print:justify-between">
+    <div className="bg-white text-black font-serif leading-snug px-4 sm:px-6 py-3 sm:py-4 print:px-[2mm] print:py-[1mm] print:w-full print:min-h-[280mm] print:flex print:flex-col print:justify-between">
       <div>
-        {/* Header matching uploaded VERIFICATION AND OPTION SHEET PDF */}
-        <div className="text-center space-y-0.5 mb-2.5 print:mb-1.5">
-          <h2 className="text-[17px] sm:text-[19px] print:text-[15.5pt] font-bold tracking-wide uppercase leading-tight">
-            {EVENT_META.councilEn}
-          </h2>
-          <p className="text-[12px] print:text-[9.5pt] font-bold uppercase tracking-wide">
-            {EVENT_META.officeAddress}
-          </p>
-          <p className="text-[13px] print:text-[10.5pt] font-bold uppercase tracking-wide pt-0.5">
+        {/* New Official DPSC Letterhead (replaces previous plain text heading) */}
+        <DpscLetterheadHeader
+          memoText={candidate.appointmentMemoNo || ''}
+          dateText={candidate.appointmentDate || EVENT_META.counselingDateDot}
+          showBlankLines
+        />
+
+        {/* Sheet Title & WBBPE Memo Line (main text preserved exactly) */}
+        <div className="text-center space-y-0.5 mb-2 print:mb-1.5">
+          <p className="text-[13.5px] print:text-[10.5pt] font-bold uppercase tracking-wide">
             VERIFICATION AND OPTION SHEET
           </p>
-          <p className="text-[11px] print:text-[8.5pt] underline underline-offset-2 leading-tight pt-0.5 max-w-2xl mx-auto">
+          <p className="text-[11px] print:text-[8.2pt] underline underline-offset-2 leading-tight max-w-2xl mx-auto">
             Appointment: {EVENT_META.wbbpeMemoLine}
           </p>
         </div>
 
         {/* Sl. No. 1 to 9 Table */}
-        <table className="w-full border-collapse border border-black text-[11.5px] print:text-[9pt] print:leading-[1.22]">
+        <table className="w-full border-collapse border border-black text-[11.5px] print:text-[8.7pt] print:leading-[1.18]">
           <tbody>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold w-[5%]">1</td>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] w-[28%]">Name of Candidate:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold uppercase text-[12px] print:text-[9.5pt]" colSpan={3}>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px] text-center font-semibold w-[5%]">1</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px] w-[28%]">Name of Candidate:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px] font-sans font-bold uppercase text-[12px] print:text-[9.2pt]" colSpan={3}>
                 {candidate.name}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold">2</td>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]">S/o, D/o, W/o :-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-semibold uppercase" colSpan={3}>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px] text-center font-semibold">2</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px]">S/o, D/o, W/o :-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px] font-sans font-semibold uppercase" colSpan={3}>
                 {guardianLine || '\u00A0'}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold">3</td>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]">Address (With PIN Code):-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans text-[11px] print:text-[8.5pt]" colSpan={3}>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px] text-center font-semibold">3</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px]">Address (With PIN Code):-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px] font-sans text-[11px] print:text-[8.2pt]" colSpan={3}>
                 {candidate.address || '\u00A0'}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold">4</td>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]">Contact No.:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-semibold tabular-nums" colSpan={3}>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px] text-center font-semibold">4</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px]">Contact No.:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px] font-sans font-semibold tabular-nums" colSpan={3}>
                 {candidate.contactNo || '\u00A0'}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold">5</td>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]">e-mail address:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans text-[11px] print:text-[8.5pt]" colSpan={3}>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px] text-center font-semibold">5</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px]">e-mail address:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px] font-sans text-[11px] print:text-[8.2pt]" colSpan={3}>
                 {candidate.email || '\u00A0'}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold">6</td>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]">TET Roll No.:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold tabular-nums w-[29%]">
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px] text-center font-semibold">6</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px]">TET Roll No.:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px] font-sans font-bold tabular-nums w-[29%]">
                 {candidate.roll}
               </td>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] w-[26%]">
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px] w-[26%]">
                 State Wide Merit Position:
               </td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold tabular-nums text-center w-[12%]">
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px] font-sans font-bold tabular-nums text-center w-[12%]">
                 {candidate.rank}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold">7</td>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]">Date of Birth</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-semibold tabular-nums" colSpan={3}>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px] text-center font-semibold">7</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px]">Date of Birth</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px] font-sans font-semibold tabular-nums" colSpan={3}>
                 {candidate.dob || '\u00A0'}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold">8</td>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]">Category :-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold uppercase" colSpan={3}>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px] text-center font-semibold">8</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px]">Category :-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px] font-sans font-bold uppercase" colSpan={3}>
                 {candidate.caste}
                 {candidate.pwbd === 'YES' ? ' (PwBD)' : ''}
                 {candidate.ews === 'YES' ? ' (EWS)' : ''}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px] text-center font-semibold align-top">9</td>
-              <td className="border border-black px-2 py-1.5 print:py-[2.5px] print:px-[6px]" colSpan={4}>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px] text-center font-semibold align-top">9</td>
+              <td className="border border-black px-2 py-1.5 print:py-[2px] print:px-[5px]" colSpan={4}>
                 Educational Qualification (Marks obtained/Total Marks):-
               </td>
             </tr>
@@ -151,15 +235,15 @@ function VerificationAndOptionSheet({
         </table>
 
         {/* Nested Educational Qualification Marks Table */}
-        <table className="w-[82%] border-collapse border-x border-b border-black text-[11px] print:text-[8.5pt] print:leading-[1.2] -mt-[1px]">
+        <table className="w-[82%] border-collapse border-x border-b border-black text-[11px] print:text-[8.3pt] print:leading-[1.16] -mt-[1px]">
           <thead>
             <tr>
-              <th className="border border-black px-2 py-1 print:py-[2.5px] text-left font-normal w-[38%]">Examination</th>
-              <th className="border border-black px-2 py-1 print:py-[2.5px] text-center font-normal w-[22%]">
+              <th className="border border-black px-2 py-1 print:py-[2px] text-left font-normal w-[38%]">Examination</th>
+              <th className="border border-black px-2 py-1 print:py-[2px] text-center font-normal w-[22%]">
                 Marks Obtained
               </th>
-              <th className="border border-black px-2 py-1 print:py-[2.5px] text-center font-normal w-[20%]">Full Marks</th>
-              <th className="border border-black px-2 py-1 print:py-[2.5px] text-center font-normal w-[20%]">% Scored</th>
+              <th className="border border-black px-2 py-1 print:py-[2px] text-center font-normal w-[20%]">Full Marks</th>
+              <th className="border border-black px-2 py-1 print:py-[2px] text-center font-normal w-[20%]">% Scored</th>
             </tr>
           </thead>
           <tbody>
@@ -167,14 +251,14 @@ function VerificationAndOptionSheet({
               const q = candidate.qualifications[row.key];
               return (
                 <tr key={row.key}>
-                  <td className="border border-black px-2 py-1.5 print:py-[2.5px]">{row.label}</td>
-                  <td className="border border-black px-2 py-1.5 print:py-[2.5px] text-center font-sans font-semibold tabular-nums">
+                  <td className="border border-black px-2 py-1.5 print:py-[2px]">{row.label}</td>
+                  <td className="border border-black px-2 py-1.5 print:py-[2px] text-center font-sans font-semibold tabular-nums">
                     {q.marksObtained || '\u00A0'}
                   </td>
-                  <td className="border border-black px-2 py-1.5 print:py-[2.5px] text-center font-sans font-semibold tabular-nums">
+                  <td className="border border-black px-2 py-1.5 print:py-[2px] text-center font-sans font-semibold tabular-nums">
                     {q.fullMarks || '\u00A0'}
                   </td>
-                  <td className="border border-black px-2 py-1.5 print:py-[2.5px] text-center font-sans font-bold tabular-nums">
+                  <td className="border border-black px-2 py-1.5 print:py-[2px] text-center font-sans font-bold tabular-nums">
                     {q.percent ? `${q.percent}%` : '\u00A0'}
                   </td>
                 </tr>
@@ -184,11 +268,11 @@ function VerificationAndOptionSheet({
         </table>
 
         {/* Verification Authority Attestation */}
-        <div className="mt-2 print:mt-1 pr-2 text-right text-[10.5px] print:text-[8.5pt]">
+        <div className="mt-2 print:mt-1 pr-2 text-right text-[10.5px] print:text-[8.2pt]">
           (Sl. No. 1 to 9 are checked &amp; verified)
         </div>
 
-        <div className="mt-10 print:mt-6 grid grid-cols-2 gap-10 px-3 text-center text-[11.5px] print:text-[9pt]">
+        <div className="mt-9 print:mt-5 grid grid-cols-2 gap-10 px-3 text-center text-[11.5px] print:text-[8.8pt]">
           <div>
             <div className="border-t border-black pt-1">
               Full Signature of Candidate with Date
@@ -216,28 +300,28 @@ function VerificationAndOptionSheet({
         </div>
 
         {/* Double Divider Bar */}
-        <div className="mt-5 print:mt-3 border-t-[3px] border-b-[1px] border-black py-1 print:py-[2px] text-center">
-          <p className="text-[11.5px] print:text-[9.5pt] font-bold uppercase tracking-wide">
+        <div className="mt-4 print:mt-2 border-t-[3px] border-b-[1px] border-black py-1 print:py-[2px] text-center">
+          <p className="text-[11.5px] print:text-[9pt] font-bold uppercase tracking-wide">
             TO BE FILLED BY THE CANDIDATE
           </p>
         </div>
 
         {/* School Option Section (left blank for manual writing when printed from Verification Desk) */}
-        <div className="mt-3 print:mt-2.5 space-y-2.5 print:space-y-2 text-[11.5px] print:text-[9pt]">
+        <div className="mt-3 print:mt-2 space-y-2.5 print:space-y-1.5 text-[11.5px] print:text-[8.8pt]">
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="font-semibold">Name of the School Opted (Block Letter):</span>
-            <span className="font-sans font-bold uppercase border-b border-black flex-1 min-w-[200px] min-h-[20px] px-1">
+            <span className="font-sans font-bold uppercase border-b border-black flex-1 min-w-[200px] min-h-[18px] px-1">
               {schoolOptedUpper ? `${schoolOptedUpper} (${effectiveSchool?.udise})` : '\u00A0'}
             </span>
           </div>
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="font-semibold">Name of the Circle (Block Letter):</span>
-            <span className="font-sans font-bold uppercase border-b border-black flex-1 min-w-[200px] min-h-[20px] px-1">
+            <span className="font-sans font-bold uppercase border-b border-black flex-1 min-w-[200px] min-h-[18px] px-1">
               {circleOptedUpper || '\u00A0'}
             </span>
           </div>
 
-          <p className="pt-2 print:pt-1 leading-relaxed print:leading-[1.42] text-justify">
+          <p className="pt-1.5 print:pt-1 leading-relaxed print:leading-[1.36] text-justify">
             I,{' '}
             <span className="font-sans font-bold uppercase underline decoration-dotted underline-offset-4 px-1">
               {candidate.name}
@@ -256,7 +340,7 @@ function VerificationAndOptionSheet({
           </p>
         </div>
 
-        <div className="mt-10 print:mt-7 grid grid-cols-2 gap-10 px-3 text-center text-[11.5px] print:text-[9pt]">
+        <div className="mt-9 print:mt-6 grid grid-cols-2 gap-10 px-3 text-center text-[11.5px] print:text-[8.8pt]">
           <div className="border-t border-black pt-1">
             Full Signature of Candidate with Date
           </div>
@@ -267,41 +351,41 @@ function VerificationAndOptionSheet({
       </div>
 
       {/* Candidate Copy Detachable Summary (Anchored cleanly to bottom of A4 page) */}
-      <div className="mt-6 print:mt-3 pt-3 print:pt-2 border-t border-dashed border-black pb-2">
-        <p className="text-center text-[12px] print:text-[9.5pt] font-bold uppercase tracking-wide mb-2 print:mb-1.5">
+      <div className="mt-5 print:mt-2 pt-2.5 print:pt-1.5 border-t border-dashed border-black pb-1">
+        <p className="text-center text-[12px] print:text-[9.2pt] font-bold uppercase tracking-wide mb-2 print:mb-1">
           Candidate Copy
         </p>
-        <table className="w-full border-collapse border border-black text-[11.5px] print:text-[9pt] print:leading-[1.22]">
+        <table className="w-full border-collapse border border-black text-[11.5px] print:text-[8.7pt] print:leading-[1.18]">
           <tbody>
             <tr>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] w-[38%]">Name:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold uppercase">
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px] w-[38%]">Name:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px] font-sans font-bold uppercase">
                 {candidate.name}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px]">TET Roll No.:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold tabular-nums">
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px]">TET Roll No.:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px] font-sans font-bold tabular-nums">
                 {candidate.roll}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px]">Name of the School Allotted:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold uppercase">
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px]">Name of the School Allotted:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px] font-sans font-bold uppercase">
                 {schoolOptedUpper || '\u00A0'}
               </td>
             </tr>
             <tr>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px]">Name of the Circle:-</td>
-              <td className="border border-black px-2.5 py-1.5 print:py-[2.5px] print:px-[6px] font-sans font-bold uppercase">
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px]">Name of the Circle:-</td>
+              <td className="border border-black px-2.5 py-1.5 print:py-[2px] print:px-[5px] font-sans font-bold uppercase">
                 {circleOptedUpper || '\u00A0'}
               </td>
             </tr>
           </tbody>
         </table>
 
-        <div className="mt-10 print:mt-7 flex justify-end px-4 pb-1">
-          <div className="w-72 text-center border-t border-black pt-1 text-[11.5px] print:text-[9pt] text-black whitespace-nowrap">
+        <div className="mt-9 print:mt-6 flex justify-end px-4 pb-0.5">
+          <div className="w-72 text-center border-t border-black pt-1 text-[11.5px] print:text-[8.8pt] text-black whitespace-nowrap">
             Signature of Counseling Officer with Date
           </div>
         </div>
@@ -310,63 +394,31 @@ function VerificationAndOptionSheet({
   );
 }
 
-function OfficeMemorandumAppointmentLetter({
+function AppointmentLetterDefaultBody({
   candidate,
   school,
-  memoNo,
-  letterDate,
+  endorsementMemoText,
+  dateText,
 }: {
   candidate: CounselingCandidate;
   school: CounselingSchool;
-  memoNo: string;
-  letterDate: string;
+  endorsementMemoText: string;
+  dateText: string;
 }) {
   const honorific = candidate.gender === 'MALE' ? 'Sri' : 'Smt.';
   const relationPhrase = formatRelationWords(candidate.relationType, candidate.gender);
   const guardianName = candidate.guardianName || '______________________';
-  const copyForwardCount = 7;
-  const trimmedMemo = memoNo.trim();
-  const memoText = trimmedMemo || '__________________';
-  const baseMemo = trimmedMemo.replace(/\/+$/, '');
-  const endorsementMemoText = baseMemo
-    ? baseMemo.endsWith(`/1(${copyForwardCount})`)
-      ? baseMemo
-      : `${baseMemo}/1(${copyForwardCount})`
-    : '__________________';
-  const dateText = letterDate.trim() || EVENT_META.counselingDateDot;
 
   return (
-    <div className="bg-white text-black font-serif leading-[1.6] px-6 sm:px-10 py-6 sm:py-8 text-[13.5px] min-h-[1000px] print:min-h-0 print:px-[6mm] print:py-[4mm] print:text-[10pt] print:leading-[1.38] flex flex-col justify-between print:block">
-      <div className="space-y-5 print:space-y-3">
-        {/* Letterhead matching uploaded OFFICE MEMORANDUM PDF */}
-        <div className="text-center space-y-0.5 pb-2 print:pb-1">
-          <h2 className="text-[19px] sm:text-[21px] print:text-[15.5pt] font-bold tracking-wide uppercase leading-tight">
-            {EVENT_META.councilEn}
-          </h2>
-          <p className="text-[13px] print:text-[9.8pt] font-bold uppercase tracking-wide">
-            {EVENT_META.officeAddress}
-          </p>
-        </div>
-
-        {/* Memo No & Dated */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] print:text-[9.8pt] font-bold pt-1 print:pt-0">
-          <p>
-            Memo No.{' '}
-            <span className="font-mono">{memoText}</span>
-          </p>
-          <p>
-            Dated:{' '}
-            <span className="font-mono">{dateText}</span>
-          </p>
-        </div>
-
+    <div className="flex-1 flex flex-col justify-between space-y-5 print:space-y-2.5">
+      <div className="space-y-4 print:space-y-2.5">
         {/* Title */}
-        <h3 className="text-center text-[15px] print:text-[11.5pt] font-bold uppercase underline underline-offset-4 tracking-wide pt-2 pb-1 print:pt-1 print:pb-0.5">
+        <h3 className="text-center text-[15px] print:text-[11.2pt] font-bold uppercase underline underline-offset-4 tracking-wide pt-1 pb-0.5 print:pt-0.5 print:pb-0">
           OFFICE MEMORANDUM
         </h3>
 
         {/* Body Paragraph 1 — exact wording from uploaded PDF */}
-        <p className="text-justify leading-[1.72] print:leading-[1.42]">
+        <p className="text-justify leading-[1.68] print:leading-[1.38]">
           In terms of the West Bengal Primary School Special Education Teachers Recruitment Rules, 2025,
           framed under the provisions of the West Bengal Primary Education Act, 1973,{' '}
           <strong>{honorific} {candidate.name}</strong>, {relationPhrase}{' '}
@@ -381,7 +433,7 @@ function OfficeMemorandumAppointmentLetter({
         </p>
 
         {/* Body Paragraph 2 — exact wording from uploaded PDF */}
-        <p className="text-justify leading-[1.72] print:leading-[1.42]">
+        <p className="text-justify leading-[1.68] print:leading-[1.38]">
           The appointment letter will be treated as cancelled automatically if he/ she fails to join the
           post within 15 working days from the date of issue of this Memo. This appointment letter also be
           automatically become null and void if any lapses or discrepancies are detected by the authority
@@ -390,8 +442,8 @@ function OfficeMemorandumAppointmentLetter({
         </p>
 
         {/* Signature 1 */}
-        <div className="flex justify-end pt-8 print:pt-4 pr-2">
-          <div className="text-center w-72 space-y-0.5 text-[13px] print:text-[9.5pt]">
+        <div className="flex justify-end pt-6 print:pt-3 pr-2">
+          <div className="text-center w-72 space-y-0.5 text-[13px] print:text-[9.2pt]">
             <p>Sd/-</p>
             <p className="font-bold pt-2 print:pt-1">Chairman</p>
             <p className="font-bold leading-snug">North 24 Parganas District Primary School Council</p>
@@ -399,7 +451,7 @@ function OfficeMemorandumAppointmentLetter({
         </div>
 
         {/* Endorsement Memo (By Memo) & Dated */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] print:text-[9.8pt] font-bold pt-4 print:pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] print:text-[9.5pt] font-bold pt-3 print:pt-1.5">
           <p>
             Memo No.{' '}
             <span className="font-mono">{endorsementMemoText}</span>
@@ -411,9 +463,9 @@ function OfficeMemorandumAppointmentLetter({
         </div>
 
         {/* Copy Forwarded 1 to 7 — exact wording from uploaded PDF */}
-        <div className="space-y-2 print:space-y-1 text-[12.5px] print:text-[9.1pt] leading-[1.58] print:leading-[1.34]">
+        <div className="space-y-1.5 print:space-y-1 text-[12.5px] print:text-[8.8pt] leading-[1.52] print:leading-[1.28]">
           <p>Copy forwarded for information and necessary action to:-</p>
-          <ol className="list-decimal pl-6 space-y-1.5 print:space-y-[3.5px] text-justify">
+          <ol className="list-decimal pl-6 space-y-1.5 print:space-y-[2.5px] text-justify">
             <li>
               The Commissioner of School Education, Directorate of School Education, Govt. of West Bengal,
               BikashBhavan, 7<sup>th</sup> Floor, Salt Lake, Kolkata – 700 091.
@@ -448,12 +500,79 @@ function OfficeMemorandumAppointmentLetter({
       </div>
 
       {/* Signature 2 */}
-      <div className="flex justify-end pt-10 print:pt-9 pr-2">
-        <div className="text-center w-72 space-y-0.5 text-[13px] print:text-[9.5pt]">
+      <div className="flex justify-end pt-8 print:pt-7 pr-2">
+        <div className="text-center w-72 space-y-0.5 text-[13px] print:text-[9.2pt]">
           <p className="font-bold">Chairman</p>
           <p className="font-bold leading-snug">North 24 Parganas District Primary School Council</p>
         </div>
       </div>
+    </div>
+  );
+}
+
+function OfficeMemorandumAppointmentLetter({
+  candidate,
+  school,
+  memoNo,
+  letterDate,
+  customHtml,
+  isEditing = false,
+  bodyRef,
+  editorRef,
+  onEditorInput,
+}: {
+  candidate: CounselingCandidate;
+  school: CounselingSchool;
+  memoNo: string;
+  letterDate: string;
+  customHtml?: string | null;
+  isEditing?: boolean;
+  bodyRef?: React.RefObject<HTMLDivElement | null>;
+  editorRef?: React.RefObject<HTMLDivElement | null>;
+  onEditorInput?: () => void;
+}) {
+  const copyForwardCount = 7;
+  const trimmedMemo = memoNo.trim();
+  const memoText = trimmedMemo || '__________________';
+  const baseMemo = trimmedMemo.replace(/\/+$/, '');
+  const endorsementMemoText = baseMemo
+    ? baseMemo.endsWith(`/1(${copyForwardCount})`)
+      ? baseMemo
+      : `${baseMemo}/1(${copyForwardCount})`
+    : '__________________';
+  const dateText = letterDate.trim() || EVENT_META.counselingDateDot;
+
+  return (
+    <div className="bg-white text-black font-serif leading-[1.55] px-5 sm:px-8 py-4 sm:py-5 text-[13px] min-h-[1000px] print:min-h-[280mm] print:px-[2mm] print:py-[1mm] print:text-[9.6pt] print:leading-[1.34] flex flex-col">
+      {/* New Official DPSC Letterhead (Memo No. & Date sit directly below horizontal rule) */}
+      <DpscLetterheadHeader memoText={memoText} dateText={dateText} />
+
+      {isEditing ? (
+        <div
+          ref={editorRef}
+          contentEditable
+          suppressContentEditableWarning
+          onInput={onEditorInput}
+          spellCheck
+          aria-label="Editable Appointment Letter content"
+          className="flex-1 flex flex-col justify-between rounded-md border-2 border-dashed border-sky-500 bg-sky-50/20 px-3 py-2 outline-none focus:border-sky-600 focus:bg-white transition-colors"
+        />
+      ) : customHtml !== null && customHtml !== undefined ? (
+        <div
+          ref={bodyRef}
+          className="flex-1 flex flex-col justify-between"
+          dangerouslySetInnerHTML={{ __html: customHtml }}
+        />
+      ) : (
+        <div ref={bodyRef} className="flex-1 flex flex-col justify-between">
+          <AppointmentLetterDefaultBody
+            candidate={candidate}
+            school={school}
+            endorsementMemoText={endorsementMemoText}
+            dateText={dateText}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -489,7 +608,12 @@ export function CounselingDocumentsModal({
   const [memoError, setMemoError] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [isEditingLetter, setIsEditingLetter] = useState(false);
+  const [customLetterHtml, setCustomLetterHtml] = useState<string | null>(null);
   const lastSyncKeyRef = useRef<string>('');
+  const letterBodyRef = useRef<HTMLDivElement | null>(null);
+  const letterEditorRef = useRef<HTMLDivElement | null>(null);
+  const pendingSeedHtmlRef = useRef<string | null>(null);
 
   const canOpenLetter = Boolean(allowAppointmentLetter && school);
   const candidateSl = candidate?.sl ?? null;
@@ -510,10 +634,57 @@ export function CounselingDocumentsModal({
       setLetterDate(candidate.appointmentDate || EVENT_META.counselingDateDot);
       setMemoError('');
       setSavedNotice(false);
+      setIsEditingLetter(false);
+      setCustomLetterHtml(null);
+      pendingSeedHtmlRef.current = null;
     }
   }, [open, candidateSl, initialTab, canOpenLetter, forceBlankOptionSection, candidate]);
 
+  useEffect(() => {
+    if (isEditingLetter && letterEditorRef.current && pendingSeedHtmlRef.current !== null) {
+      letterEditorRef.current.innerHTML = pendingSeedHtmlRef.current;
+      pendingSeedHtmlRef.current = null;
+      letterEditorRef.current.focus();
+    }
+  }, [isEditingLetter]);
+
   if (!open || !candidate) return null;
+
+  const enterLetterEditMode = () => {
+    const seed = customLetterHtml ?? letterBodyRef.current?.innerHTML ?? '';
+    pendingSeedHtmlRef.current = sanitizeEditableHtml(seed);
+    setIsEditingLetter(true);
+  };
+
+  const commitLetterEdits = () => {
+    if (letterEditorRef.current) {
+      setCustomLetterHtml(sanitizeEditableHtml(letterEditorRef.current.innerHTML));
+    }
+    setIsEditingLetter(false);
+  };
+
+  const handleEditorInput = () => {
+    if (letterEditorRef.current) {
+      setCustomLetterHtml(sanitizeEditableHtml(letterEditorRef.current.innerHTML));
+    }
+  };
+
+  const handleResetLetterText = () => {
+    setIsEditingLetter(false);
+    setCustomLetterHtml(null);
+    pendingSeedHtmlRef.current = null;
+  };
+
+  const applyFormatCommand = (command: string) => {
+    if (!isEditingLetter || !letterEditorRef.current) return;
+    letterEditorRef.current.focus();
+    try {
+      document.execCommand(command, false);
+      setCustomLetterHtml(sanitizeEditableHtml(letterEditorRef.current.innerHTML));
+    } catch {
+      // Ignore unsupported execCommand calls gracefully
+    }
+  };
 
   const handleSaveLetterMeta = async (markIssued: boolean): Promise<boolean> => {
     if (!onSaveAppointmentDetails) return true;
@@ -559,13 +730,16 @@ export function CounselingDocumentsModal({
 
   const handlePrint = async () => {
     if (saving) return;
+    if (isEditingLetter) {
+      commitLetterEdits();
+    }
     if (activeTab === 'letter' && canOpenLetter && !forceBlankOptionSection) {
       const ok = await handleSaveLetterMeta(true);
       if (!ok) return;
     }
     window.setTimeout(() => {
       window.print();
-    }, 80);
+    }, 100);
   };
 
   return (
@@ -589,11 +763,14 @@ export function CounselingDocumentsModal({
           body > *:not(#counseling-print-portal) {
             display: none !important;
           }
+          #counseling-print-portal, #counseling-print-portal * {
+            box-sizing: border-box !important;
+          }
           #counseling-print-portal {
             display: block !important;
             position: static !important;
             width: 100% !important;
-            max-width: 196mm !important;
+            max-width: 198mm !important;
             margin: 0 auto !important;
             padding: 0 !important;
             background: #ffffff !important;
@@ -606,7 +783,7 @@ export function CounselingDocumentsModal({
           }
           @page {
             size: A4 portrait;
-            margin: 5mm 7mm;
+            margin: 4mm 6mm;
           }
         }
       `}</style>
@@ -630,7 +807,10 @@ export function CounselingDocumentsModal({
               <div className="flex items-center gap-1 p-1 bg-slate-800 rounded-lg border border-slate-700">
                 <button
                   type="button"
-                  onClick={() => setActiveTab('form')}
+                  onClick={() => {
+                    if (isEditingLetter) commitLetterEdits();
+                    setActiveTab('form');
+                  }}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer transition-colors ${
                     activeTab === 'form'
                       ? 'bg-orange-600 text-white'
@@ -680,9 +860,9 @@ export function CounselingDocumentsModal({
           </div>
         </div>
 
-        {/* Appointment Order Memo/Date Bar (Only on Letter Tab, Hidden on Print) */}
+        {/* Appointment Order Memo/Date Bar + Word-Like Manual Edit Controls (Only on Letter Tab, Hidden on Print) */}
         {activeTab === 'letter' && canOpenLetter && !forceBlankOptionSection && (
-          <div className="no-print-counseling bg-amber-50 border-b border-amber-300 px-4 sm:px-6 py-3 space-y-2">
+          <div className="no-print-counseling bg-amber-50 border-b border-amber-300 px-4 sm:px-6 py-3 space-y-2.5">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
               <div className="sm:col-span-6">
                 <label className="block text-[11px] font-bold uppercase tracking-wide text-amber-950 mb-1">
@@ -726,6 +906,130 @@ export function CounselingDocumentsModal({
                 </button>
               </div>
             </div>
+
+            {/* Word-Like Manual Edit Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-amber-200">
+              <div className="flex flex-wrap items-center gap-2">
+                {!isEditingLetter ? (
+                  <button
+                    type="button"
+                    onClick={enterLetterEditMode}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    <PencilLine className="size-3.5" />
+                    Edit Letter Like Word
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={commitLetterEdits}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    <Check className="size-3.5" />
+                    Done Editing
+                  </button>
+                )}
+
+                {isEditingLetter && (
+                  <div className="flex flex-wrap items-center gap-1 bg-white border border-slate-300 rounded-lg p-1">
+                    <button
+                      type="button"
+                      title="Bold"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => applyFormatCommand('bold')}
+                      className="p-1.5 rounded hover:bg-slate-100 text-slate-800 cursor-pointer"
+                    >
+                      <Bold className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Italic"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => applyFormatCommand('italic')}
+                      className="p-1.5 rounded hover:bg-slate-100 text-slate-800 cursor-pointer"
+                    >
+                      <Italic className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Underline"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => applyFormatCommand('underline')}
+                      className="p-1.5 rounded hover:bg-slate-100 text-slate-800 cursor-pointer"
+                    >
+                      <Underline className="size-3.5" />
+                    </button>
+                    <span className="w-px h-4 bg-slate-300 mx-0.5" />
+                    <button
+                      type="button"
+                      title="Align Left"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => applyFormatCommand('justifyLeft')}
+                      className="p-1.5 rounded hover:bg-slate-100 text-slate-800 cursor-pointer"
+                    >
+                      <AlignLeft className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Align Center"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => applyFormatCommand('justifyCenter')}
+                      className="p-1.5 rounded hover:bg-slate-100 text-slate-800 cursor-pointer"
+                    >
+                      <AlignCenter className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Justify"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => applyFormatCommand('justifyFull')}
+                      className="p-1.5 rounded hover:bg-slate-100 text-slate-800 cursor-pointer"
+                    >
+                      <AlignJustify className="size-3.5" />
+                    </button>
+                    <span className="w-px h-4 bg-slate-300 mx-0.5" />
+                    <button
+                      type="button"
+                      title="Undo"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => applyFormatCommand('undo')}
+                      className="p-1.5 rounded hover:bg-slate-100 text-slate-800 cursor-pointer"
+                    >
+                      <Undo2 className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Redo"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => applyFormatCommand('redo')}
+                      className="p-1.5 rounded hover:bg-slate-100 text-slate-800 cursor-pointer"
+                    >
+                      <Redo2 className="size-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {customLetterHtml !== null && (
+                  <button
+                    type="button"
+                    onClick={handleResetLetterText}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                  >
+                    <RotateCcw className="size-3.5" />
+                    Reset to Auto Text
+                  </button>
+                )}
+              </div>
+
+              <p className="text-[11px] font-semibold text-amber-900">
+                {isEditingLetter
+                  ? 'Click anywhere inside the dashed blue box below to edit text manually before printing.'
+                  : customLetterHtml !== null
+                    ? 'Manual edits applied — Print will use your edited letter.'
+                    : 'Need a correction? Click "Edit Letter Like Word" to edit manually.'}
+              </p>
+            </div>
+
             {memoError && (
               <p className="text-xs font-bold text-red-800 bg-red-50 border border-red-300 rounded-lg px-3 py-2 flex items-start gap-2">
                 <AlertTriangle className="size-4 shrink-0 mt-0.5 text-red-700" />
@@ -756,6 +1060,11 @@ export function CounselingDocumentsModal({
                 school={school}
                 memoNo={memoNo}
                 letterDate={letterDate}
+                customHtml={customLetterHtml}
+                isEditing={isEditingLetter}
+                bodyRef={letterBodyRef}
+                editorRef={letterEditorRef}
+                onEditorInput={handleEditorInput}
               />
             )}
           </div>
@@ -778,6 +1087,7 @@ export function CounselingDocumentsModal({
                 school={school}
                 memoNo={memoNo}
                 letterDate={letterDate}
+                customHtml={customLetterHtml}
               />
             )}
           </div>,

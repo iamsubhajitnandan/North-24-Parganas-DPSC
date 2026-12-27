@@ -132,9 +132,13 @@ export function CounselingTvScreen({
   const rangeEnd = Math.min(setStart + safePerSet, schools.length);
   const progressPct = ((safeSeconds - secondsLeft) / safeSeconds) * 100;
 
-  // Dynamic responsive grid & typography so smaller sets (e.g., 12) look big & bold across the hall
-  const isSpacious = safePerSet <= 12;
+  // Dynamic responsive grid & card modes tailored for 16:9 Hall TVs (720p, 768p, 1080p, 4K)
+  const isStacked = safePerSet <= 18;
+  const isLarge = safePerSet <= 9;
+  const isDefault12 = safePerSet > 9 && safePerSet <= 12;
   const isMedium = safePerSet > 12 && safePerSet <= 18;
+  const isCompact = safePerSet > 18 && safePerSet <= 24;
+
   const gridClass =
     safePerSet <= 6
       ? 'lg:grid-cols-2 lg:grid-rows-3'
@@ -151,6 +155,33 @@ export function CounselingTvScreen({
                 : safePerSet <= 24
                   ? 'lg:grid-cols-3 lg:grid-rows-8'
                   : 'lg:grid-cols-3 lg:grid-rows-10';
+
+  // Fluid font sizing based on BOTH viewport width/height AND school name length so names never clip or truncate
+  const getSchoolNameClass = (name: string): string => {
+    const len = name.trim().length;
+    if (isLarge) {
+      if (len > 42) return 'text-[clamp(13px,min(1.5vw,2.8vh),26px)] leading-[1.14]';
+      if (len > 30) return 'text-[clamp(14px,min(1.7vw,3.1vh),30px)] leading-[1.14]';
+      return 'text-[clamp(16px,min(1.95vw,3.5vh),34px)] leading-[1.12]';
+    }
+    if (isDefault12) {
+      if (len > 42) return 'text-[clamp(12px,min(1.22vw,2.3vh),22px)] leading-[1.12]';
+      if (len > 32) return 'text-[clamp(13px,min(1.38vw,2.6vh),25px)] leading-[1.12]';
+      return 'text-[clamp(14px,min(1.58vw,2.95vh),28px)] leading-[1.12]';
+    }
+    if (isMedium) {
+      if (len > 42) return 'text-[clamp(10.5px,min(0.98vw,1.75vh),16px)] leading-[1.08]';
+      if (len > 30) return 'text-[clamp(11px,min(1.12vw,1.95vh),18px)] leading-[1.08]';
+      return 'text-[clamp(12px,min(1.25vw,2.15vh),20px)] leading-[1.08]';
+    }
+    if (isCompact) {
+      if (len > 38) return 'text-[clamp(9.5px,min(0.88vw,1.5vh),14px)] leading-[1.06]';
+      return 'text-[clamp(10.5px,min(1.02vw,1.75vh),16px)] leading-[1.06]';
+    }
+    // 25–40 schools per set
+    if (len > 38) return 'text-[clamp(9px,min(0.76vw,1.3vh),12.5px)] leading-[1.04]';
+    return 'text-[clamp(10px,min(0.88vw,1.5vh),14px)] leading-[1.04]';
+  };
 
   return (
     <div className="h-screen w-full bg-slate-950 text-white font-sans flex flex-col overflow-hidden">
@@ -420,79 +451,144 @@ export function CounselingTvScreen({
         {/* Dynamic School Grid */}
         <div
           key={`${currentSetIdx}-${safePerSet}`}
-          className={`flex-1 min-h-0 p-2.5 sm:p-4 grid grid-cols-1 sm:grid-cols-2 ${gridClass} ${
-            isSpacious ? 'gap-2.5 sm:gap-3.5' : 'gap-1.5 sm:gap-2'
+          className={`flex-1 min-h-0 p-2 sm:p-3 grid grid-cols-1 sm:grid-cols-2 ${gridClass} ${
+            isLarge || isDefault12 ? 'gap-2 sm:gap-2.5' : 'gap-1.5'
           } overflow-y-auto lg:overflow-hidden`}
         >
           {currentSetSchools.map((sc, localIdx) => {
             const serialNo = setStart + localIdx + 1;
             const isBlocked = sc.status === 'blocked';
+            const nameSizeClass = getSchoolNameClass(sc.name);
+
+            if (isStacked) {
+              return (
+                <div
+                  key={sc.udise}
+                  className={`rounded-xl border-2 flex flex-col justify-between min-w-0 min-h-0 overflow-hidden transition-colors ${
+                    isLarge
+                      ? 'px-3.5 py-2.5'
+                      : isDefault12
+                        ? 'px-3 py-2'
+                        : 'px-2.5 py-1'
+                  } ${
+                    isBlocked
+                      ? 'bg-orange-100 border-orange-500 text-orange-950'
+                      : 'bg-white border-emerald-500/80 text-slate-950 shadow-sm'
+                  }`}
+                >
+                  {/* Top metadata row: Serial + Circle/Block/CWSN + Status badge */}
+                  <div className="flex items-center justify-between gap-2 min-w-0 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`font-mono font-extrabold tabular-nums rounded-md flex items-center justify-center shrink-0 ${
+                          isLarge
+                            ? 'text-sm sm:text-base min-w-[32px] h-7 px-1.5'
+                            : isDefault12
+                              ? 'text-xs sm:text-sm min-w-[28px] h-6 px-1.5'
+                              : 'text-[11px] min-w-[24px] h-5 px-1'
+                        } ${
+                          isBlocked ? 'bg-orange-600 text-white' : 'bg-slate-950 text-amber-300'
+                        }`}
+                      >
+                        {serialNo}
+                      </span>
+                      <p
+                        className={`font-bold text-slate-600 truncate ${
+                          isLarge
+                            ? 'text-xs sm:text-sm'
+                            : isDefault12
+                              ? 'text-[11px] sm:text-xs'
+                              : 'text-[10px]'
+                        }`}
+                      >
+                        <span className={isBlocked ? 'text-orange-800' : 'text-orange-700'}>
+                          {sc.circle}
+                        </span>
+                        {sc.block ? ` · ${sc.block}` : ''}
+                        {typeof sc.cwsnEnrolled === 'number' ? ` · CWSN: ${sc.cwsnEnrolled}` : ''}
+                      </p>
+                    </div>
+
+                    <span
+                      className={`rounded font-extrabold uppercase tracking-wide shrink-0 whitespace-nowrap ${
+                        isLarge
+                          ? 'px-2.5 py-0.5 text-xs'
+                          : isDefault12
+                            ? 'px-2 py-0.5 text-[10px] sm:text-[11px]'
+                            : 'px-1.5 py-0.5 text-[9px]'
+                      } ${
+                        isBlocked ? 'bg-orange-600 text-white' : 'bg-emerald-600 text-white'
+                      }`}
+                    >
+                      {isBlocked ? 'Taken' : 'Available'}
+                    </span>
+                  </div>
+
+                  {/* Full-width School Name body — balanced wrapping, zero truncation */}
+                  <div className="flex-1 min-h-0 flex items-center pt-0.5">
+                    <p
+                      className={`w-full font-extrabold uppercase tracking-tight break-words text-balance ${nameSizeClass} ${
+                        isBlocked
+                          ? 'line-through decoration-orange-700/70 text-orange-950'
+                          : 'text-slate-950'
+                      }`}
+                      title={sc.name}
+                    >
+                      {sc.name}
+                    </p>
+                  </div>
+                </div>
+              );
+            }
+
+            // Dense sets (19–40 schools): full-flex wrapping row without ellipsis clipping
             return (
               <div
                 key={sc.udise}
-                className={`rounded-xl border-2 flex items-center justify-between gap-3 min-w-0 transition-colors ${
-                  isSpacious ? 'px-3.5 py-2.5 sm:px-4 sm:py-3' : 'px-2.5 py-1.5'
-                } ${
+                className={`rounded-lg border-2 flex items-center justify-between gap-2 px-2 py-0.5 min-w-0 min-h-0 overflow-hidden transition-colors ${
                   isBlocked
                     ? 'bg-orange-100 border-orange-500 text-orange-950'
                     : 'bg-white border-emerald-500/80 text-slate-950 shadow-sm'
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
                   <span
-                    className={`font-mono font-extrabold tabular-nums rounded-lg flex items-center justify-center shrink-0 ${
-                      isSpacious
-                        ? 'text-base sm:text-lg w-10 h-10 sm:w-11 sm:h-11'
-                        : isMedium
-                          ? 'text-sm w-8 h-8'
-                          : 'text-xs w-7 h-7'
+                    className={`font-mono font-extrabold tabular-nums rounded flex items-center justify-center shrink-0 ${
+                      isCompact ? 'text-[11px] min-w-[26px] h-6 px-1' : 'text-[10px] min-w-[22px] h-5 px-1'
                     } ${
                       isBlocked ? 'bg-orange-600 text-white' : 'bg-slate-950 text-amber-300'
                     }`}
                   >
                     {serialNo}
                   </span>
-                  <div className="min-w-0 flex-1 leading-snug">
+                  <div className="min-w-0 flex-1">
                     <p
-                      className={`font-extrabold ${
-                        isSpacious
-                          ? 'text-sm sm:text-base xl:text-[21px] leading-tight line-clamp-2'
-                          : isMedium
-                            ? 'text-sm sm:text-[15px] xl:text-[17px] truncate'
-                            : 'text-xs sm:text-[13px] xl:text-[15px] truncate'
-                      } ${
-                        isBlocked ? 'line-through decoration-orange-700/70 text-orange-950' : 'text-slate-950'
+                      className={`font-extrabold uppercase break-words ${nameSizeClass} ${
+                        isBlocked
+                          ? 'line-through decoration-orange-700/70 text-orange-950'
+                          : 'text-slate-950'
                       }`}
                       title={sc.name}
                     >
                       {sc.name}
                     </p>
-                    <p
-                      className={`font-bold text-slate-600 truncate mt-0.5 ${
-                        isSpacious ? 'text-xs sm:text-sm' : 'text-[10px] sm:text-[11px]'
-                      }`}
-                    >
-                      <span className={isBlocked ? 'text-orange-800' : 'text-orange-700'}>
-                        {sc.circle}
-                      </span>
-                      {sc.block ? ` · ${sc.block}` : ''}
-                      {typeof sc.cwsnEnrolled === 'number' ? ` · CWSN: ${sc.cwsnEnrolled}` : ''}
-                    </p>
+                    {isCompact && (
+                      <p className="text-[9.5px] font-bold text-slate-600 truncate leading-tight">
+                        <span className={isBlocked ? 'text-orange-800' : 'text-orange-700'}>
+                          {sc.circle}
+                        </span>
+                        {sc.block ? ` · ${sc.block}` : ''}
+                      </p>
+                    )}
                   </div>
                 </div>
 
                 <span
-                  className={`rounded-lg font-extrabold uppercase tracking-wide shrink-0 whitespace-nowrap ${
-                    isSpacious
-                      ? 'px-3 py-1.5 text-xs sm:text-sm'
-                      : 'px-2 py-0.5 text-[10px]'
-                  } ${
-                    isBlocked
-                      ? 'bg-orange-600 text-white'
-                      : 'bg-emerald-600 text-white'
+                  className={`rounded font-extrabold uppercase tracking-wide shrink-0 whitespace-nowrap px-1.5 py-0.5 text-[9px] ${
+                    isBlocked ? 'bg-orange-600 text-white' : 'bg-emerald-600 text-white'
                   }`}
                 >
-                  {isBlocked ? 'Taken' : 'Available'}
+                  {isBlocked ? 'Taken' : 'Avail'}
                 </span>
               </div>
             );

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Award,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -19,6 +20,10 @@ import {
   type CounselingSchool,
 } from '../../data/counselingData';
 import type { AppRoute } from '../../types/sports';
+import {
+  AppointmentCelebrationOverlay,
+  type AppointmentCelebrationPayload,
+} from './CounselingPopups';
 
 function TvCouncilLogo({ className = 'size-10' }: { className?: string }) {
   const [err, setErr] = useState(false);
@@ -62,7 +67,10 @@ export function CounselingTvScreen({
   onToggleFullscreen,
   onNavigate,
   onOpenVerifierLogin,
+  onOpenApptDeskLogin,
   onRequestAdminLogin,
+  celebration,
+  onDismissCelebration,
 }: {
   tvMode: boolean;
   activeCandidate: CounselingCandidate | null;
@@ -86,7 +94,10 @@ export function CounselingTvScreen({
   onToggleFullscreen: () => void;
   onNavigate?: (route: AppRoute) => void;
   onOpenVerifierLogin?: () => void;
+  onOpenApptDeskLogin?: () => void;
   onRequestAdminLogin?: () => void;
+  celebration?: AppointmentCelebrationPayload | null;
+  onDismissCelebration?: () => void;
 }) {
   const safePerSet = Math.min(40, Math.max(4, Math.round(schoolsPerSet || 12)));
   const safeSeconds = Math.min(120, Math.max(3, Math.round(secondsPerSet || 10)));
@@ -252,6 +263,17 @@ export function CounselingTvScreen({
             >
               <ClipboardCheck className="size-3.5" />
               Verifier
+            </button>
+          )}
+
+          {!tvMode && onOpenApptDeskLogin && (
+            <button
+              type="button"
+              onClick={onOpenApptDeskLogin}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-emerald-400/60 text-emerald-200 text-[11px] font-bold cursor-pointer"
+            >
+              <Award className="size-3.5" />
+              Appt Desk
             </button>
           )}
 
@@ -602,6 +624,11 @@ export function CounselingTvScreen({
           })}
         </div>
       </main>
+
+      <AppointmentCelebrationOverlay
+        celebration={celebration || null}
+        onClose={() => onDismissCelebration?.()}
+      />
     </div>
   );
 }

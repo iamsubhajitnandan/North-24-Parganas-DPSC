@@ -8,6 +8,7 @@ import {
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
+  apptDeskLoginIdToAuthEmail,
   judgeLoginIdToAuthEmail,
   reportingLoginIdToAuthEmail,
   subdivisionLoginIdToAuthEmail,
@@ -24,6 +25,7 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 const JUDGE_PROVISION_APP_NAME = 'judge-account-provisioner';
 const REPORTING_PROVISION_APP_NAME = 'reporting-account-provisioner';
 const VERIFIER_PROVISION_APP_NAME = 'counseling-verifier-provisioner';
+const APPT_DESK_PROVISION_APP_NAME = 'counseling-appt-desk-provisioner';
 const SUBDIVISION_PROVISION_APP_NAME = 'Secondary';
 
 /**
@@ -123,6 +125,34 @@ export async function createCounselingVerifierAuthAccount(
   const secondaryApp = existingApp ?? initializeApp(firebaseConfig, VERIFIER_PROVISION_APP_NAME);
   const secondaryAuth = getAuth(secondaryApp);
   const syntheticAuthEmail = verifierLoginIdToAuthEmail(loginId);
+
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, syntheticAuthEmail, password);
+    const uid = cred.user.uid;
+    await firebaseSignOut(secondaryAuth);
+    return { uid };
+  } catch (err) {
+    try {
+      await firebaseSignOut(secondaryAuth);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
+  }
+}
+
+/**
+ * Provisions a Counseling Appointment Desk officer account via a secondary
+ * Firebase App instance so the Admin remains signed in while issuing logins.
+ */
+export async function createCounselingApptDeskAuthAccount(
+  loginId: string,
+  password: string
+): Promise<{ uid: string }> {
+  const existingApp = getApps().find((a) => a.name === APPT_DESK_PROVISION_APP_NAME);
+  const secondaryApp = existingApp ?? initializeApp(firebaseConfig, APPT_DESK_PROVISION_APP_NAME);
+  const secondaryAuth = getAuth(secondaryApp);
+  const syntheticAuthEmail = apptDeskLoginIdToAuthEmail(loginId);
 
   try {
     const cred = await createUserWithEmailAndPassword(secondaryAuth, syntheticAuthEmail, password);

@@ -34,6 +34,11 @@ service cloud.firestore {
         && userEmailLower().matches('^[a-z0-9][a-z0-9_.\\-]{1,31}@verifiers\\.n24pdpsc\\.internal$');
     }
 
+    function isAppointmentDeskEmail() {
+      return isSignedIn()
+        && userEmailLower().matches('^[a-z0-9][a-z0-9_.\\-]{1,31}@apptdesk\\.n24pdpsc\\.internal$');
+    }
+
     function isSubdivisionEmail() {
       return isSignedIn()
         && userEmailLower().matches('^[a-z0-9][a-z0-9_.\\-]{1,31}@n24pgsdpsc\\.local$');
@@ -53,6 +58,7 @@ service cloud.firestore {
         && !isJudgeEmail()
         && !isReportingEmail()
         && !isVerifierEmail()
+        && !isAppointmentDeskEmail()
         && !isSubdivisionEmail()
         && !isSiOfficial();
     }
@@ -2232,6 +2238,12 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/counselingVerifiers/$(request.auth.uid)).data.active == true;
     }
 
+    function isActiveCounselingApptDesk() {
+      return isAppointmentDeskEmail()
+        && exists(/databases/$(database)/documents/counselingAppointmentDesks/$(request.auth.uid))
+        && get(/databases/$(database)/documents/counselingAppointmentDesks/$(request.auth.uid)).data.active == true;
+    }
+
     function isValidCounselingVerifier(data, uid) {
       return data.keys().hasAll(['uid', 'loginId', 'authEmail', 'authorityName', 'designation', 'deskLabel', 'active', 'createdByEmail', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['uid', 'loginId', 'authEmail', 'authorityName', 'designation', 'deskLabel', 'active', 'createdByEmail', 'createdAt', 'updatedAt'])
@@ -2239,6 +2251,21 @@ service cloud.firestore {
         && data.loginId is string && data.loginId.size() >= 3 && data.loginId.size() <= 32
         && data.authEmail is string && data.authEmail.size() >= 5 && data.authEmail.size() <= 120
         && data.authorityName is string && data.authorityName.size() >= 2 && data.authorityName.size() <= 120
+        && data.designation is string && data.designation.size() <= 120
+        && data.deskLabel is string && data.deskLabel.size() <= 80
+        && data.active is bool
+        && data.createdByEmail is string && data.createdByEmail.size() <= 120
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidCounselingAppointmentDesk(data, uid) {
+      return data.keys().hasAll(['uid', 'loginId', 'authEmail', 'officerName', 'designation', 'deskLabel', 'active', 'createdByEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'loginId', 'authEmail', 'officerName', 'designation', 'deskLabel', 'active', 'createdByEmail', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && data.loginId is string && data.loginId.size() >= 3 && data.loginId.size() <= 32
+        && data.authEmail is string && data.authEmail.size() >= 5 && data.authEmail.size() <= 120
+        && data.officerName is string && data.officerName.size() >= 2 && data.officerName.size() <= 120
         && data.designation is string && data.designation.size() <= 120
         && data.deskLabel is string && data.deskLabel.size() <= 80
         && data.active is bool
@@ -2350,16 +2377,35 @@ service cloud.firestore {
 
     function isValidCounselingMeta(data) {
       return data.keys().hasAll(['seeded', 'updatedAt'])
-        && data.keys().hasOnly(['activeCandidateSl', 'seeded', 'counselingStarted', 'tvSchoolsPerSet', 'tvSetSeconds', 'lastEvent', 'updatedAt'])
+        && data.keys().hasOnly(['activeCandidateSl', 'seeded', 'counselingStarted', 'tvSchoolsPerSet', 'tvSetSeconds', 'lastEvent', 'forwardedAlert', 'appointmentCelebration', 'updatedAt'])
         && data.seeded is bool
         && (!('counselingStarted' in data) || data.counselingStarted is bool)
         && (!('tvSchoolsPerSet' in data) || (data.tvSchoolsPerSet is number && data.tvSchoolsPerSet >= 4 && data.tvSchoolsPerSet <= 40))
         && (!('tvSetSeconds' in data) || (data.tvSetSeconds is number && data.tvSetSeconds >= 3 && data.tvSetSeconds <= 120))
         && data.updatedAt is string && data.updatedAt.size() <= 64
-        && (!('activeCandidateSl' in data) || data.activeCandidateSl == null || (data.activeCandidateSl is int && data.activeCandidateSl >= 1 && data.activeCandidateSl <= 200))
+        && (!('activeCandidateSl' in data) || data.activeCandidateSl == null || (data.activeCandidateSl is number && data.activeCandidateSl >= 1 && data.activeCandidateSl <= 200))
         && (!('lastEvent' in data) || data.lastEvent == null || (
           data.lastEvent is map
           && data.lastEvent.keys().hasOnly(['id', 'timestamp', 'action', 'message'])
+        ))
+        && (!('forwardedAlert' in data) || data.forwardedAlert == null || (
+          data.forwardedAlert is map
+          && data.forwardedAlert.keys().hasOnly(['id', 'sl', 'name', 'verifiedByName', 'at'])
+          && data.forwardedAlert.id is string && data.forwardedAlert.id.size() <= 80
+          && data.forwardedAlert.sl is number && data.forwardedAlert.sl >= 1 && data.forwardedAlert.sl <= 200
+          && data.forwardedAlert.name is string && data.forwardedAlert.name.size() <= 120
+          && data.forwardedAlert.verifiedByName is string && data.forwardedAlert.verifiedByName.size() <= 120
+          && data.forwardedAlert.at is string && data.forwardedAlert.at.size() <= 64
+        ))
+        && (!('appointmentCelebration' in data) || data.appointmentCelebration == null || (
+          data.appointmentCelebration is map
+          && data.appointmentCelebration.keys().hasOnly(['id', 'sl', 'name', 'schoolName', 'circle', 'at'])
+          && data.appointmentCelebration.id is string && data.appointmentCelebration.id.size() <= 80
+          && data.appointmentCelebration.sl is number && data.appointmentCelebration.sl >= 1 && data.appointmentCelebration.sl <= 200
+          && data.appointmentCelebration.name is string && data.appointmentCelebration.name.size() <= 120
+          && data.appointmentCelebration.schoolName is string && data.appointmentCelebration.schoolName.size() <= 200
+          && data.appointmentCelebration.circle is string && data.appointmentCelebration.circle.size() <= 120
+          && data.appointmentCelebration.at is string && data.appointmentCelebration.at.size() <= 64
         ));
     }
 
@@ -2378,11 +2424,61 @@ service cloud.firestore {
         && data.updatedAt is string && data.updatedAt.size() <= 64;
     }
 
+    function isValidCounselingAuditLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'desk', 'action', 'actorUid', 'actorName', 'actorRoleLabel',
+          'actorDeskLabel', 'actorEmail', 'summary', 'details', 'createdAt', 'createdAtServer'
+        ])
+        && data.keys().hasOnly([
+          'id', 'desk', 'action', 'actorUid', 'actorName', 'actorRoleLabel',
+          'actorDeskLabel', 'actorEmail', 'summary', 'details', 'steps',
+          'candidateSl', 'candidateName', 'candidateReg',
+          'schoolUdise', 'schoolName', 'schoolCircle',
+          'createdAt', 'createdAtServer'
+        ])
+        && data.id == logId && data.id is string && data.id.size() >= 1 && data.id.size() <= 100
+        && data.desk in ['verification', 'appointment', 'admin']
+        && data.action in [
+          'verify_save', 'verify_forward', 'call_candidate', 'allot_school',
+          'issue_letter', 'save_letter_draft', 'mark_absent', 'mark_hold',
+          'undo_reassign', 'clear_candidate', 'clear_all_reset',
+          'start_counseling', 'pause_counseling', 'tv_settings',
+          'cloud_sync', 'school_csv_import', 'print_sheet', 'print_letter'
+        ]
+        && data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128
+        && data.actorName is string && data.actorName.size() <= 120
+        && data.actorRoleLabel is string && data.actorRoleLabel.size() <= 80
+        && data.actorDeskLabel is string && data.actorDeskLabel.size() <= 120
+        && data.actorEmail is string && data.actorEmail.size() <= 160
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 240
+        && data.details is string && data.details.size() <= 1500
+        && (!('steps' in data) || (
+          data.steps is list
+          && data.steps.size() <= 12
+          && (data.steps.size() == 0 || (data.steps[0] is string && data.steps[0].size() <= 300))
+        ))
+        && (!('candidateSl' in data) || (data.candidateSl is number && data.candidateSl >= 1 && data.candidateSl <= 200))
+        && (!('candidateName' in data) || (data.candidateName is string && data.candidateName.size() <= 120))
+        && (!('candidateReg' in data) || (data.candidateReg is string && data.candidateReg.size() <= 40))
+        && (!('schoolUdise' in data) || (data.schoolUdise is string && data.schoolUdise.size() <= 40))
+        && (!('schoolName' in data) || (data.schoolName is string && data.schoolName.size() <= 200))
+        && (!('schoolCircle' in data) || (data.schoolCircle is string && data.schoolCircle.size() <= 120))
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.createdAtServer is timestamp && data.createdAtServer == request.time;
+    }
+
     match /counselingVerifiers/{verifierUid} {
       allow get: if isValidId(verifierUid) && (isCounselingAdmin() || (isVerifierEmail() && request.auth.uid == verifierUid));
       allow list: if isCounselingAdmin();
       allow create, update: if isCounselingAdmin() && isValidId(verifierUid) && isValidCounselingVerifier(incoming(), verifierUid);
       allow delete: if isCounselingAdmin() && isValidId(verifierUid);
+    }
+
+    match /counselingAppointmentDesks/{officerUid} {
+      allow get: if isValidId(officerUid) && (isCounselingAdmin() || (isAppointmentDeskEmail() && request.auth.uid == officerUid));
+      allow list: if isCounselingAdmin();
+      allow create, update: if isCounselingAdmin() && isValidId(officerUid) && isValidCounselingAppointmentDesk(incoming(), officerUid);
+      allow delete: if isCounselingAdmin() && isValidId(officerUid);
     }
 
     function isValidVerifierCandidateUpdate(data) {
@@ -2415,8 +2511,8 @@ service cloud.firestore {
     }
 
     match /counselingCandidates/{candidateId} {
-      allow get: if isValidId(candidateId) && (isCounselingAdmin() || isActiveCounselingVerifier());
-      allow list: if isCounselingAdmin() || isActiveCounselingVerifier();
+      allow get: if isValidId(candidateId) && (isCounselingAdmin() || isActiveCounselingVerifier() || isActiveCounselingApptDesk());
+      allow list: if isCounselingAdmin() || isActiveCounselingVerifier() || isActiveCounselingApptDesk();
       allow create: if isCounselingAdmin() && isValidId(candidateId) && isValidCounselingCandidate(incoming());
       allow update: if isValidId(candidateId)
         && (
@@ -2429,6 +2525,15 @@ service cloud.firestore {
               'dob', 'roll', 'rank', 'caste', 'qualifications',
               'verificationStatus', 'verifiedByUid', 'verifiedByName', 'verifiedByDesignation',
               'verifiedAt', 'verificationRemarks', 'forwardedToCounseling', 'forwardedAt', 'updatedAt'
+            ])
+          )
+          || (
+            isActiveCounselingApptDesk()
+            && isValidCounselingCandidate(incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'allottedSchoolUdise', 'allottedSchoolName', 'allottedSchoolCircle',
+              'allottedSchoolBlock', 'allottedAt', 'counselingRefNo', 'counselingOfficerName',
+              'appointmentMemoNo', 'appointmentDate', 'appointmentIssuedAt', 'joiningDeadline', 'updatedAt'
             ])
           )
         );
@@ -2451,14 +2556,31 @@ service cloud.firestore {
               'forwardedToCounseling', 'verifiedByName', 'verifiedAt', 'updatedAt'
             ])
           )
+          || (
+            isActiveCounselingApptDesk()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'allottedSchoolUdise', 'allottedSchoolName', 'allottedSchoolCircle',
+              'allottedSchoolBlock', 'allottedAt', 'appointmentIssuedAt', 'updatedAt'
+            ])
+          )
         );
     }
 
     match /counselingSchools/{udise} {
       allow get: if isValidId(udise);
       allow list: if true;
-      allow create, update: if isCounselingAdmin() && isValidId(udise) && isValidCounselingSchool(incoming());
-      allow delete: if isCounselingAdmin() && isValidId(udise);
+      allow create, delete: if isCounselingAdmin() && isValidId(udise);
+      allow update: if isValidId(udise)
+        && isValidCounselingSchool(incoming())
+        && (
+          isCounselingAdmin()
+          || (
+            isActiveCounselingApptDesk()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'allottedToSl', 'allottedToName', 'allottedAt'
+            ])
+          )
+        );
     }
 
     match /counselingMeta/{docId} {
@@ -2471,7 +2593,11 @@ service cloud.firestore {
           isCounselingAdmin()
           || (
             isActiveCounselingVerifier()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['lastEvent', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastEvent', 'forwardedAlert', 'updatedAt'])
+          )
+          || (
+            isActiveCounselingApptDesk()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['activeCandidateSl', 'lastEvent', 'appointmentCelebration', 'updatedAt'])
           )
         );
       allow delete: if isCounselingAdmin() && isValidId(docId);
@@ -2482,6 +2608,31 @@ service cloud.firestore {
       allow list: if true;
       allow create, update: if isCounselingAdmin() && isValidId(bannerId) && isValidCounselingBanner(incoming(), bannerId);
       allow delete: if isCounselingAdmin() && isValidId(bannerId);
+    }
+
+    match /counselingAuditTrail/{logId} {
+      allow get, list: if isCounselingAdmin();
+      allow create: if isValidId(logId)
+        && isValidCounselingAuditLog(incoming(), logId)
+        && incoming().actorUid == request.auth.uid
+        && (
+          isCounselingAdmin()
+          || (
+            isActiveCounselingVerifier()
+            && incoming().desk == 'verification'
+            && incoming().action in ['verify_save', 'verify_forward', 'print_sheet']
+          )
+          || (
+            isActiveCounselingApptDesk()
+            && incoming().desk == 'appointment'
+            && incoming().action in [
+              'call_candidate', 'allot_school', 'issue_letter', 'save_letter_draft',
+              'mark_absent', 'mark_hold', 'undo_reassign', 'print_sheet', 'print_letter'
+            ]
+          )
+        );
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }

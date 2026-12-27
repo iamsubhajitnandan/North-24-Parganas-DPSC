@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Award,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -136,6 +137,7 @@ export function PreCounselingBannerScreen({
   isFullscreen = false,
   onToggleFullscreen,
   onOpenVerifierLogin,
+  onOpenApptDeskLogin,
   onRequestAdminLogin,
 }: {
   banners: CounselingBannerRecord[];
@@ -143,6 +145,7 @@ export function PreCounselingBannerScreen({
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
   onOpenVerifierLogin?: () => void;
+  onOpenApptDeskLogin?: () => void;
   onRequestAdminLogin?: () => void;
 }) {
   const activeSlides = useMemo(
@@ -311,6 +314,17 @@ export function PreCounselingBannerScreen({
             >
               <ClipboardCheck className="size-3.5" />
               Verifier Login
+            </button>
+          )}
+
+          {!tvMode && onOpenApptDeskLogin && (
+            <button
+              type="button"
+              onClick={onOpenApptDeskLogin}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-emerald-400/60 text-emerald-200 text-xs font-bold cursor-pointer"
+            >
+              <Award className="size-3.5" />
+              Appt Desk Login
             </button>
           )}
 

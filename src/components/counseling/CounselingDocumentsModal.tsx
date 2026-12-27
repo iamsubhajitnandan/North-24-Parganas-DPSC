@@ -595,11 +595,13 @@ export function SelfVerificationPrintModal({
   candidates,
   title,
   onClose,
+  onPrinted,
 }: {
   open: boolean;
   candidates: CounselingCandidate[];
   title?: string;
   onClose: () => void;
+  onPrinted?: (printedCandidates: CounselingCandidate[]) => void;
 }) {
   if (!open || candidates.length === 0) return null;
 
@@ -607,6 +609,11 @@ export function SelfVerificationPrintModal({
   const ordered = [...candidates].sort((a, b) => a.sl - b.sl);
 
   const handlePrint = () => {
+    try {
+      onPrinted?.(ordered);
+    } catch {
+      // Never block printing if audit logging fails
+    }
     window.setTimeout(() => {
       window.print();
     }, 80);
@@ -914,6 +921,7 @@ export function CounselingDocumentsModal({
   forceBlankOptionSection = false,
   onClose,
   onSaveAppointmentDetails,
+  onPrinted,
 }: {
   open: boolean;
   initialTab?: CounselingDocTab;
@@ -929,6 +937,7 @@ export function CounselingDocumentsModal({
     joiningDeadline: string;
     markIssued: boolean;
   }) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string } | void;
+  onPrinted?: (docKind: 'sheet' | 'letter', candidate: CounselingCandidate, school: CounselingSchool | null) => void;
 }) {
   const [activeTab, setActiveTab] = useState<CounselingDocTab>(initialTab);
   const [memoNo, setMemoNo] = useState('');
@@ -1066,6 +1075,15 @@ export function CounselingDocumentsModal({
     if (activeTab === 'letter' && canOpenLetter && !forceBlankOptionSection) {
       const ok = await handleSaveLetterMeta(true);
       if (!ok) return;
+    }
+    try {
+      onPrinted?.(
+        activeTab === 'letter' && canOpenLetter && !forceBlankOptionSection ? 'letter' : 'sheet',
+        candidate,
+        school
+      );
+    } catch {
+      // Never block printing if audit logging fails
     }
     window.setTimeout(() => {
       window.print();

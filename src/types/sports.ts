@@ -929,3 +929,16 @@ export interface CounselingVerifierAccountRecord {
   updatedAt: string;
 }
 
+export interface CounselingAppointmentDeskAccountRecord {
+  uid: string;
+  loginId: string;
+  authEmail: string;
+  officerName: string;
+  designation: string;
+  deskLabel: string;
+  active: boolean;
+  createdByEmail: string;
+  createdAt: string;
+  updatedAt: string;
+}
+

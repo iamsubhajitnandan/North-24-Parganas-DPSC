@@ -14,12 +14,15 @@ import { auth, db, googleProvider, handleFirestoreError } from '../lib/firebase'
 import {
   ADMIN_AUTH_DOMAIN,
   ALLOWED_GOOGLE_ADMINS,
+  apptDeskLoginIdToAuthEmail,
   buildSafePortalConfigPayload,
+  COUNSELING_APPT_DESK_AUTH_DOMAIN,
   COUNSELING_VERIFIER_AUTH_DOMAIN,
   DEFAULT_PORTAL_CONFIG,
   DPSC_AUTH_EMAIL,
   DPSC_LOGIN_ID,
   isLegacyGaighataPortalConfig,
+  isValidApptDeskLoginId,
   isValidJudgeLoginId,
   isValidReportingLoginId,
   isValidSubdivisionLoginId,
@@ -27,6 +30,7 @@ import {
   JUDGE_AUTH_DOMAIN,
   judgeLoginIdToAuthEmail,
   mergeOfficialPanchayats,
+  normalizeApptDeskLoginId,
   normalizeJudgeLoginId,
   normalizeReportingLoginId,
   normalizeSubdivisionLoginId,
@@ -66,6 +70,7 @@ import {
 import {
   OperationType,
   type CallingDeskAlertRecord,
+  type CounselingAppointmentDeskAccountRecord,
   type CounselingVerifierAccountRecord,
   type EventResultRecord,
   type GuestWelcomeConfig,
@@ -117,6 +122,13 @@ interface CounselingVerifierSignInResult {
   account?: CounselingVerifierAccountRecord;
 }
 
+interface CounselingApptDeskSignInResult {
+  ok: boolean;
+  needsFirebaseSetup?: boolean;
+  message?: string;
+  account?: CounselingAppointmentDeskAccountRecord;
+}
+
 interface FirebaseContextValue {
   user: User | null;
   authReady: boolean;
@@ -133,6 +145,8 @@ interface FirebaseContextValue {
   isActiveReportingOfficer: boolean;
   counselingVerifierAccount: CounselingVerifierAccountRecord | null;
   isActiveCounselingVerifier: boolean;
+  counselingApptDeskAccount: CounselingAppointmentDeskAccountRecord | null;
+  isActiveCounselingApptDesk: boolean;
   subdivisionAccount: SubdivisionAccountRecord | null;
   isActiveSubdivisionUser: boolean;
   portalConfig: PortalConfig;
@@ -158,6 +172,7 @@ interface FirebaseContextValue {
   signInAsJudge: (loginId: string, password: string) => Promise<JudgeSignInResult>;
   signInAsReportingOfficer: (loginId: string, password: string) => Promise<ReportingSignInResult>;
   signInAsCounselingVerifier: (loginId: string, password: string) => Promise<CounselingVerifierSignInResult>;
+  signInAsCounselingApptDesk: (loginId: string, password: string) => Promise<CounselingApptDeskSignInResult>;
   signInAsSubdivision: (userId: string, password: string) => Promise<SubdivisionSignInResult>;
   signOutUser: () => Promise<void>;
   refreshRoleAccess: () => Promise<void>;
@@ -179,6 +194,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const [reportingAccount, setReportingAccount] = useState<ReportingAccountRecord | null>(null);
   const [counselingVerifierAccount, setCounselingVerifierAccount] =
     useState<CounselingVerifierAccountRecord | null>(null);
+  const [counselingApptDeskAccount, setCounselingApptDeskAccount] =
+    useState<CounselingAppointmentDeskAccountRecord | null>(null);
   const [subdivisionAccount, setSubdivisionAccount] = useState<SubdivisionAccountRecord | null>(null);
   const [portalConfig, setPortalConfig] = useState<PortalConfig>(() => loadCachedPortalConfig());
   const [configLoadedFromDb, setConfigLoadedFromDb] = useState(false);
@@ -221,6 +238,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       setJudgeAccount(null);
       setReportingAccount(null);
       setCounselingVerifierAccount(null);
+      setCounselingApptDeskAccount(null);
       setSubdivisionAccount(null);
       setRoleLoading(false);
       return;
@@ -230,6 +248,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     const isJudgeAuthEmail = emailLower.endsWith(`@${JUDGE_AUTH_DOMAIN}`);
     const isReportingAuthEmail = emailLower.endsWith(`@${REPORTING_AUTH_DOMAIN}`);
     const isVerifierAuthEmail = emailLower.endsWith(`@${COUNSELING_VERIFIER_AUTH_DOMAIN}`);
+    const isApptDeskAuthEmail = emailLower.endsWith(`@${COUNSELING_APPT_DESK_AUTH_DOMAIN}`);
     const isSubdivisionAuthEmail = emailLower.endsWith(`@${SUBDIVISION_AUTH_DOMAIN}`);
 
     if (isVerifierAuthEmail) {
@@ -240,6 +259,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       setStaffAccess(null);
       setJudgeAccount(null);
       setReportingAccount(null);
+      setCounselingApptDeskAccount(null);
       setSubdivisionAccount(null);
       try {
         const verSnap = await getDoc(doc(db, 'counselingVerifiers', currentUser.uid));
@@ -256,7 +276,33 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    if (isApptDeskAuthEmail) {
+      setRoleLoading(true);
+      setIsPrimaryAdmin(false);
+      setIsSiOfficial(false);
+      setIsAdmin(false);
+      setStaffAccess(null);
+      setJudgeAccount(null);
+      setReportingAccount(null);
+      setCounselingVerifierAccount(null);
+      setSubdivisionAccount(null);
+      try {
+        const apptSnap = await getDoc(doc(db, 'counselingAppointmentDesks', currentUser.uid));
+        if (apptSnap.exists()) {
+          const data = apptSnap.data() as CounselingAppointmentDeskAccountRecord;
+          setCounselingApptDeskAccount(data.active ? data : null);
+        } else {
+          setCounselingApptDeskAccount(null);
+        }
+      } catch {
+        setCounselingApptDeskAccount(null);
+      }
+      setRoleLoading(false);
+      return;
+    }
+
     setCounselingVerifierAccount(null);
+    setCounselingApptDeskAccount(null);
 
     if (isJudgeAuthEmail) {
       setRoleLoading(true);
@@ -1325,6 +1371,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       setJudgeAccount(null);
       setReportingAccount(null);
       setSubdivisionAccount(null);
+      setCounselingApptDeskAccount(null);
       setCounselingVerifierAccount(record);
       setRoleLoading(false);
       return { ok: true, account: record };
@@ -1349,6 +1396,81 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       return {
         ok: false,
         message: err instanceof Error ? err.message : 'Unable to sign in to Verification Desk.',
+      };
+    }
+  };
+
+  const signInAsCounselingApptDesk = async (
+    loginId: string,
+    password: string
+  ): Promise<CounselingApptDeskSignInResult> => {
+    setAuthError(null);
+    const cleanId = normalizeApptDeskLoginId(loginId);
+    if (!isValidApptDeskLoginId(cleanId)) {
+      return {
+        ok: false,
+        message: 'Enter a valid Appointment Desk Login ID (3–32 letters, numbers, dots, hyphens, or underscores).',
+      };
+    }
+    if (!password || password.length < 6) {
+      return {
+        ok: false,
+        message: 'Enter your assigned password (at least 6 characters).',
+      };
+    }
+
+    try {
+      const cred = await signInWithEmailAndPassword(auth, apptDeskLoginIdToAuthEmail(cleanId), password);
+      const apptSnap = await getDoc(doc(db, 'counselingAppointmentDesks', cred.user.uid));
+      if (!apptSnap.exists()) {
+        await signOut(auth);
+        return {
+          ok: false,
+          message: 'This login is not registered as an active Appointment Desk account. Contact the Admin.',
+        };
+      }
+      const record = apptSnap.data() as CounselingAppointmentDeskAccountRecord;
+      if (!record.active) {
+        await signOut(auth);
+        return {
+          ok: false,
+          message: 'Your Appointment Desk login has been deactivated by the Admin.',
+        };
+      }
+      setUser(cred.user);
+      setAuthReady(true);
+      setIsAdmin(false);
+      setIsPrimaryAdmin(false);
+      setIsSiOfficial(false);
+      setStaffAccess(null);
+      setJudgeAccount(null);
+      setReportingAccount(null);
+      setSubdivisionAccount(null);
+      setCounselingVerifierAccount(null);
+      setCounselingApptDeskAccount(record);
+      setRoleLoading(false);
+      return { ok: true, account: record };
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/too-many-requests') {
+        return {
+          ok: false,
+          message: 'Too many failed login attempts. Please wait a few minutes and try again.',
+        };
+      }
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
+        return {
+          ok: false,
+          message: 'Invalid Appointment Desk Login ID or password. Check the credentials issued by Admin.',
+        };
+      }
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : 'Unable to sign in to Appointment Desk.',
       };
     }
   };
@@ -1474,6 +1596,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         isActiveReportingOfficer: Boolean(reportingAccount?.active),
         counselingVerifierAccount,
         isActiveCounselingVerifier: Boolean(counselingVerifierAccount?.active),
+        counselingApptDeskAccount,
+        isActiveCounselingApptDesk: Boolean(counselingApptDeskAccount?.active),
         subdivisionAccount,
         isActiveSubdivisionUser: Boolean(subdivisionAccount && subdivisionAccount.active !== false),
         portalConfig,
@@ -1499,6 +1623,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         signInAsJudge,
         signInAsReportingOfficer,
         signInAsCounselingVerifier,
+        signInAsCounselingApptDesk,
         signInAsSubdivision,
         signOutUser,
         refreshRoleAccess,

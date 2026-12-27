@@ -896,6 +896,24 @@
       },
       "required": ["uid", "loginId", "authEmail", "authorityName", "designation", "deskLabel", "active", "createdByEmail", "createdAt", "updatedAt"]
     },
+    "CounselingAppointmentDeskAccount": {
+      "title": "CounselingAppointmentDeskAccount",
+      "description": "Admin-managed Appointment Desk officer account for Special Education Teacher counseling (allots schools, enters Memo No./Date, issues Appointment Letters).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "loginId": { "type": "string", "maxLength": 32 },
+        "authEmail": { "type": "string", "maxLength": 120 },
+        "officerName": { "type": "string", "maxLength": 120 },
+        "designation": { "type": "string", "maxLength": 120 },
+        "deskLabel": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "createdByEmail": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "loginId", "authEmail", "officerName", "designation", "deskLabel", "active", "createdByEmail", "createdAt", "updatedAt"]
+    },
     "CounselingCandidate": {
       "title": "CounselingCandidate",
       "description": "Full candidate record including Verification & Option Sheet particulars (Sl. No. 1–9) and PII — strictly restricted to Admin and active Verification Desk officers.",
@@ -1006,6 +1024,8 @@
         "tvSchoolsPerSet": { "type": "integer" },
         "tvSetSeconds": { "type": "integer" },
         "lastEvent": { "type": "object" },
+        "forwardedAlert": { "type": "object" },
+        "appointmentCelebration": { "type": "object" },
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["seeded", "updatedAt"]
@@ -1026,6 +1046,72 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "title", "imageDataUrl", "order", "active", "uploadedByEmail", "createdAt", "updatedAt"]
+    },
+    "CounselingAuditLog": {
+      "title": "CounselingAuditLog",
+      "description": "Immutable, append-only audit trail entry recording every action taken by Verification Desk, Appointment Desk, and Admin during the counseling procedure.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 100 },
+        "desk": { "type": "string", "enum": ["verification", "appointment", "admin"] },
+        "action": {
+          "type": "string",
+          "enum": [
+            "verify_save",
+            "verify_forward",
+            "call_candidate",
+            "allot_school",
+            "issue_letter",
+            "save_letter_draft",
+            "mark_absent",
+            "mark_hold",
+            "undo_reassign",
+            "clear_candidate",
+            "clear_all_reset",
+            "start_counseling",
+            "pause_counseling",
+            "tv_settings",
+            "cloud_sync",
+            "school_csv_import",
+            "print_sheet",
+            "print_letter"
+          ]
+        },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRoleLabel": { "type": "string", "maxLength": 80 },
+        "actorDeskLabel": { "type": "string", "maxLength": 120 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 240 },
+        "details": { "type": "string", "maxLength": 1500 },
+        "steps": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 12
+        },
+        "candidateSl": { "type": "number" },
+        "candidateName": { "type": "string", "maxLength": 120 },
+        "candidateReg": { "type": "string", "maxLength": 40 },
+        "schoolUdise": { "type": "string", "maxLength": 40 },
+        "schoolName": { "type": "string", "maxLength": 200 },
+        "schoolCircle": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "createdAtServer": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "desk",
+        "action",
+        "actorUid",
+        "actorName",
+        "actorRoleLabel",
+        "actorDeskLabel",
+        "actorEmail",
+        "summary",
+        "details",
+        "createdAt",
+        "createdAtServer"
+      ]
     }
   },
   "firestore": {
@@ -1189,6 +1275,10 @@
       "schema": { "$ref": "#/entities/CounselingVerifierAccount" },
       "description": "Admin-managed Verification Desk officer accounts for Special Education Teacher counseling (Admin manages; verifier reads own record)."
     },
+    "/counselingAppointmentDesks/{officerUid}": {
+      "schema": { "$ref": "#/entities/CounselingAppointmentDeskAccount" },
+      "description": "Admin-managed Appointment Desk officer accounts for Special Education Teacher counseling (Admin manages; officer reads own record)."
+    },
     "/counselingCandidates/{candidateId}": {
       "schema": { "$ref": "#/entities/CounselingCandidate" },
       "description": "Private candidate verification & counseling records containing contact/address/DOB/guardian PII (Admin & active Verification Desk officers only)."
@@ -1208,6 +1298,10 @@
     "/counselingBanners/{bannerId}": {
       "schema": { "$ref": "#/entities/CounselingBanner" },
       "description": "Publicly readable pre-counseling standby banners displayed on TV and public view until Admin starts counseling (Admin-only write)."
+    },
+    "/counselingAuditTrail/{logId}": {
+      "schema": { "$ref": "#/entities/CounselingAuditLog" },
+      "description": "Immutable append-only audit trail recording every counseling action by Verification Desk, Appointment Desk, and Admin (Admin-only read/list; authenticated desks create scoped entries; no update/delete)."
     }
   }
 }

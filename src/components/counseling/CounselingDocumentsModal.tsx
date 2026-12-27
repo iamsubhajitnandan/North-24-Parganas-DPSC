@@ -37,6 +37,25 @@ function formatRelationWords(rel?: CounselingCandidate['relationType'], gender?:
 }
 
 const DPSC_LETTERHEAD_HEADER_SRC = '/assets/aistudio/dpsc_letterhead_header.png';
+export const APPOINTMENT_MEMO_PREFIX = 'APPT/SPTR-2025/';
+
+function getMemoSuffix(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.toUpperCase().startsWith(APPOINTMENT_MEMO_PREFIX)) {
+    return trimmed.slice(APPOINTMENT_MEMO_PREFIX.length).replace(/^\/+/, '');
+  }
+  return trimmed.replace(/^\/+/, '');
+}
+
+function buildFullMemo(rawSuffix: string): string {
+  const cleanSuffix = rawSuffix.trim().replace(/^\/+/, '');
+  if (!cleanSuffix) return '';
+  if (cleanSuffix.toUpperCase().startsWith(APPOINTMENT_MEMO_PREFIX)) {
+    return `${APPOINTMENT_MEMO_PREFIX}${cleanSuffix.slice(APPOINTMENT_MEMO_PREFIX.length).replace(/^\/+/, '')}`;
+  }
+  return `${APPOINTMENT_MEMO_PREFIX}${cleanSuffix}`;
+}
 
 function sanitizeEditableHtml(rawHtml: string): string {
   if (typeof window === 'undefined' || !rawHtml) return '';
@@ -394,6 +413,317 @@ function VerificationAndOptionSheet({
   );
 }
 
+function CandidateSelfVerificationSheet({
+  candidate,
+  isBatchPage = false,
+}: {
+  candidate: CounselingCandidate;
+  isBatchPage?: boolean;
+}) {
+  const qualRows: Array<{ label: string; key: keyof CounselingCandidate['qualifications'] }> = [
+    { label: 'A) Madhyamik', key: 'madhyamik' },
+    { label: 'B) Higher secondary', key: 'hs' },
+    { label: 'C) Graduation', key: 'graduation' },
+    { label: 'D) Training', key: 'training' },
+  ];
+
+  const guardianLine = candidate.guardianName
+    ? `${candidate.relationType || ''} ${candidate.guardianName}`.trim()
+    : '';
+
+  return (
+    <div
+      className={`bg-white text-black font-serif leading-relaxed px-5 sm:px-8 py-4 sm:py-6 print:px-[4mm] print:py-[3mm] print:w-full print:min-h-[282mm] flex flex-col justify-between ${
+        isBatchPage ? 'batch-sheet-page' : ''
+      }`}
+    >
+      <div>
+        {/* Official DPSC Letterhead (no Memo No. / Date) */}
+        <DpscLetterheadHeader showMemoRow={false} />
+
+        {/* Sheet Title & WBBPE Memo Line */}
+        <div className="text-center space-y-1.5 mt-2 mb-5 print:mt-2 print:mb-4">
+          <p className="text-[16px] print:text-[13pt] font-bold uppercase tracking-wide underline underline-offset-4">
+            CANDIDATE SELF VERIFICATION SHEET
+          </p>
+          <p className="text-[12px] print:text-[9.5pt] leading-snug max-w-2xl mx-auto">
+            Appointment: {EVENT_META.wbbpeMemoLine}
+          </p>
+          <p className="text-[11px] print:text-[8.8pt] font-sans font-semibold text-slate-800 pt-0.5">
+            Sl No.: <span className="font-mono font-bold">{String(candidate.sl).padStart(2, '0')}</span>
+            {' · '}
+            Registration No.: <span className="font-mono font-bold">{candidate.reg}</span>
+          </p>
+        </div>
+
+        {/* Sl. No. 1 to 9 Candidate Details Table */}
+        <table className="w-full border-collapse border border-black text-[13px] print:text-[10.2pt] print:leading-[1.35]">
+          <tbody>
+            <tr>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px] text-center font-semibold w-[6%]">1</td>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px] w-[30%]">Name of Candidate:-</td>
+              <td className="border border-black px-3 py-2.5 print:py-[7px] print:px-[10px] font-sans font-bold uppercase text-[13.5px] print:text-[10.8pt]" colSpan={3}>
+                {candidate.name}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px] text-center font-semibold">2</td>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px]">S/o, D/o, W/o :-</td>
+              <td className="border border-black px-3 py-2.5 print:py-[7px] print:px-[10px] font-sans font-semibold uppercase" colSpan={3}>
+                {guardianLine || '\u00A0'}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px] text-center font-semibold">3</td>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px]">Address (With PIN Code):-</td>
+              <td className="border border-black px-3 py-2.5 print:py-[7px] print:px-[10px] font-sans text-[12px] print:text-[9.6pt]" colSpan={3}>
+                {candidate.address || '\u00A0'}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px] text-center font-semibold">4</td>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px]">Contact No.:-</td>
+              <td className="border border-black px-3 py-2.5 print:py-[7px] print:px-[10px] font-sans font-semibold tabular-nums" colSpan={3}>
+                {candidate.contactNo || '\u00A0'}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px] text-center font-semibold">5</td>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px]">e-mail address:-</td>
+              <td className="border border-black px-3 py-2.5 print:py-[7px] print:px-[10px] font-sans text-[12px] print:text-[9.6pt]" colSpan={3}>
+                {candidate.email || '\u00A0'}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px] text-center font-semibold">6</td>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px]">TET Roll No.:-</td>
+              <td className="border border-black px-3 py-2.5 print:py-[7px] print:px-[10px] font-sans font-bold tabular-nums w-[26%]">
+                {candidate.roll}
+              </td>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px] w-[26%]">
+                State Wide Merit Position:
+              </td>
+              <td className="border border-black px-3 py-2.5 print:py-[7px] print:px-[8px] font-sans font-bold tabular-nums text-center w-[12%]">
+                {candidate.rank}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px] text-center font-semibold">7</td>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px]">Date of Birth</td>
+              <td className="border border-black px-3 py-2.5 print:py-[7px] print:px-[10px] font-sans font-semibold tabular-nums" colSpan={3}>
+                {candidate.dob || '\u00A0'}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px] text-center font-semibold">8</td>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px]">Category :-</td>
+              <td className="border border-black px-3 py-2.5 print:py-[7px] print:px-[10px] font-sans font-bold uppercase" colSpan={3}>
+                {candidate.caste}
+                {candidate.pwbd === 'YES' ? ' (PwBD)' : ''}
+                {candidate.ews === 'YES' ? ' (EWS)' : ''}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px] text-center font-semibold align-top">9</td>
+              <td className="border border-black px-2.5 py-2.5 print:py-[7px] print:px-[8px]" colSpan={4}>
+                Educational Qualification (Marks obtained/Total Marks):-
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        {/* Educational Qualification Marks Table */}
+        <table className="w-[88%] border-collapse border-x border-b border-black text-[12.5px] print:text-[9.8pt] print:leading-[1.3] -mt-[1px]">
+          <thead>
+            <tr>
+              <th className="border border-black px-3 py-2 print:py-[6px] text-left font-bold w-[38%]">Examination</th>
+              <th className="border border-black px-3 py-2 print:py-[6px] text-center font-bold w-[22%]">Marks Obtained</th>
+              <th className="border border-black px-3 py-2 print:py-[6px] text-center font-bold w-[20%]">Full Marks</th>
+              <th className="border border-black px-3 py-2 print:py-[6px] text-center font-bold w-[20%]">% Scored</th>
+            </tr>
+          </thead>
+          <tbody>
+            {qualRows.map((row) => {
+              const q = candidate.qualifications[row.key];
+              return (
+                <tr key={row.key}>
+                  <td className="border border-black px-3 py-2.5 print:py-[7px]">{row.label}</td>
+                  <td className="border border-black px-3 py-2.5 print:py-[7px] text-center font-sans font-semibold tabular-nums">
+                    {q.marksObtained || '\u00A0'}
+                  </td>
+                  <td className="border border-black px-3 py-2.5 print:py-[7px] text-center font-sans font-semibold tabular-nums">
+                    {q.fullMarks || '\u00A0'}
+                  </td>
+                  <td className="border border-black px-3 py-2.5 print:py-[7px] text-center font-sans font-bold tabular-nums">
+                    {q.percent ? `${q.percent}%` : '\u00A0'}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+
+        {/* Self Declaration */}
+        <p className="mt-7 print:mt-6 text-[13px] print:text-[10.2pt] leading-relaxed text-justify">
+          I hereby declare that the particulars stated above in Sl. No. 1 to 9 are true, complete and correct
+          to the best of my knowledge and belief, and have been verified by me with my original testimonials
+          and documents. I understand that if any discrepancy is detected at any stage, my candidature/appointment
+          shall be liable to cancellation.
+        </p>
+      </div>
+
+      {/* ONLY Signature of the Candidate */}
+      <div className="pt-16 print:pt-14 pb-4 flex justify-end px-4">
+        <div className="w-80 text-center">
+          <div className="border-t border-black pt-1.5 text-[13px] print:text-[10.4pt] font-bold">
+            Full Signature of Candidate with Date
+          </div>
+          <p className="text-[11px] print:text-[8.8pt] font-sans text-slate-700 mt-1">
+            Name: <span className="font-bold uppercase">{candidate.name}</span>
+          </p>
+          <p className="text-[10.5px] print:text-[8.5pt] font-sans text-slate-600">
+            Sl No. {String(candidate.sl).padStart(2, '0')} · TET Roll: {candidate.roll}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function SelfVerificationPrintModal({
+  open,
+  candidates,
+  title,
+  onClose,
+}: {
+  open: boolean;
+  candidates: CounselingCandidate[];
+  title?: string;
+  onClose: () => void;
+}) {
+  if (!open || candidates.length === 0) return null;
+
+  const isBatch = candidates.length > 1;
+  const ordered = [...candidates].sort((a, b) => a.sl - b.sl);
+
+  const handlePrint = () => {
+    window.setTimeout(() => {
+      window.print();
+    }, 80);
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Candidate Self Verification Sheet Print Preview"
+      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs overflow-y-auto p-3 sm:p-6 flex flex-col items-center"
+    >
+      <style>{`
+        @media print {
+          html, body {
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 210mm !important;
+            height: auto !important;
+            background: #ffffff !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
+          body > *:not(#counseling-batch-print-portal) {
+            display: none !important;
+          }
+          #counseling-batch-print-portal, #counseling-batch-print-portal * {
+            box-sizing: border-box !important;
+          }
+          #counseling-batch-print-portal {
+            display: block !important;
+            position: static !important;
+            width: 100% !important;
+            max-width: 198mm !important;
+            margin: 0 auto !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+          }
+          #counseling-batch-print-portal .batch-sheet-page {
+            page-break-after: always !important;
+            break-after: page !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+          }
+          #counseling-batch-print-portal .batch-sheet-page:last-child {
+            page-break-after: auto !important;
+            break-after: auto !important;
+          }
+          @page {
+            size: A4 portrait;
+            margin: 4mm 6mm;
+          }
+        }
+      `}</style>
+
+      <div className="w-full max-w-4xl bg-slate-100 rounded-2xl border border-slate-300 shadow-2xl overflow-hidden my-auto">
+        <div className="bg-slate-950 text-white px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b-2 border-orange-600">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+              {isBatch
+                ? `Batch PDF · ${ordered.length} A4 Pages (1 Candidate per Page)`
+                : `Pre-Verification Print · Sl No. ${String(ordered[0].sl).padStart(2, '0')}`}
+            </p>
+            <h3 className="text-sm sm:text-base font-extrabold truncate">
+              {title || (isBatch ? `All ${ordered.length} Candidate Self Verification Sheets` : `Candidate Self Verification Sheet — ${ordered[0].name}`)}
+            </h3>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer transition-colors"
+            >
+              <Printer className="size-4" />
+              {isBatch ? `Print / Save PDF (${ordered.length} Pages)` : 'Print Sheet (A4)'}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close self verification print modal"
+              className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="p-3 sm:p-5 overflow-y-auto max-h-[80vh] space-y-6">
+          {ordered.map((cand) => (
+            <div
+              key={cand.sl}
+              className="bg-white shadow-sm rounded-lg border border-slate-300 mx-auto max-w-[210mm] overflow-hidden"
+            >
+              <CandidateSelfVerificationSheet candidate={cand} />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <div id="counseling-batch-print-portal" className="hidden">
+            {ordered.map((cand) => (
+              <CandidateSelfVerificationSheet
+                key={cand.sl}
+                candidate={cand}
+                isBatchPage={isBatch}
+              />
+            ))}
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+}
+
 function AppointmentLetterDefaultBody({
   candidate,
   school,
@@ -408,6 +738,7 @@ function AppointmentLetterDefaultBody({
   const honorific = candidate.gender === 'MALE' ? 'Sri' : 'Smt.';
   const relationPhrase = formatRelationWords(candidate.relationType, candidate.gender);
   const guardianName = candidate.guardianName || '______________________';
+  const candidateAddress = (candidate.address || '').trim().replace(/\.+$/, '');
 
   return (
     <div className="space-y-4 print:space-y-3">
@@ -416,7 +747,7 @@ function AppointmentLetterDefaultBody({
         OFFICE MEMORANDUM
       </h3>
 
-      {/* Body Paragraph 1 — exact wording from uploaded PDF */}
+      {/* Body Paragraph 1 */}
       <p className="text-justify leading-[1.72] print:leading-[1.48]">
         In terms of the West Bengal Primary School Special Education Teachers Recruitment Rules, 2025,
         framed under the provisions of the West Bengal Primary Education Act, 1973,{' '}
@@ -424,14 +755,14 @@ function AppointmentLetterDefaultBody({
         <strong>{guardianName}</strong>, duly recommended by the West Bengal Board of Primary Education
         (vide Memo No. {EVENT_META.wbbpeMemoShort}) under <strong>{candidate.caste}</strong> category as
         trained candidate is hereby appointed to the post of Special Education Teacher of{' '}
-        <strong>{school.name}</strong> Primary/ Junior Basic School under{' '}
+        <strong>{school.name}</strong> under{' '}
         <strong>{school.circle}</strong> Circle in the Scale of Pay Rs. 7,100/- - 37,600/- (PB-3) + Grade
         Pay Rs. 3,600/- under ROPA 2009, corresponding to the revised Pay under ROPA 2019 in the Pay Level
         – 9 and Cell – 1 plus usual allowance as admissible under Rules with effect from the date of which
         he/ she joins the post.
       </p>
 
-      {/* Body Paragraph 2 — exact wording from uploaded PDF */}
+      {/* Body Paragraph 2 */}
       <p className="text-justify leading-[1.72] print:leading-[1.48]">
         The appointment letter will be treated as cancelled automatically if he/ she fails to join the
         post within 15 working days from the date of issue of this Memo. This appointment letter also be
@@ -440,11 +771,10 @@ function AppointmentLetterDefaultBody({
         etc. relating to such appointment.
       </p>
 
-      {/* Signature 1 */}
-      <div className="flex justify-end pt-7 print:pt-6 pr-2">
+      {/* Signature 1 (Sd/- removed per DPSC request) */}
+      <div className="flex justify-end pt-11 print:pt-10 pr-2">
         <div className="text-center w-80 space-y-0.5 text-[13.5px] print:text-[10.2pt]">
-          <p>Sd/-</p>
-          <p className="font-bold pt-2 print:pt-1.5">Chairman</p>
+          <p className="font-bold">Chairman</p>
           <p className="font-bold leading-snug">North 24 Parganas District Primary School Council</p>
         </div>
       </div>
@@ -461,7 +791,7 @@ function AppointmentLetterDefaultBody({
         </p>
       </div>
 
-      {/* Copy Forwarded 1 to 7 — exact wording from uploaded PDF */}
+      {/* Copy Forwarded 1 to 7 */}
       <div className="space-y-2 print:space-y-1.5 text-[13px] print:text-[9.6pt] leading-[1.58] print:leading-[1.38]">
         <p>Copy forwarded for information and necessary action to:-</p>
         <ol className="list-decimal pl-6 space-y-1.5 print:space-y-[4px] text-justify">
@@ -485,10 +815,11 @@ function AppointmentLetterDefaultBody({
             Certificate alongwith the said bill.
           </li>
           <li>
-            The H.T./ TIC, <strong>{school.name}</strong> Primary/ Junior Basic School.
+            The H.T./ TIC, <strong>{school.name}</strong>.
           </li>
           <li>
-            <strong>{honorific} {candidate.name}</strong>. He/ She is instructed to join the post as
+            <strong>{honorific} {candidate.name}</strong>
+            {candidateAddress ? `, ${candidateAddress}` : ''}. He/ She is instructed to join the post as
             per order above within 15 working days from the date of issue of this memo and to submit his/
             her joining report to the Sub-Inspector of Schools of the Circle concerned through proper
             channel.
@@ -627,7 +958,7 @@ export function CounselingDocumentsModal({
 
     setActiveTab(initialTab === 'letter' && canOpenLetter && !forceBlankOptionSection ? 'letter' : 'form');
     if (!isSameCandidate) {
-      setMemoNo(candidate.appointmentMemoNo || '');
+      setMemoNo(getMemoSuffix(candidate.appointmentMemoNo));
       setLetterDate(candidate.appointmentDate || EVENT_META.counselingDateDot);
       setMemoError('');
       setSavedNotice(false);
@@ -683,12 +1014,14 @@ export function CounselingDocumentsModal({
     }
   };
 
+  const fullMemoNo = buildFullMemo(memoNo);
+
   const handleSaveLetterMeta = async (markIssued: boolean): Promise<boolean> => {
     if (!onSaveAppointmentDetails) return true;
-    const trimmedMemo = memoNo.trim();
+    const trimmedMemo = fullMemoNo;
     const trimmedDate = letterDate.trim();
     if (!trimmedMemo) {
-      setMemoError('Please enter the official Memo No. before saving or printing the Appointment Letter.');
+      setMemoError(`Please enter the memo serial/number after ${APPOINTMENT_MEMO_PREFIX} before saving or printing.`);
       return false;
     }
     if (!trimmedDate) {
@@ -863,18 +1196,27 @@ export function CounselingDocumentsModal({
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
               <div className="sm:col-span-6">
                 <label className="block text-[11px] font-bold uppercase tracking-wide text-amber-950 mb-1">
-                  Office Memorandum / Appointment Memo No. *
+                  Appointment Memo No. * <span className="font-normal normal-case text-amber-800">(Prefix auto-added)</span>
                 </label>
-                <input
-                  type="text"
-                  value={memoNo}
-                  onChange={(e) => {
-                    setMemoNo(e.target.value);
-                    setMemoError('');
-                  }}
-                  placeholder={`e.g. 8001(${candidate.sl})/Apptt./DPSC-N24P`}
-                  className="w-full px-3 py-2 rounded-lg border border-amber-400 bg-white focus:border-orange-600 focus:outline-none font-mono text-xs sm:text-sm font-bold text-slate-950"
-                />
+                <div className="flex items-stretch rounded-lg border border-amber-400 bg-white overflow-hidden focus-within:border-orange-600">
+                  <span className="inline-flex items-center px-2.5 bg-amber-100 border-r border-amber-300 font-mono text-xs sm:text-sm font-extrabold text-amber-950 whitespace-nowrap select-none">
+                    {APPOINTMENT_MEMO_PREFIX}
+                  </span>
+                  <input
+                    type="text"
+                    value={memoNo}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const stripped = val.toUpperCase().startsWith(APPOINTMENT_MEMO_PREFIX)
+                        ? val.slice(APPOINTMENT_MEMO_PREFIX.length)
+                        : val;
+                      setMemoNo(stripped.replace(/^\/+/, ''));
+                      setMemoError('');
+                    }}
+                    placeholder={`e.g. ${String(candidate.sl).padStart(3, '0')}`}
+                    className="flex-1 min-w-0 px-2.5 py-2 bg-white focus:outline-none font-mono text-xs sm:text-sm font-bold text-slate-950"
+                  />
+                </div>
               </div>
               <div className="sm:col-span-3">
                 <label className="block text-[11px] font-bold uppercase tracking-wide text-amber-950 mb-1">
@@ -1055,7 +1397,7 @@ export function CounselingDocumentsModal({
               <OfficeMemorandumAppointmentLetter
                 candidate={candidate}
                 school={school}
-                memoNo={memoNo}
+                memoNo={fullMemoNo || `${APPOINTMENT_MEMO_PREFIX}______`}
                 letterDate={letterDate}
                 customHtml={customLetterHtml}
                 isEditing={isEditingLetter}
@@ -1082,7 +1424,7 @@ export function CounselingDocumentsModal({
               <OfficeMemorandumAppointmentLetter
                 candidate={candidate}
                 school={school}
-                memoNo={memoNo}
+                memoNo={fullMemoNo || `${APPOINTMENT_MEMO_PREFIX}______`}
                 letterDate={letterDate}
                 customHtml={customLetterHtml}
               />

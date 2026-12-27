@@ -56,6 +56,8 @@ export function VerificationDeskPanel({
   isAdmin,
   saving,
   onSaveVerification,
+  onPrintSelfVerification,
+  onPrintAllSelfVerifications,
 }: {
   candidates: CounselingCandidate[];
   selectedSl: number;
@@ -65,6 +67,8 @@ export function VerificationDeskPanel({
   isAdmin: boolean;
   saving: boolean;
   onSaveVerification: (payload: VerificationSavePayload) => Promise<boolean>;
+  onPrintSelfVerification?: (candidate: CounselingCandidate) => void;
+  onPrintAllSelfVerifications?: () => void;
 }) {
   const [queueFilter, setQueueFilter] = useState<'all' | 'pending' | 'verified'>('all');
   const [search, setSearch] = useState('');
@@ -244,6 +248,17 @@ export function VerificationDeskPanel({
             </div>
           </div>
 
+          {onPrintAllSelfVerifications && (
+            <button
+              type="button"
+              onClick={onPrintAllSelfVerifications}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer transition-colors"
+            >
+              <Printer className="size-4 shrink-0" />
+              Print All {counts.total} Self Verification Sheets (PDF)
+            </button>
+          )}
+
           <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-bold">
             {(
               [
@@ -350,16 +365,44 @@ export function VerificationDeskPanel({
                   Reg: {selectedCandidate.reg} · Score: {selectedCandidate.score.toFixed(3)} · PwBD: {selectedCandidate.pwbd} · EWS: {selectedCandidate.ews}
                 </p>
               </div>
-              {selectedCandidate.forwardedToCounseling ? (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-extrabold">
-                  <CheckCircle2 className="size-4" />
-                  Forwarded to Appointment Desk
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-100 border border-amber-400 text-amber-950 text-xs font-extrabold">
-                  Pending Verification
-                </span>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {onPrintSelfVerification && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const parsedRank = Number.parseInt(rankStr.trim(), 10);
+                      onPrintSelfVerification({
+                        ...selectedCandidate,
+                        name: name.trim().toUpperCase() || selectedCandidate.name,
+                        relationType,
+                        guardianName: guardianName.trim().toUpperCase(),
+                        address: address.trim(),
+                        contactNo: contactNo.trim(),
+                        email: email.trim(),
+                        roll: roll.trim() || selectedCandidate.roll,
+                        rank: Number.isFinite(parsedRank) && parsedRank >= 0 ? parsedRank : selectedCandidate.rank,
+                        dob: dob.trim(),
+                        caste: caste.trim().toUpperCase() || selectedCandidate.caste,
+                        qualifications,
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-xs font-extrabold cursor-pointer transition-colors"
+                  >
+                    <Printer className="size-3.5" />
+                    Print Before Verification
+                  </button>
+                )}
+                {selectedCandidate.forwardedToCounseling ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-extrabold">
+                    <CheckCircle2 className="size-4" />
+                    Forwarded to Appointment Desk
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-100 border border-amber-400 text-amber-950 text-xs font-extrabold">
+                    Pending Verification
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="p-4 sm:p-6 space-y-5">
@@ -644,7 +687,7 @@ export function VerificationDeskPanel({
                 </button>
               </div>
               <p className="text-[11px] text-slate-600">
-                Print Step 2 keeps the <strong>TO BE FILLED BY THE CANDIDATE</strong> section blank for handwriting. After the candidate writes and submits the form, click <strong>3. Forward to Appointment Desk</strong> to send them to Admin for school allotment &amp; Appointment Letter Memo No. / Date entry.
+                Use <strong>Print Before Verification</strong> anytime to print the Candidate Self Verification Sheet (only candidate details &amp; candidate signature) before checking documents. Print Step 2 keeps the <strong>TO BE FILLED BY THE CANDIDATE</strong> section blank for handwriting.
               </p>
             </div>
           </>

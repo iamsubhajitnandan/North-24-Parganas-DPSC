@@ -23,6 +23,7 @@ import {
   Pause,
   PauseCircle,
   Play,
+  Printer,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -54,6 +55,7 @@ import {
 import { CounselingTvScreen } from '../components/counseling/CounselingTvScreen';
 import {
   CounselingDocumentsModal,
+  SelfVerificationPrintModal,
   type CounselingDocTab,
 } from '../components/counseling/CounselingDocumentsModal';
 import {
@@ -252,6 +254,13 @@ export function CounselingPage({
     overrideCandidate?: CounselingCandidate | null;
     forceBlankOption?: boolean;
   }>({ open: false, tab: 'form', candidateSl: null, overrideCandidate: null, forceBlankOption: false });
+
+  // Candidate Self Verification Sheet Print Modal (single pre-verification OR all 29 batch PDF)
+  const [selfVerifyModal, setSelfVerifyModal] = useState<{
+    open: boolean;
+    candidates: CounselingCandidate[];
+    title?: string;
+  }>({ open: false, candidates: [] });
 
   // BroadcastChannel ref
   const channelRef = useRef<BroadcastChannel | null>(null);
@@ -2477,6 +2486,20 @@ export function CounselingPage({
             isAdmin={canManage}
             saving={savingVerification}
             onSaveVerification={handleSaveVerification}
+            onPrintSelfVerification={(cand) =>
+              setSelfVerifyModal({
+                open: true,
+                candidates: [cand],
+                title: `Candidate Self Verification Sheet — Sl No. ${String(cand.sl).padStart(2, '0')} (${cand.name})`,
+              })
+            }
+            onPrintAllSelfVerifications={() =>
+              setSelfVerifyModal({
+                open: true,
+                candidates: state.candidates,
+                title: `All ${state.candidates.length} Candidate Self Verification Sheets (Print-Ready PDF)`,
+              })
+            }
           />
         )}
 
@@ -2498,13 +2521,29 @@ export function CounselingPage({
                       Candidates forwarded after verification &amp; manual option submission appear here live. Assign school if pending, enter Memo No. &amp; Date, and print the Appointment Letter.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveWorkspaceTab('verification')}
-                    className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/30 text-xs font-bold cursor-pointer"
-                  >
-                    Open Verification Desk
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelfVerifyModal({
+                          open: true,
+                          candidates: state.candidates,
+                          title: `All ${state.candidates.length} Candidate Self Verification Sheets (Print-Ready PDF)`,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer transition-colors"
+                    >
+                      <Printer className="size-3.5" />
+                      All {state.candidates.length} Self Verification PDF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveWorkspaceTab('verification')}
+                      className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/30 text-xs font-bold cursor-pointer"
+                    >
+                      Open Verification Desk
+                    </button>
+                  </div>
                 </div>
 
                 {forwardedCandidates.length === 0 ? (
@@ -3639,6 +3678,16 @@ export function CounselingPage({
             })
           }
           onSaveAppointmentDetails={handleSaveAppointmentDetails}
+        />
+      )}
+
+      {/* Candidate Self Verification Sheet Print Modal (Single Pre-Verification & All 29 Batch PDF) */}
+      {(canManage || isVerifier) && (
+        <SelfVerificationPrintModal
+          open={selfVerifyModal.open}
+          candidates={selfVerifyModal.candidates}
+          title={selfVerifyModal.title}
+          onClose={() => setSelfVerifyModal({ open: false, candidates: [] })}
         />
       )}
 

@@ -220,12 +220,18 @@ export function CounselingPage({
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const adminControlsRef = useRef<HTMLElement | null>(null);
 
-  // Vacancy Board filters
+  // Vacancy Board filters & smooth auto-scroll
   const [vacancySearch, setVacancySearch] = useState('');
   const [blockFilter, setBlockFilter] = useState('ALL');
   const [circleFilter, setCircleFilter] = useState('ALL');
   const [circleLetterFilter, setCircleLetterFilter] = useState('ALL');
   const [vacancyStatusFilter, setVacancyStatusFilter] = useState<'all' | 'available' | 'blocked'>('all');
+  const [schoolAutoScroll, setSchoolAutoScroll] = useState<boolean>(true);
+  const [schoolScrollSpeed, setSchoolScrollSpeed] = useState<'slow' | 'medium' | 'fast'>('slow');
+  const vacancyScrollRef = useRef<HTMLDivElement | null>(null);
+  const vacancyScrollHoverRef = useRef(false);
+  const vacancyScrollAccumRef = useRef(0);
+  const vacancyScrollPauseUntilRef = useRef(0);
 
   // Modals (no window.alert / window.confirm)
   const [resetModalOpen, setResetModalOpen] = useState(false);
@@ -451,6 +457,91 @@ export function CounselingPage({
     document.addEventListener('mousedown', onClickOutside);
     return () => document.removeEventListener('mousedown', onClickOutside);
   }, []);
+
+  // Reset scroll position smoothly to top when vacancy filter changes
+  useEffect(() => {
+    const el = vacancyScrollRef.current;
+    if (el) {
+      el.scrollTop = 0;
+      vacancyScrollAccumRef.current = 0;
+      vacancyScrollPauseUntilRef.current = performance.now() + 1200;
+    }
+  }, [vacancySearch, blockFilter, circleFilter, circleLetterFilter, vacancyStatusFilter]);
+
+  // Smooth top-to-bottom auto-scroll for the Live School Vacancy Board
+  useEffect(() => {
+    const activeBanners = counselingBanners.filter((b) => b.active).length;
+    const isLiveNow = counselingStarted === true || (counselingStarted === null && activeBanners === 0);
+    const bannerShowing = (tvMode || (!canManage && !isVerifier)) && !isLiveNow;
+
+    if (!schoolAutoScroll || bannerShowing) return;
+    if (activeWorkspaceTab !== 'counseling' && !tvMode) return;
+    if (vacancySearch.trim()) return;
+
+    const pxPerSec = schoolScrollSpeed === 'slow' ? 22 : schoolScrollSpeed === 'medium' ? 40 : 66;
+    let rafId = 0;
+    let resetTimer: number | null = null;
+    let lastTs = performance.now();
+    vacancyScrollPauseUntilRef.current = lastTs + 1200;
+
+    const el = vacancyScrollRef.current;
+    if (el) {
+      vacancyScrollAccumRef.current = el.scrollTop;
+    }
+
+    const step = (now: number) => {
+      const container = vacancyScrollRef.current;
+      const dt = Math.min(80, Math.max(0, now - lastTs));
+      lastTs = now;
+
+      if (
+        container &&
+        !vacancyScrollHoverRef.current &&
+        now >= vacancyScrollPauseUntilRef.current &&
+        container.scrollHeight > container.clientHeight + 8
+      ) {
+        const maxScroll = container.scrollHeight - container.clientHeight;
+        // Detect if user manually scrolled/dragged scrollbar
+        if (Math.abs(container.scrollTop - Math.floor(vacancyScrollAccumRef.current)) > 6) {
+          vacancyScrollAccumRef.current = container.scrollTop;
+        }
+        vacancyScrollAccumRef.current += (pxPerSec * dt) / 1000;
+        if (vacancyScrollAccumRef.current >= maxScroll) {
+          container.scrollTop = maxScroll;
+          vacancyScrollAccumRef.current = 0;
+          vacancyScrollPauseUntilRef.current = now + 2600;
+          if (resetTimer !== null) window.clearTimeout(resetTimer);
+          resetTimer = window.setTimeout(() => {
+            if (vacancyScrollRef.current && !vacancyScrollHoverRef.current) {
+              vacancyScrollRef.current.scrollTop = 0;
+              vacancyScrollAccumRef.current = 0;
+            }
+            resetTimer = null;
+          }, 2100);
+        } else {
+          container.scrollTop = Math.floor(vacancyScrollAccumRef.current);
+        }
+      }
+
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (resetTimer !== null) window.clearTimeout(resetTimer);
+    };
+  }, [
+    schoolAutoScroll,
+    schoolScrollSpeed,
+    activeWorkspaceTab,
+    tvMode,
+    vacancySearch,
+    counselingStarted,
+    counselingBanners,
+    canManage,
+    isVerifier,
+  ]);
 
   const commitState = useCallback(
     (
@@ -3193,27 +3284,62 @@ export function CounselingPage({
                 </p>
               </div>
 
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200 self-start sm:self-auto">
-                {(
-                  [
-                    { id: 'all', label: `All (${stats.totalSchools})` },
-                    { id: 'available', label: `Available (${stats.availableSchools})` },
-                    { id: 'blocked', label: `Blocked (${stats.blockedSchools})` },
-                  ] as const
-                ).map((tab) => (
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                {/* Auto-Scroll Top-to-Bottom Controls */}
+                <div className="flex items-center gap-1 p-1 bg-slate-900 rounded-lg border border-slate-800">
                   <button
-                    key={tab.id}
                     type="button"
-                    onClick={() => setVacancyStatusFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
-                      vacancyStatusFilter === tab.id
-                        ? 'bg-orange-600 text-white shadow-xs'
-                        : 'text-slate-700 hover:text-slate-950'
+                    onClick={() => setSchoolAutoScroll((v) => !v)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                      schoolAutoScroll
+                        ? 'bg-emerald-600 text-white'
+                        : 'text-slate-300 hover:text-white'
                     }`}
+                    title="Auto-scroll school names slowly from top to bottom (pauses on hover)"
                   >
-                    {tab.label}
+                    {schoolAutoScroll ? (
+                      <Pause className="size-3.5" />
+                    ) : (
+                      <Play className="size-3.5 fill-current" />
+                    )}
+                    {schoolAutoScroll ? 'Auto-Scroll: On' : 'Auto-Scroll: Off'}
                   </button>
-                ))}
+                  <select
+                    aria-label="School auto-scroll speed"
+                    value={schoolScrollSpeed}
+                    onChange={(e) =>
+                      setSchoolScrollSpeed(e.target.value as 'slow' | 'medium' | 'fast')
+                    }
+                    className="bg-slate-800 text-amber-300 text-xs font-bold rounded-md px-2 py-1.5 border border-slate-700 focus:outline-none cursor-pointer"
+                  >
+                    <option value="slow">Slow</option>
+                    <option value="medium">Medium</option>
+                    <option value="fast">Fast</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+                  {(
+                    [
+                      { id: 'all', label: `All (${stats.totalSchools})` },
+                      { id: 'available', label: `Available (${stats.availableSchools})` },
+                      { id: 'blocked', label: `Blocked (${stats.blockedSchools})` },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setVacancyStatusFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                        vacancyStatusFilter === tab.id
+                          ? 'bg-orange-600 text-white shadow-xs'
+                          : 'text-slate-700 hover:text-slate-950'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -3320,7 +3446,30 @@ export function CounselingPage({
             </div>
           </div>
 
-          <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
+          <div
+            ref={vacancyScrollRef}
+            onMouseEnter={() => {
+              vacancyScrollHoverRef.current = true;
+            }}
+            onMouseLeave={() => {
+              vacancyScrollHoverRef.current = false;
+              if (vacancyScrollRef.current) {
+                vacancyScrollAccumRef.current = vacancyScrollRef.current.scrollTop;
+              }
+            }}
+            onTouchStart={() => {
+              vacancyScrollHoverRef.current = true;
+            }}
+            onTouchEnd={() => {
+              window.setTimeout(() => {
+                vacancyScrollHoverRef.current = false;
+                if (vacancyScrollRef.current) {
+                  vacancyScrollAccumRef.current = vacancyScrollRef.current.scrollTop;
+                }
+              }, 1500);
+            }}
+            className="overflow-x-auto max-h-[540px] overflow-y-auto"
+          >
             <table className="w-full text-left border-collapse">
               <thead className="bg-slate-900 text-white text-xs sticky top-0 z-10">
                 <tr>

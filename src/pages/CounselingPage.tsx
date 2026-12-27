@@ -51,6 +51,7 @@ import {
   PreCounselingBannerScreen,
   type CounselingBannerRecord,
 } from '../components/counseling/CounselingBannerPanel';
+import { CounselingTvScreen } from '../components/counseling/CounselingTvScreen';
 import {
   CounselingDocumentsModal,
   type CounselingDocTab,
@@ -2061,6 +2062,36 @@ export function CounselingPage({
           tvMode={tvMode}
           isFullscreen={isFullscreen}
           onToggleFullscreen={handleToggleFullscreen}
+          onOpenVerifierLogin={!tvMode ? () => setVerifierLoginOpen(true) : undefined}
+          onRequestAdminLogin={onRequestAdminLogin}
+        />
+        {verifierLoginOpen && (
+          <VerifierLoginModal
+            open={verifierLoginOpen}
+            onClose={() => setVerifierLoginOpen(false)}
+          />
+        )}
+      </>
+    );
+  }
+
+  // Dedicated Big Screen / Public Display: no 29-candidate grid, compact Current & Next Calling,
+  // and all official schools shown in sets of 30 rotating every 15 seconds.
+  if (tvMode || (!canManage && !isVerifier)) {
+    return (
+      <>
+        <CounselingTvScreen
+          tvMode={tvMode}
+          activeCandidate={activeCandidate}
+          nextCandidate={nextCandidate}
+          schools={sortedSchools}
+          stats={stats}
+          soundEnabled={soundEnabled}
+          isFullscreen={isFullscreen}
+          canManage={canManage}
+          onToggleSound={handleToggleSound}
+          onToggleFullscreen={handleToggleFullscreen}
+          onNavigate={onNavigate}
           onOpenVerifierLogin={!tvMode ? () => setVerifierLoginOpen(true) : undefined}
           onRequestAdminLogin={onRequestAdminLogin}
         />

@@ -1,6 +1,6 @@
 import { OFFICIAL_COUNSELING_SCHOOLS } from './officialCounselingSchools';
 
-export const COUNSELING_STORAGE_KEY = 'dpsc_counseling_state_v2';
+export const COUNSELING_STORAGE_KEY = 'dpsc_counseling_state_v3';
 export const COUNSELING_CHANNEL_NAME = 'dpsc_counseling_sync';
 
 export type CandidateStatus = 'waiting' | 'calling' | 'allotted' | 'absent' | 'hold';
@@ -305,7 +305,7 @@ export function sortSchoolsByCircle(schools: CounselingSchool[]): CounselingScho
 }
 
 /**
- * Loads the exact 158 Official Primary Schools from List_of_Schools_North_24_Parganas__1__3dd5c5ce.csv,
+ * Loads the exact 125 Official Primary Schools from Schools_Arranged_By_Circle_Alphabetical-v2_e7aa4b7f.csv,
  * arranged alphabetically by the first letter of Circle Name (A–Z) and then School Name.
  */
 export function buildInitialSchools(): CounselingSchool[] {

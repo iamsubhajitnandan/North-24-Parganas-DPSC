@@ -42,6 +42,7 @@ import {
   collection,
   deleteField,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   query,
@@ -88,6 +89,7 @@ import { useFirebase } from '../context/FirebaseContext';
 import { ASSET_IMAGES } from '../data/defaults';
 import {
   buildInitialCounselingState,
+  buildInitialSchools,
   buildPublicBoardDoc,
   candidateDocId,
   COUNSELING_CHANNEL_NAME,
@@ -1339,6 +1341,17 @@ export function CounselingPage({
           stripUndefined(buildPublicBoardDoc(norm) as unknown as Record<string, unknown>)
         );
       }
+      const newUdiseSet = new Set(base.schools.map((sc) => sc.udise));
+      try {
+        const existingSchoolsSnap = await getDocs(collection(db, 'counselingSchools'));
+        existingSchoolsSnap.forEach((docSnap) => {
+          if (!newUdiseSet.has(docSnap.id)) {
+            batch.delete(docSnap.ref);
+          }
+        });
+      } catch {
+        // Proceed with upsert even if listing existing schools fails
+      }
       for (const sc of base.schools) {
         batch.set(
           doc(db, 'counselingSchools', sc.udise),
@@ -2434,14 +2447,14 @@ export function CounselingPage({
       void logAuditEvent({
         action: 'clear_all_reset',
         summary: 'Full reset to initial counseling dataset',
-        details: 'All allotments, verifications, memos, and progress reset to initial seeded values (29 candidates waiting, 158 schools available).',
-        steps: ['Restored initial 29 candidate list', 'Restored initial 158 school list', 'Active Sl No. reset to 1'],
+        details: 'All allotments, verifications, memos, and progress reset to initial seeded values (29 candidates waiting, 125 schools available).',
+        steps: ['Restored initial 29 candidate list', 'Restored initial 125 school list', 'Active Sl No. reset to 1'],
         overrideDesk: 'admin',
       });
       setSelectedSchoolUdise('');
       setSchoolDropdownSearch('');
       setResetModalOpen(false);
-      showBanner('All counseling data has been reset (29 candidates waiting, all 158 official schools available).', 'warn');
+      showBanner('All counseling data has been reset (29 candidates waiting, all 125 official schools available).', 'warn');
     } finally {
       setClearingTestData(false);
     }
@@ -3041,6 +3054,123 @@ export function CounselingPage({
             </button>
           </div>
         )}
+
+        {/* Admin One-Click Cloud School List Update Notice (when live Firestore differs from revised 125-school CSV) */}
+        {canManage &&
+          cloudSeeded &&
+          (() => {
+            const officialSchools = buildInitialSchools();
+            const officialUdises = new Set(officialSchools.map((s) => s.udise));
+            const extraCount = state.schools.filter((s) => !officialUdises.has(s.udise)).length;
+            const currentUdises = new Set(state.schools.map((s) => s.udise));
+            const missingCount = officialSchools.filter((s) => !currentUdises.has(s.udise)).length;
+            if (extraCount === 0 && missingCount === 0) return null;
+            return (
+              <div className="rounded-xl px-4 py-3 text-xs sm:text-sm font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-amber-400 bg-amber-50 text-amber-950 shadow-xs">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="size-4.5 text-amber-600 shrink-0 mt-0.5" />
+                  <span>
+                    Live cloud school list has <strong>{state.schools.length}</strong> schools, while the updated official CSV has{' '}
+                    <strong>{officialSchools.length}</strong> schools
+                    {extraCount > 0 ? ` (${extraCount} removed)` : ''}
+                    {missingCount > 0 ? ` (${missingCount} missing)` : ''}. Click to sync without losing candidate verification or allotment records.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={seedingCloud}
+                  onClick={async () => {
+                    if (!requireAdmin()) return;
+                    setSeedingCloud(true);
+                    try {
+                      const snap = await getDocs(collection(db, 'counselingSchools'));
+                      const existingMap = new Map<string, CounselingSchool>();
+                      snap.forEach((d) => existingMap.set(d.id, d.data() as CounselingSchool));
+
+                      const batch = writeBatch(db);
+                      let removedCount = 0;
+                      snap.forEach((docSnap) => {
+                        if (!officialUdises.has(docSnap.id)) {
+                          batch.delete(docSnap.ref);
+                          removedCount += 1;
+                        }
+                      });
+
+                      const mergedSchools: CounselingSchool[] = officialSchools.map((sc) => {
+                        const prev = existingMap.get(sc.udise);
+                        if (prev && prev.status === 'blocked') {
+                          return {
+                            ...sc,
+                            status: 'blocked',
+                            allottedToSl: prev.allottedToSl,
+                            allottedToName: prev.allottedToName,
+                            allottedAt: prev.allottedAt,
+                          };
+                        }
+                        return sc;
+                      });
+
+                      for (const sc of mergedSchools) {
+                        batch.set(
+                          doc(db, 'counselingSchools', sc.udise),
+                          stripUndefined(sc as unknown as Record<string, unknown>)
+                        );
+                      }
+
+                      const nowIso = new Date().toISOString();
+                      const logEvent = makeLog(
+                        'import',
+                        `Updated live school list to ${mergedSchools.length} official schools (${removedCount} obsolete removed).`
+                      );
+                      batch.update(doc(db, 'counselingMeta', 'main'), {
+                        lastEvent: logEvent,
+                        updatedAt: nowIso,
+                      });
+                      await batch.commit();
+
+                      commitState((prev) => ({
+                        chime: 'allot',
+                        next: {
+                          ...prev,
+                          schools: sortSchoolsByCircle(mergedSchools),
+                          lastEvent: logEvent,
+                          updatedAt: nowIso,
+                        },
+                      }));
+                      void logAuditEvent({
+                        action: 'school_csv_import',
+                        summary: `Updated live school list to ${mergedSchools.length} official schools`,
+                        details: `Synced Schools_Arranged_By_Circle_Alphabetical-v2.csv to Firestore (${removedCount} obsolete school(s) removed; existing allotments & candidate records preserved).`,
+                        steps: [
+                          `Synced ${mergedSchools.length} official schools sorted A–Z by Circle`,
+                          `Removed ${removedCount} obsolete school record(s) from Firestore`,
+                          'Preserved existing candidate verifications and active allotments',
+                        ],
+                        overrideDesk: 'admin',
+                      });
+                      setBlockFilter('ALL');
+                      setCircleFilter('ALL');
+                      setCircleLetterFilter('ALL');
+                      setSelectedSchoolUdise('');
+                      showBanner(
+                        `Live school list updated! ${mergedSchools.length} official schools active (${removedCount} removed). All candidate data preserved.`,
+                        'ok'
+                      );
+                    } catch (err) {
+                      const info = logCounselingFirestoreError(err, OperationType.WRITE, 'counselingSchools');
+                      showBanner(`Failed to update cloud school list: ${info.error}`, 'err');
+                    } finally {
+                      setSeedingCloud(false);
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white text-xs font-extrabold cursor-pointer shrink-0 shadow-xs"
+                >
+                  {seedingCloud ? <Loader2 className="size-3.5 animate-spin" /> : <CloudUpload className="size-3.5" />}
+                  {seedingCloud ? 'Updating...' : `Update Cloud to ${officialSchools.length} Schools`}
+                </button>
+              </div>
+            );
+          })()}
 
         {/* Admin: Pre-Counseling Banner Upload, TV Set/Timer & Start Counseling Control Tab */}
         {canManage && activeWorkspaceTab === 'banners' && (
@@ -4005,7 +4135,7 @@ export function CounselingPage({
           </div>
         </section>
 
-        {/* 5. Live School Vacancy Board (158 Official Schools Sorted A–Z by Circle Name) */}
+        {/* 5. Live School Vacancy Board (125 Official Schools Sorted A–Z by Circle Name) */}
         <section
           aria-label="Live School Vacancy Board"
           className="rounded-2xl bg-white border border-slate-300 shadow-xs overflow-hidden"
@@ -4516,7 +4646,7 @@ export function CounselingPage({
               <div>
                 <h4 className="text-lg font-extrabold text-slate-950">Replace Official School List (CSV)</h4>
                 <p className="text-xs text-slate-600 mt-1">
-                  All 158 schools from your uploaded official CSV are already loaded and sorted A–Z by Circle Name. Use this tool only if you need to replace them with a revised CSV.
+                  All 125 schools from your uploaded official CSV are already loaded and sorted A–Z by Circle Name. Use this tool only if you need to replace them with a revised CSV.
                 </p>
               </div>
               <button

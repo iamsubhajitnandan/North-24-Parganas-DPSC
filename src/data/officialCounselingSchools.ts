@@ -11,11 +11,11 @@ export interface OfficialCounselingSchoolRow {
   medium: string;
 }
 
-/** Exact 158 Official Primary Schools from List_of_Schools_North_24_Parganas__1__3dd5c5ce.csv,
+/** Exact 125 Official Primary Schools from Schools_Arranged_By_Circle_Alphabetical-v2_e7aa4b7f.csv,
  *  pre-sorted alphabetically by Circle Name (A-Z) and then School Name. */
 export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
   {
-    "originalSrl": 120,
+    "originalSrl": 1,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "AMDANGA",
     "circle": "AMDANGA",
@@ -27,7 +27,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 115,
+    "originalSrl": 2,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "AMDANGA",
     "circle": "AMDANGA",
@@ -39,7 +39,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 114,
+    "originalSrl": 3,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "AMDANGA",
     "circle": "AMDANGA",
@@ -51,7 +51,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 117,
+    "originalSrl": 4,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "AMDANGA",
     "circle": "AMDANGA",
@@ -63,7 +63,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 111,
+    "originalSrl": 5,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "AMDANGA",
     "circle": "AMDANGA",
@@ -75,19 +75,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 113,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "AMDANGA",
-    "circle": "AMDANGA",
-    "udise": "19110105501",
-    "name": "MIRHATI JR BASIC SCHOOL",
-    "cwsnEnrolled": 6,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 116,
+    "originalSrl": 6,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "AMDANGA",
     "circle": "AMDANGA",
@@ -99,7 +87,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 119,
+    "originalSrl": 7,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "AMDANGA",
     "circle": "AMDANGA",
@@ -111,19 +99,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 112,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "AMDANGA",
-    "circle": "AMDANGA",
-    "udise": "19110105701",
-    "name": "SIKIRA F P SCHOOL",
-    "cwsnEnrolled": 7,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 118,
+    "originalSrl": 8,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "AMDANGA",
     "circle": "AMDANGA",
@@ -135,7 +111,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 128,
+    "originalSrl": 9,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BADURIA",
     "circle": "BADURIA",
@@ -147,7 +123,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 129,
+    "originalSrl": 10,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BADURIA",
     "circle": "BADURIA",
@@ -159,19 +135,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 127,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "BADURIA",
-    "circle": "BADURIA",
-    "udise": "19111008603",
-    "name": "RAJBARIA F P SCHOOL",
-    "cwsnEnrolled": 10,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 144,
+    "originalSrl": 11,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BADURIA MUNICIPALITY",
     "circle": "BADURIA",
@@ -183,19 +147,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 141,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "BADURIA",
-    "circle": "BADURIA EAST",
-    "udise": "19111003703",
-    "name": "NAYABASTIA JR. BASIC SCHOOL",
-    "cwsnEnrolled": 6,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 142,
+    "originalSrl": 12,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BADURIA",
     "circle": "BADURIA EAST",
@@ -207,7 +159,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 143,
+    "originalSrl": 13,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BADURIA",
     "circle": "BADURIA NORTH",
@@ -219,7 +171,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 139,
+    "originalSrl": 14,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BADURIA",
     "circle": "BADURIA NORTH",
@@ -231,7 +183,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 130,
+    "originalSrl": 15,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BADURIA",
     "circle": "BADURIA NORTH",
@@ -243,7 +195,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 131,
+    "originalSrl": 16,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BADURIA",
     "circle": "BADURIA NORTH",
@@ -255,7 +207,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 140,
+    "originalSrl": 17,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BADURIA",
     "circle": "BADURIA NORTH",
@@ -267,7 +219,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 126,
+    "originalSrl": 18,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BADURIA",
     "circle": "BADURIA NORTH",
@@ -279,7 +231,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 3,
+    "originalSrl": 19,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BAGDAH",
     "circle": "BAGDAH EAST",
@@ -291,7 +243,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 15,
+    "originalSrl": 20,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BAGDAH",
     "circle": "BAGDAH EAST",
@@ -303,7 +255,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 14,
+    "originalSrl": 21,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BAGDAH",
     "circle": "BAGDAH EAST",
@@ -315,7 +267,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 13,
+    "originalSrl": 22,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BAGDAH",
     "circle": "BAGDAH EAST",
@@ -327,19 +279,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 4,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "BAGDAH",
-    "circle": "BAGDAH WEST",
-    "udise": "19112004401",
-    "name": "BALIDAPUKUR F P SCHOOL",
-    "cwsnEnrolled": 6,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 5,
+    "originalSrl": 23,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BAGDAH",
     "circle": "BAGDAH WEST",
@@ -351,7 +291,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 38,
+    "originalSrl": 24,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA - I",
     "circle": "BANIPUR",
@@ -363,7 +303,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 39,
+    "originalSrl": 25,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA - I",
     "circle": "BANIPUR",
@@ -375,7 +315,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 36,
+    "originalSrl": 26,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA - I",
     "circle": "BANIPUR",
@@ -387,19 +327,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 37,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "HABRA - I",
-    "circle": "BANIPUR",
-    "udise": "19110505801",
-    "name": "RAJBALLAVPUR JR. BASIC SCHOOL",
-    "cwsnEnrolled": 5,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 35,
+    "originalSrl": 27,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA - I",
     "circle": "BANIPUR",
@@ -411,7 +339,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 26,
+    "originalSrl": 28,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA - I",
     "circle": "BANIPUR",
@@ -423,7 +351,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 18,
+    "originalSrl": 29,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARANAGAR MUNICIPALITY",
     "circle": "BARANAGAR",
@@ -435,19 +363,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "URDU"
   },
   {
-    "originalSrl": 48,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "BARASAT MUNICIPALITY",
-    "circle": "BARASAT",
-    "udise": "19112300105",
-    "name": "QUAZIPARA HAZRAT EKDIL SHAH HIGH SCHOOL(PRY)",
-    "cwsnEnrolled": 5,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 23,
+    "originalSrl": 30,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARASAT - I",
     "circle": "BARASAT WEST",
@@ -459,19 +375,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 90,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "BASIRHAT MUNICIPALITY",
-    "circle": "BASIRHAT EAST",
-    "udise": "19114601002",
-    "name": "BASIRHAT TOWN PRIMARY SCHOOL",
-    "cwsnEnrolled": 10,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 73,
+    "originalSrl": 31,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BASIRHAT - I",
     "circle": "BASIRHAT NEW",
@@ -483,19 +387,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 72,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "BASIRHAT - I",
-    "circle": "BASIRHAT NEW",
-    "udise": "19111109403",
-    "name": "ANANTAPUR F P SCHOOL",
-    "cwsnEnrolled": 7,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 85,
+    "originalSrl": 32,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BASIRHAT - I",
     "circle": "BASIRHAT NEW",
@@ -507,7 +399,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 80,
+    "originalSrl": 33,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BASIRHAT - I",
     "circle": "BASIRHAT NEW",
@@ -519,19 +411,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 74,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "BASIRHAT - I",
-    "circle": "BASIRHAT NEW",
-    "udise": "19111107804",
-    "name": "KATHUR KHIDIRPUR F P SCHOOL",
-    "cwsnEnrolled": 5,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 79,
+    "originalSrl": 34,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BASIRHAT - I",
     "circle": "BASIRHAT NEW",
@@ -543,31 +423,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 87,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "BASIRHAT - II",
-    "circle": "BASIRHAT SOUTH",
-    "udise": "19111201501",
-    "name": "GOPEMAHAL BELER DHANYAKURIA F P SCHOOL",
-    "cwsnEnrolled": 4,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 86,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "BASIRHAT - II",
-    "circle": "BASIRHAT SOUTH",
-    "udise": "19111212201",
-    "name": "UTTAR DEBIPUR F P SCHOOL",
-    "cwsnEnrolled": 5,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 150,
+    "originalSrl": 35,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "DEGANGA",
     "circle": "BERACHAMPA",
@@ -579,7 +435,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 151,
+    "originalSrl": 36,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "DEGANGA",
     "circle": "BERACHAMPA",
@@ -591,19 +447,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 6,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "DEGANGA",
-    "circle": "BERACHAMPA",
-    "udise": "19110401301",
-    "name": "NANDIPARA F P SCHOOL",
-    "cwsnEnrolled": 4,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 7,
+    "originalSrl": 37,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "DEGANGA",
     "circle": "BERACHAMPA",
@@ -615,7 +459,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 146,
+    "originalSrl": 38,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "DEGANGA",
     "circle": "BERACHAMPA",
@@ -627,7 +471,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 98,
+    "originalSrl": 39,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BHATPARA MUNICIPALITY",
     "circle": "Bhatpara ULRC",
@@ -639,7 +483,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "HINDI"
   },
   {
-    "originalSrl": 99,
+    "originalSrl": 40,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BHATPARA MUNICIPALITY",
     "circle": "Bhatpara ULRC",
@@ -651,7 +495,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "HINDI"
   },
   {
-    "originalSrl": 158,
+    "originalSrl": 41,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BONGAON",
     "circle": "BONGAON - II",
@@ -663,7 +507,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 133,
+    "originalSrl": 42,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BONGAON",
     "circle": "BONGAON - II",
@@ -675,19 +519,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 132,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "BONGAON",
-    "circle": "BONGAON I",
-    "udise": "19112122901",
-    "name": "KALITALA PARA F P SCHOOL",
-    "cwsnEnrolled": 4,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 149,
+    "originalSrl": 43,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "DEGANGA",
     "circle": "DEGANGA",
@@ -699,7 +531,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 145,
+    "originalSrl": 44,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "DEGANGA",
     "circle": "DEGANGA",
@@ -711,19 +543,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 148,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "DEGANGA",
-    "circle": "DEGANGA",
-    "udise": "19110415804",
-    "name": "KHEJURDANGA GAMBHIRGACHI F P S",
-    "cwsnEnrolled": 7,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 147,
+    "originalSrl": 45,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "DEGANGA",
     "circle": "DEGANGA",
@@ -735,7 +555,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 31,
+    "originalSrl": 46,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARASAT - I",
     "circle": "DUTTAPUKUR",
@@ -747,7 +567,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 30,
+    "originalSrl": 47,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARASAT - I",
     "circle": "DUTTAPUKUR",
@@ -759,7 +579,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 27,
+    "originalSrl": 48,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARASAT - I",
     "circle": "DUTTAPUKUR",
@@ -771,7 +591,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 45,
+    "originalSrl": 49,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARASAT - II",
     "circle": "DUTTAPUKUR",
@@ -783,7 +603,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 28,
+    "originalSrl": 50,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARASAT - I",
     "circle": "DUTTAPUKUR",
@@ -795,7 +615,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 29,
+    "originalSrl": 51,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARASAT - I",
     "circle": "DUTTAPUKUR",
@@ -807,7 +627,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 20,
+    "originalSrl": 52,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARASAT - I",
     "circle": "DUTTAPUKUR",
@@ -819,19 +639,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 21,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "BARASAT - I",
-    "circle": "DUTTAPUKUR",
-    "udise": "19110202901",
-    "name": "NEBADHAI GIRLS F P SCHOOL",
-    "cwsnEnrolled": 10,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 22,
+    "originalSrl": 53,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARASAT - I",
     "circle": "DUTTAPUKUR",
@@ -843,7 +651,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 19,
+    "originalSrl": 54,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARASAT - I",
     "circle": "DUTTAPUKUR",
@@ -855,7 +663,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 32,
+    "originalSrl": 55,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARASAT - II",
     "circle": "DUTTAPUKUR",
@@ -867,7 +675,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 8,
+    "originalSrl": 56,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "GAIGHATA",
     "circle": "GAIGHATA",
@@ -879,7 +687,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 10,
+    "originalSrl": 57,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "GAIGHATA",
     "circle": "GAIGHATA",
@@ -891,7 +699,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 9,
+    "originalSrl": 58,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "GAIGHATA",
     "circle": "GAIGHATA EAST",
@@ -903,7 +711,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 109,
+    "originalSrl": 59,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BONGAON",
     "circle": "GOPALNAGAR",
@@ -915,7 +723,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 121,
+    "originalSrl": 60,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BONGAON",
     "circle": "GOPALNAGAR",
@@ -927,7 +735,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 134,
+    "originalSrl": 61,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BONGAON",
     "circle": "GOPALNAGAR",
@@ -939,7 +747,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 135,
+    "originalSrl": 62,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BONGAON",
     "circle": "GOPALNAGAR",
@@ -951,7 +759,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 108,
+    "originalSrl": 63,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BONGAON",
     "circle": "GOPALNAGAR",
@@ -963,7 +771,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 50,
+    "originalSrl": 64,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA MUNICIPALITY",
     "circle": "HABRA - I",
@@ -975,7 +783,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 51,
+    "originalSrl": 65,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA MUNICIPALITY",
     "circle": "HABRA - I",
@@ -987,7 +795,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 54,
+    "originalSrl": 66,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA MUNICIPALITY",
     "circle": "HABRA - I",
@@ -999,7 +807,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 24,
+    "originalSrl": 67,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "GOBORDANGA MUNICIPALITY",
     "circle": "HABRA - I",
@@ -1011,7 +819,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 55,
+    "originalSrl": 68,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA MUNICIPALITY",
     "circle": "HABRA - I",
@@ -1023,7 +831,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 34,
+    "originalSrl": 69,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA - I",
     "circle": "HABRA - I",
@@ -1035,7 +843,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 25,
+    "originalSrl": 70,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "GOBORDANGA MUNICIPALITY",
     "circle": "HABRA - I",
@@ -1047,7 +855,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 56,
+    "originalSrl": 71,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA MUNICIPALITY",
     "circle": "HABRA - I",
@@ -1059,7 +867,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 57,
+    "originalSrl": 72,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA MUNICIPALITY",
     "circle": "HABRA - I",
@@ -1071,7 +879,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 53,
+    "originalSrl": 73,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA MUNICIPALITY",
     "circle": "HABRA - I",
@@ -1083,7 +891,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 40,
+    "originalSrl": 74,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA - I",
     "circle": "HABRA - I",
@@ -1095,7 +903,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 52,
+    "originalSrl": 75,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA MUNICIPALITY",
     "circle": "HABRA - I",
@@ -1107,31 +915,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 41,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "HABRA - II",
-    "circle": "HABRA-II",
-    "udise": "19110608601",
-    "name": "BALLAVPARA JR BASIC SCHOOL",
-    "cwsnEnrolled": 8,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 43,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "HABRA - II",
-    "circle": "HABRA-II",
-    "udise": "19110604503",
-    "name": "DAKSHIN NAPARA JB SCHOOL",
-    "cwsnEnrolled": 5,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 49,
+    "originalSrl": 76,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA - II",
     "circle": "HABRA-II",
@@ -1143,7 +927,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 44,
+    "originalSrl": 77,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA - II",
     "circle": "HABRA-II",
@@ -1155,7 +939,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 42,
+    "originalSrl": 78,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HABRA - II",
     "circle": "HABRA-II",
@@ -1167,7 +951,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 59,
+    "originalSrl": 79,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HALISAHAR MUNICIPALITY",
     "circle": "HALISAHAR URC BUILDING",
@@ -1179,7 +963,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "HINDI"
   },
   {
-    "originalSrl": 58,
+    "originalSrl": 80,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HALISAHAR MUNICIPALITY",
     "circle": "HALISAHAR URC BUILDING",
@@ -1191,7 +975,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 60,
+    "originalSrl": 81,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HALISAHAR MUNICIPALITY",
     "circle": "HALISAHAR URC BUILDING",
@@ -1203,7 +987,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 66,
+    "originalSrl": 82,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HAROA",
     "circle": "HAROA",
@@ -1215,7 +999,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 64,
+    "originalSrl": 83,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HAROA",
     "circle": "HAROA",
@@ -1227,7 +1011,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 155,
+    "originalSrl": 84,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HAROA",
     "circle": "HAROA",
@@ -1239,7 +1023,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 67,
+    "originalSrl": 85,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HAROA",
     "circle": "HAROA",
@@ -1251,7 +1035,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 75,
+    "originalSrl": 86,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HAROA",
     "circle": "HAROA",
@@ -1263,7 +1047,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 65,
+    "originalSrl": 87,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HAROA",
     "circle": "HAROA",
@@ -1275,7 +1059,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 69,
+    "originalSrl": 88,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HAROA",
     "circle": "HAROA",
@@ -1287,7 +1071,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 68,
+    "originalSrl": 89,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HAROA",
     "circle": "HAROA",
@@ -1299,7 +1083,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 70,
+    "originalSrl": 90,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HAROA",
     "circle": "HAROA",
@@ -1311,19 +1095,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 12,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "TAKI MUNICIPALITY",
-    "circle": "HASNABAD",
-    "udise": "19114800402",
-    "name": "BHABANATH F P SCHOOL",
-    "cwsnEnrolled": 5,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 81,
+    "originalSrl": 91,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HASNABAD",
     "circle": "HASNABAD",
@@ -1335,7 +1107,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 77,
+    "originalSrl": 92,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HASNABAD",
     "circle": "HASNABAD",
@@ -1347,7 +1119,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 83,
+    "originalSrl": 93,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HASNABAD",
     "circle": "HASNABAD",
@@ -1359,7 +1131,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 82,
+    "originalSrl": 94,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HASNABAD",
     "circle": "HASNABAD",
@@ -1371,7 +1143,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 84,
+    "originalSrl": 95,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HASNABAD",
     "circle": "HASNABAD",
@@ -1383,7 +1155,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 76,
+    "originalSrl": 96,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HASNABAD",
     "circle": "HASNABAD",
@@ -1395,19 +1167,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 78,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "HASNABAD",
-    "circle": "HASNABAD SOUTH",
-    "udise": "19111408703",
-    "name": "RAJNAGAR F P SCHOOL",
-    "cwsnEnrolled": 4,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 157,
+    "originalSrl": 97,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "HINGALGANJ",
     "circle": "HINGALGANJ SOUTH",
@@ -1419,31 +1179,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 156,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "HINGALGANJ",
-    "circle": "HINGALGANJ SOUTH",
-    "udise": "19111508103",
-    "name": "PURBA DEULI F P SCHOOL",
-    "cwsnEnrolled": 4,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 16,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "GARULIA MUNICIPALITY",
-    "circle": "ICHHAPUR",
-    "udise": "19113300304",
-    "name": "DESHBANDHU F P SCHOOL",
-    "cwsnEnrolled": 4,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 17,
+    "originalSrl": 98,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "GARULIA MUNICIPALITY",
     "circle": "ICHHAPUR",
@@ -1455,31 +1191,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "HINDI"
   },
   {
-    "originalSrl": 106,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "NORTH BARRACKPORE MUNICIPALITY",
-    "circle": "ICHHAPUR",
-    "udise": "19113600808",
-    "name": "SAMMILANI PRATHAMIK VIDYALAYA",
-    "cwsnEnrolled": 4,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 89,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "KAMARHATTI MUNICIPALITY",
-    "circle": "KAMARHATI NEW",
-    "udise": "19114001801",
-    "name": "PRAFULLANAGAR PRATHAMIK",
-    "cwsnEnrolled": 6,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 88,
+    "originalSrl": 99,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "KAMARHATTI MUNICIPALITY",
     "circle": "KAMARHATI NEW",
@@ -1491,19 +1203,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 91,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "MADHYAMGRAM MUNICIPALITY",
-    "circle": "MADHYAMGRAM",
-    "udise": "19112601015",
-    "name": "MADHYAMGRAM BANKIMPALLY JUNIOR BASIC SCHOOL",
-    "cwsnEnrolled": 5,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 46,
+    "originalSrl": 100,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARASAT - II",
     "circle": "MADHYAMGRAM EAST",
@@ -1515,7 +1215,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 33,
+    "originalSrl": 101,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARASAT - II",
     "circle": "MADHYAMGRAM EAST",
@@ -1527,19 +1227,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 47,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "BARASAT - II",
-    "circle": "MADHYAMGRAM EAST",
-    "udise": "19110310001",
-    "name": "MITHPUKURIA KHAMAR RAMESWAR FP SCHOOL",
-    "cwsnEnrolled": 8,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 93,
+    "originalSrl": 102,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "MINAKHAN",
     "circle": "MINAKHAN",
@@ -1551,7 +1239,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 123,
+    "originalSrl": 103,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BONGAON",
     "circle": "NAHATA",
@@ -1563,7 +1251,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 122,
+    "originalSrl": 104,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BONGAON",
     "circle": "NAHATA",
@@ -1575,7 +1263,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 103,
+    "originalSrl": 105,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "NAIHATI MUNICIPALITY",
     "circle": "NAIHATI URC",
@@ -1587,19 +1275,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "HINDI"
   },
   {
-    "originalSrl": 104,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "NAIHATI MUNICIPALITY",
-    "circle": "NAIHATI URC",
-    "udise": "19113102101",
-    "name": "LAL BAHADUR SMRITI VIDYAMANDIR",
-    "cwsnEnrolled": 4,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 94,
+    "originalSrl": 106,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "NAIHATI MUNICIPALITY",
     "circle": "NAIHATI URC",
@@ -1611,7 +1287,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "URDU"
   },
   {
-    "originalSrl": 105,
+    "originalSrl": 107,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "NAIHATI MUNICIPALITY",
     "circle": "NAIHATI URC",
@@ -1623,7 +1299,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "HINDI"
   },
   {
-    "originalSrl": 97,
+    "originalSrl": 108,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "NAIHATI MUNICIPALITY",
     "circle": "NAIHATI URC",
@@ -1635,7 +1311,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 63,
+    "originalSrl": 109,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARRACKPORE - I",
     "circle": "NAIHATI-EAST CLRC",
@@ -1647,7 +1323,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 96,
+    "originalSrl": 110,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "NAIHATI MUNICIPALITY",
     "circle": "NAIHATI-EAST CLRC",
@@ -1659,7 +1335,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 102,
+    "originalSrl": 111,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "NAIHATI MUNICIPALITY",
     "circle": "NAIHATI-EAST CLRC",
@@ -1671,7 +1347,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 95,
+    "originalSrl": 112,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "NAIHATI MUNICIPALITY",
     "circle": "NAIHATI-EAST CLRC",
@@ -1683,7 +1359,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 61,
+    "originalSrl": 113,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARRACKPORE - I",
     "circle": "NAIHATI-EAST CLRC",
@@ -1695,7 +1371,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 71,
+    "originalSrl": 114,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BARRACKPORE - I",
     "circle": "NAIHATI-EAST CLRC",
@@ -1707,31 +1383,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 62,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "BARRACKPORE - I",
-    "circle": "NAIHATI-EAST CLRC",
-    "udise": "19110809007",
-    "name": "SUBHAS PALLY SHUSHILABALA F P",
-    "cwsnEnrolled": 5,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 110,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "PANIHATI MUNICIPALITY",
-    "circle": "PANIHATI",
-    "udise": "19113901603",
-    "name": "CHANDRACHUR VIDYAPITH GSFP NO2",
-    "cwsnEnrolled": 10,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 124,
+    "originalSrl": 115,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "PANIHATI MUNICIPALITY",
     "circle": "PANIHATI",
@@ -1743,7 +1395,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 107,
+    "originalSrl": 116,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BIDHAN NAGAR MUNICIPAL CORPORATION",
     "circle": "RAJARHAT WEST",
@@ -1755,7 +1407,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 101,
+    "originalSrl": 117,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BIDHAN NAGAR MUNICIPAL CORPORATION",
     "circle": "RAJARHAT WEST",
@@ -1767,7 +1419,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 100,
+    "originalSrl": 118,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BIDHAN NAGAR MUNICIPAL CORPORATION",
     "circle": "RAJARHAT WEST",
@@ -1779,31 +1431,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 138,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "SANDESHKHALI - II",
-    "circle": "SANDESHKHALI",
-    "udise": "19111801603",
-    "name": "DHAMAKHALI F P SCHOOL",
-    "cwsnEnrolled": 5,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 125,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "SANDESHKHALI - I",
-    "circle": "SANDESHKHALI NORTH",
-    "udise": "19111706507",
-    "name": "BHATIDAHA MALLICKPARA F.P SCHOOL",
-    "cwsnEnrolled": 5,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 136,
+    "originalSrl": 119,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "SANDESHKHALI - I",
     "circle": "SANDESHKHALI NORTH",
@@ -1815,7 +1443,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 137,
+    "originalSrl": 120,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "SANDESHKHALI - I",
     "circle": "SANDESHKHALI NORTH",
@@ -1827,7 +1455,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 92,
+    "originalSrl": 121,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "BHATPARA MUNICIPALITY",
     "circle": "SHYAMNAGAR CLRC",
@@ -1839,19 +1467,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "HINDI"
   },
   {
-    "originalSrl": 154,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "SWARUPNAGAR",
-    "circle": "SWARUPNAGAR",
-    "udise": "19111913003",
-    "name": "BANKRA VIDYASAGAR VIDYAPITH",
-    "cwsnEnrolled": 5,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 1,
+    "originalSrl": 122,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "SWARUPNAGAR",
     "circle": "SWARUPNAGAR",
@@ -1863,7 +1479,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 153,
+    "originalSrl": 123,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "SWARUPNAGAR",
     "circle": "SWARUPNAGAR",
@@ -1875,7 +1491,7 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 152,
+    "originalSrl": 124,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "SWARUPNAGAR",
     "circle": "SWARUPNAGAR",
@@ -1887,25 +1503,13 @@ export const OFFICIAL_COUNSELING_SCHOOLS: OfficialCounselingSchoolRow[] = [
     "medium": "BENGALI"
   },
   {
-    "originalSrl": 11,
+    "originalSrl": 125,
     "district": "NORTH TWENTY FOUR PARGANA",
     "block": "SWARUPNAGAR",
     "circle": "SWARUPNAGAR",
     "udise": "19111906303",
     "name": "SARAPUL HATKHOLA F P SCHOOL",
     "cwsnEnrolled": 4,
-    "vacancy": 1,
-    "schoolType": "CO-EDUCATIONAL",
-    "medium": "BENGALI"
-  },
-  {
-    "originalSrl": 2,
-    "district": "NORTH TWENTY FOUR PARGANA",
-    "block": "SWARUPNAGAR",
-    "circle": "SWARUPNAGAR NORTH",
-    "udise": "19111907901",
-    "name": "BITHARI PASCHIMPARA F P SCHOOL",
-    "cwsnEnrolled": 7,
     "vacancy": 1,
     "schoolType": "CO-EDUCATIONAL",
     "medium": "BENGALI"

@@ -1289,7 +1289,7 @@
     },
     "/counselingSchools/{udise}": {
       "schema": { "$ref": "#/entities/CounselingSchool" },
-      "description": "Publicly readable 158 official primary school vacancies with auto-block status (Admin-only write/block)."
+      "description": "Publicly readable 125 official primary school vacancies with auto-block status (Admin-only write/block)."
     },
     "/counselingMeta/{docId}": {
       "schema": { "$ref": "#/entities/CounselingMeta" },

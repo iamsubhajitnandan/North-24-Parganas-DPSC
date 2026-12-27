@@ -3573,12 +3573,12 @@ export function AdminConsolePage({
                   Live Counseling 2026
                 </h2>
                 <p className="text-xs text-slate-300 leading-relaxed mt-1.5">
-                  Special Education Teacher counseling scoreboard, auto-blocking 158-school vacancy board, CSV export, and synced Big TV Display.
+                  Special Education Teacher counseling scoreboard, auto-blocking 125-school vacancy board, CSV export, and synced Big TV Display.
                 </p>
               </div>
             </div>
             <div className="pt-3 border-t border-white/15 flex items-center justify-between text-xs">
-              <span className="font-mono text-amber-200 tabular-nums">29 Candidates · 158 Schools</span>
+              <span className="font-mono text-amber-200 tabular-nums">29 Candidates · 125 Schools</span>
               <span className="font-bold text-amber-400">Launch →</span>
             </div>
           </a>

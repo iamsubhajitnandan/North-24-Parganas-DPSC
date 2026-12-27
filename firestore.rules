@@ -2350,9 +2350,11 @@ service cloud.firestore {
 
     function isValidCounselingMeta(data) {
       return data.keys().hasAll(['seeded', 'updatedAt'])
-        && data.keys().hasOnly(['activeCandidateSl', 'seeded', 'counselingStarted', 'lastEvent', 'updatedAt'])
+        && data.keys().hasOnly(['activeCandidateSl', 'seeded', 'counselingStarted', 'tvSchoolsPerSet', 'tvSetSeconds', 'lastEvent', 'updatedAt'])
         && data.seeded is bool
         && (!('counselingStarted' in data) || data.counselingStarted is bool)
+        && (!('tvSchoolsPerSet' in data) || (data.tvSchoolsPerSet is number && data.tvSchoolsPerSet >= 4 && data.tvSchoolsPerSet <= 40))
+        && (!('tvSetSeconds' in data) || (data.tvSetSeconds is number && data.tvSetSeconds >= 3 && data.tvSetSeconds <= 120))
         && data.updatedAt is string && data.updatedAt.size() <= 64
         && (!('activeCandidateSl' in data) || data.activeCandidateSl == null || (data.activeCandidateSl is int && data.activeCandidateSl >= 1 && data.activeCandidateSl <= 200))
         && (!('lastEvent' in data) || data.lastEvent == null || (

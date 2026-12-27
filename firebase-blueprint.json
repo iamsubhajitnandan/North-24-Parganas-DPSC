@@ -997,12 +997,14 @@
     },
     "CounselingMeta": {
       "title": "CounselingMeta",
-      "description": "Live counseling session control metadata (active candidate Sl No., counselingStarted toggle, and last announcement event).",
+      "description": "Live counseling session control metadata (active candidate Sl No., counselingStarted toggle, Big Screen rotation settings, and last announcement event).",
       "type": "object",
       "properties": {
         "activeCandidateSl": { "type": "integer" },
         "seeded": { "type": "boolean" },
         "counselingStarted": { "type": "boolean" },
+        "tvSchoolsPerSet": { "type": "integer" },
+        "tvSetSeconds": { "type": "integer" },
         "lastEvent": { "type": "object" },
         "updatedAt": { "type": "string", "maxLength": 64 }
       },

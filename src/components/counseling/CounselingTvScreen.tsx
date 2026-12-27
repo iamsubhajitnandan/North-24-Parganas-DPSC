@@ -20,9 +20,6 @@ import {
 } from '../../data/counselingData';
 import type { AppRoute } from '../../types/sports';
 
-const SCHOOLS_PER_SET = 30;
-const SET_DURATION_SECONDS = 15;
-
 function TvCouncilLogo({ className = 'size-10' }: { className?: string }) {
   const [err, setErr] = useState(false);
   if (err) {
@@ -47,9 +44,8 @@ function TvCouncilLogo({ className = 'size-10' }: { className?: string }) {
 
 /**
  * Full-screen Hall TV / Big Screen Display:
- * - Removes the 29-candidate merit board and hides all allotted candidate names on schools.
- * - Shows ONLY Current Calling and Next Calling in a compact strip.
- * - Displays all official schools in sets of 30 at a time, auto-rotating every 15 seconds.
+ * - Shows ONLY Current Calling and Next Calling in a compact strip (no other candidate names).
+ * - Displays all official schools in Admin-configurable sets (default 12 per set, 10 seconds each).
  */
 export function CounselingTvScreen({
   tvMode,
@@ -57,6 +53,8 @@ export function CounselingTvScreen({
   nextCandidate,
   schools,
   stats,
+  schoolsPerSet = 12,
+  secondsPerSet = 10,
   soundEnabled,
   isFullscreen,
   canManage,
@@ -79,6 +77,8 @@ export function CounselingTvScreen({
     availableSchools: number;
     blockedSchools: number;
   };
+  schoolsPerSet?: number;
+  secondsPerSet?: number;
   soundEnabled: boolean;
   isFullscreen: boolean;
   canManage: boolean;
@@ -88,47 +88,69 @@ export function CounselingTvScreen({
   onOpenVerifierLogin?: () => void;
   onRequestAdminLogin?: () => void;
 }) {
-  const totalSets = Math.max(1, Math.ceil(schools.length / SCHOOLS_PER_SET));
+  const safePerSet = Math.min(40, Math.max(4, Math.round(schoolsPerSet || 12)));
+  const safeSeconds = Math.min(120, Math.max(3, Math.round(secondsPerSet || 10)));
+
+  const totalSets = Math.max(1, Math.ceil(schools.length / safePerSet));
   const [currentSetIdx, setCurrentSetIdx] = useState(0);
   const [autoRotate, setAutoRotate] = useState(true);
-  const [secondsLeft, setSecondsLeft] = useState(SET_DURATION_SECONDS);
+  const [secondsLeft, setSecondsLeft] = useState(safeSeconds);
 
+  // Reset countdown immediately when Admin changes set size or interval
   useEffect(() => {
-    if (currentSetIdx >= totalSets) {
-      setCurrentSetIdx(0);
-      setSecondsLeft(SET_DURATION_SECONDS);
-    }
-  }, [currentSetIdx, totalSets]);
+    setSecondsLeft(safeSeconds);
+    setCurrentSetIdx((prev) => (prev >= totalSets ? 0 : prev));
+  }, [safePerSet, safeSeconds, totalSets]);
 
-  // 1-second tick advancing to next set of 30 schools every 15 seconds
+  // 1-second tick advancing to next set automatically
   useEffect(() => {
     if (!autoRotate || totalSets <= 1) return;
     const interval = window.setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           setCurrentSetIdx((idx) => (idx + 1) % totalSets);
-          return SET_DURATION_SECONDS;
+          return safeSeconds;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [autoRotate, totalSets]);
+  }, [autoRotate, totalSets, safeSeconds]);
 
   const jumpToSet = (idx: number) => {
     const safe = ((idx % totalSets) + totalSets) % totalSets;
     setCurrentSetIdx(safe);
-    setSecondsLeft(SET_DURATION_SECONDS);
+    setSecondsLeft(safeSeconds);
   };
 
-  const setStart = currentSetIdx * SCHOOLS_PER_SET;
+  const setStart = currentSetIdx * safePerSet;
   const currentSetSchools = useMemo(
-    () => schools.slice(setStart, setStart + SCHOOLS_PER_SET),
-    [schools, setStart]
+    () => schools.slice(setStart, setStart + safePerSet),
+    [schools, setStart, safePerSet]
   );
   const rangeStart = schools.length === 0 ? 0 : setStart + 1;
-  const rangeEnd = Math.min(setStart + SCHOOLS_PER_SET, schools.length);
-  const progressPct = ((SET_DURATION_SECONDS - secondsLeft) / SET_DURATION_SECONDS) * 100;
+  const rangeEnd = Math.min(setStart + safePerSet, schools.length);
+  const progressPct = ((safeSeconds - secondsLeft) / safeSeconds) * 100;
+
+  // Dynamic responsive grid & typography so smaller sets (e.g., 12) look big & bold across the hall
+  const isSpacious = safePerSet <= 12;
+  const isMedium = safePerSet > 12 && safePerSet <= 18;
+  const gridClass =
+    safePerSet <= 6
+      ? 'lg:grid-cols-2 lg:grid-rows-3'
+      : safePerSet <= 8
+        ? 'lg:grid-cols-2 lg:grid-rows-4'
+        : safePerSet <= 9
+          ? 'lg:grid-cols-3 lg:grid-rows-3'
+          : safePerSet <= 12
+            ? 'lg:grid-cols-3 lg:grid-rows-4'
+            : safePerSet <= 15
+              ? 'lg:grid-cols-3 lg:grid-rows-5'
+              : safePerSet <= 18
+                ? 'lg:grid-cols-3 lg:grid-rows-6'
+                : safePerSet <= 24
+                  ? 'lg:grid-cols-3 lg:grid-rows-8'
+                  : 'lg:grid-cols-3 lg:grid-rows-10';
 
   return (
     <div className="h-screen w-full bg-slate-950 text-white font-sans flex flex-col overflow-hidden">
@@ -146,7 +168,6 @@ export function CounselingTvScreen({
           </div>
         </div>
 
-        {/* Compact School Counters */}
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
           <div className="px-2.5 py-1 rounded-lg bg-emerald-600 border border-emerald-500 text-xs font-extrabold tabular-nums whitespace-nowrap">
             Available: {stats.availableSchools}
@@ -230,12 +251,12 @@ export function CounselingTvScreen({
         </div>
       </header>
 
-      {/* 2. Small Compact Calling Strip (ONLY Current Calling & Next Calling — no other candidate names!) */}
+      {/* 2. Compact Calling Strip (ONLY Current Calling & Next Calling) */}
       <section
         aria-label="Current and Next Calling"
         className="shrink-0 bg-slate-900 border-b border-slate-700 px-3 sm:px-5 py-2 grid grid-cols-1 md:grid-cols-2 gap-2.5"
       >
-        {/* Current Calling (Compact) */}
+        {/* Current Calling */}
         <div
           className={`rounded-xl border px-3 py-1.5 flex items-center justify-between gap-2.5 min-w-0 ${
             activeCandidate?.status === 'allotted'
@@ -293,7 +314,7 @@ export function CounselingTvScreen({
           )}
         </div>
 
-        {/* Next Calling (Compact) */}
+        {/* Next Calling */}
         <div className="rounded-xl bg-slate-800/90 border border-slate-600 px-3 py-1.5 flex items-center justify-between gap-2.5 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="px-2 py-0.5 rounded bg-sky-600 text-white text-[10px] font-extrabold uppercase tracking-wider shrink-0 whitespace-nowrap">
@@ -320,9 +341,9 @@ export function CounselingTvScreen({
         </div>
       </section>
 
-      {/* 3. Main Full-Screen Rotating School Vacancy Board (Set of 30 at a time, 15s per set) */}
+      {/* 3. Main Full-Screen Rotating School Vacancy Board */}
       <main className="flex-1 min-h-0 flex flex-col bg-slate-100 text-slate-900">
-        {/* Rotation Bar + 15s Progress Line */}
+        {/* Rotation Bar + Countdown Line */}
         <div className="shrink-0 bg-white border-b border-slate-300 relative">
           <div className="px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -333,19 +354,18 @@ export function CounselingTvScreen({
                 Schools {rangeStart}–{rangeEnd} of {schools.length}
               </span>
               <span className="hidden sm:inline text-xs font-semibold text-slate-500">
-                (Sorted A–Z by Circle · No candidate names shown)
+                (Sorted A–Z by Circle · {safePerSet}/set · {safeSeconds}s)
               </span>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {/* Set indicator pills */}
-              <div className="hidden md:flex items-center gap-1 mr-1">
+              <div className="hidden xl:flex items-center gap-1 mr-1 flex-wrap justify-end max-w-[460px]">
                 {Array.from({ length: totalSets }, (_, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => jumpToSet(idx)}
-                    className={`min-w-[26px] h-6 px-1.5 rounded font-mono text-[11px] font-extrabold cursor-pointer transition-colors ${
+                    className={`min-w-[24px] h-6 px-1.5 rounded font-mono text-[11px] font-extrabold cursor-pointer transition-colors ${
                       idx === currentSetIdx
                         ? 'bg-orange-600 text-white'
                         : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
@@ -358,7 +378,7 @@ export function CounselingTvScreen({
 
               <button
                 type="button"
-                aria-label="Previous set of 30 schools"
+                aria-label="Previous school set"
                 onClick={() => jumpToSet(currentSetIdx - 1)}
                 className="p-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 cursor-pointer"
               >
@@ -380,7 +400,7 @@ export function CounselingTvScreen({
 
               <button
                 type="button"
-                aria-label="Next set of 30 schools"
+                aria-label="Next school set"
                 onClick={() => jumpToSet(currentSetIdx + 1)}
                 className="p-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 cursor-pointer"
               >
@@ -389,7 +409,6 @@ export function CounselingTvScreen({
             </div>
           </div>
 
-          {/* 15-Second Countdown Bar */}
           <div className="h-1 w-full bg-slate-200">
             <div
               className="h-full bg-orange-600 transition-all duration-1000 linear"
@@ -398,10 +417,12 @@ export function CounselingTvScreen({
           </div>
         </div>
 
-        {/* 30 Schools Grid (3 columns × 10 rows fits all 30 on a single 16:9 screen without scrolling!) */}
+        {/* Dynamic School Grid */}
         <div
-          key={currentSetIdx}
-          className="flex-1 min-h-0 p-2 sm:p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 lg:grid-rows-10 gap-1.5 sm:gap-2 overflow-y-auto lg:overflow-hidden"
+          key={`${currentSetIdx}-${safePerSet}`}
+          className={`flex-1 min-h-0 p-2.5 sm:p-4 grid grid-cols-1 sm:grid-cols-2 ${gridClass} ${
+            isSpacious ? 'gap-2.5 sm:gap-3.5' : 'gap-1.5 sm:gap-2'
+          } overflow-y-auto lg:overflow-hidden`}
         >
           {currentSetSchools.map((sc, localIdx) => {
             const serialNo = setStart + localIdx + 1;
@@ -409,30 +430,48 @@ export function CounselingTvScreen({
             return (
               <div
                 key={sc.udise}
-                className={`rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-2 min-w-0 transition-colors ${
+                className={`rounded-xl border-2 flex items-center justify-between gap-3 min-w-0 transition-colors ${
+                  isSpacious ? 'px-3.5 py-2.5 sm:px-4 sm:py-3' : 'px-2.5 py-1.5'
+                } ${
                   isBlocked
                     ? 'bg-orange-100 border-orange-500 text-orange-950'
-                    : 'bg-white border-emerald-400/80 text-slate-950 shadow-xs'
+                    : 'bg-white border-emerald-500/80 text-slate-950 shadow-sm'
                 }`}
               >
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <span
-                    className={`font-mono text-xs font-extrabold tabular-nums w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${
-                      isBlocked ? 'bg-orange-600 text-white' : 'bg-slate-900 text-amber-300'
+                    className={`font-mono font-extrabold tabular-nums rounded-lg flex items-center justify-center shrink-0 ${
+                      isSpacious
+                        ? 'text-base sm:text-lg w-10 h-10 sm:w-11 sm:h-11'
+                        : isMedium
+                          ? 'text-sm w-8 h-8'
+                          : 'text-xs w-7 h-7'
+                    } ${
+                      isBlocked ? 'bg-orange-600 text-white' : 'bg-slate-950 text-amber-300'
                     }`}
                   >
                     {serialNo}
                   </span>
-                  <div className="min-w-0 leading-tight">
+                  <div className="min-w-0 flex-1 leading-snug">
                     <p
-                      className={`text-xs sm:text-[13px] xl:text-[15px] font-extrabold truncate ${
+                      className={`font-extrabold ${
+                        isSpacious
+                          ? 'text-sm sm:text-base xl:text-[21px] leading-tight line-clamp-2'
+                          : isMedium
+                            ? 'text-sm sm:text-[15px] xl:text-[17px] truncate'
+                            : 'text-xs sm:text-[13px] xl:text-[15px] truncate'
+                      } ${
                         isBlocked ? 'line-through decoration-orange-700/70 text-orange-950' : 'text-slate-950'
                       }`}
                       title={sc.name}
                     >
                       {sc.name}
                     </p>
-                    <p className="text-[10px] sm:text-[11px] font-bold text-slate-600 truncate mt-0.5">
+                    <p
+                      className={`font-bold text-slate-600 truncate mt-0.5 ${
+                        isSpacious ? 'text-xs sm:text-sm' : 'text-[10px] sm:text-[11px]'
+                      }`}
+                    >
                       <span className={isBlocked ? 'text-orange-800' : 'text-orange-700'}>
                         {sc.circle}
                       </span>
@@ -443,7 +482,11 @@ export function CounselingTvScreen({
                 </div>
 
                 <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wide shrink-0 whitespace-nowrap ${
+                  className={`rounded-lg font-extrabold uppercase tracking-wide shrink-0 whitespace-nowrap ${
+                    isSpacious
+                      ? 'px-3 py-1.5 text-xs sm:text-sm'
+                      : 'px-2 py-0.5 text-[10px]'
+                  } ${
                     isBlocked
                       ? 'bg-orange-600 text-white'
                       : 'bg-emerald-600 text-white'

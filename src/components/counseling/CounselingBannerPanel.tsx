@@ -16,6 +16,8 @@ import {
   Pause,
   Play,
   Radio,
+  Save,
+  SlidersHorizontal,
   Trash2,
   Tv,
   Upload,
@@ -343,15 +345,23 @@ export function PreCounselingBannerScreen({
 export function CounselingBannerAdminPanel({
   banners,
   counselingStarted,
+  tvSchoolsPerSet,
+  tvSetSeconds,
+  totalSchools,
   adminEmail,
   onSetCounselingStarted,
+  onSaveTvSettings,
   togglingLive,
   onNotify,
 }: {
   banners: CounselingBannerRecord[];
   counselingStarted: boolean | null;
+  tvSchoolsPerSet: number;
+  tvSetSeconds: number;
+  totalSchools: number;
   adminEmail: string;
   onSetCounselingStarted: (started: boolean) => Promise<void>;
+  onSaveTvSettings: (schoolsPerSet: number, secondsPerSet: number) => Promise<boolean>;
   togglingLive: boolean;
   onNotify: (msg: string, tone: 'ok' | 'warn' | 'err') => void;
 }) {
@@ -360,7 +370,38 @@ export function CounselingBannerAdminPanel({
   const [uploading, setUploading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [draftPerSet, setDraftPerSet] = useState<number>(tvSchoolsPerSet);
+  const [draftSeconds, setDraftSeconds] = useState<number>(tvSetSeconds);
+  const [savingTv, setSavingTv] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setDraftPerSet(tvSchoolsPerSet);
+  }, [tvSchoolsPerSet]);
+
+  useEffect(() => {
+    setDraftSeconds(tvSetSeconds);
+  }, [tvSetSeconds]);
+
+  const handleSaveTv = async () => {
+    const cleanPerSet = Math.min(40, Math.max(4, Math.round(Number(draftPerSet) || 12)));
+    const cleanSeconds = Math.min(120, Math.max(3, Math.round(Number(draftSeconds) || 10)));
+    setDraftPerSet(cleanPerSet);
+    setDraftSeconds(cleanSeconds);
+    setSavingTv(true);
+    try {
+      await onSaveTvSettings(cleanPerSet, cleanSeconds);
+    } finally {
+      setSavingTv(false);
+    }
+  };
+
+  const previewTotalSets = Math.max(1, Math.ceil(totalSchools / Math.max(4, draftPerSet || 12)));
+  const previewCycleSec = previewTotalSets * Math.max(3, draftSeconds || 10);
+  const previewCycleText =
+    previewCycleSec >= 60
+      ? `${Math.floor(previewCycleSec / 60)}m ${previewCycleSec % 60}s`
+      : `${previewCycleSec}s`;
 
   const sorted = useMemo(
     () =>
@@ -564,6 +605,113 @@ export function CounselingBannerAdminPanel({
             Open TV Screen
             <ExternalLink className="size-3.5" />
           </a>
+        </div>
+      </section>
+
+      {/* 1B. Big Screen TV School Set & Timer Controls */}
+      <section
+        aria-label="Big Screen TV School Set and Rotation Timer Settings"
+        className="rounded-2xl bg-white border border-slate-300 shadow-xs overflow-hidden"
+      >
+        <div className="px-5 py-3.5 bg-slate-900 text-white border-b-2 border-amber-500 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm sm:text-base font-extrabold flex items-center gap-2">
+              <SlidersHorizontal className="size-4 text-amber-400" />
+              Big Screen TV — School Set Size &amp; Rotation Timer
+            </h3>
+            <p className="text-[11px] text-slate-300">
+              Changes sync live to every open Hall TV screen immediately (default: 12 schools per set, 10 seconds each).
+            </p>
+          </div>
+          <span className="px-2.5 py-1 rounded-md bg-slate-800 border border-slate-700 text-amber-300 font-mono text-xs font-bold">
+            Active: {tvSchoolsPerSet}/set · {tvSetSeconds}s
+          </span>
+        </div>
+
+        <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-end">
+          {/* Schools per set */}
+          <div className="lg:col-span-5 space-y-2">
+            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wide">
+              Schools Shown Per Set (4–40)
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {[6, 9, 12, 15, 18, 24, 30].map((num) => (
+                <button
+                  key={num}
+                  type="button"
+                  onClick={() => setDraftPerSet(num)}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-extrabold cursor-pointer transition-colors ${
+                    draftPerSet === num
+                      ? 'bg-orange-600 border-orange-600 text-white'
+                      : 'bg-slate-50 border-slate-300 text-slate-800 hover:bg-slate-100'
+                  }`}
+                >
+                  {num}
+                </button>
+              ))}
+              <input
+                type="number"
+                min={4}
+                max={40}
+                value={draftPerSet}
+                onChange={(e) => setDraftPerSet(Number(e.target.value))}
+                aria-label="Custom schools per set"
+                className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-slate-900 focus:border-orange-600 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Seconds per set */}
+          <div className="lg:col-span-4 space-y-2">
+            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wide">
+              Seconds Per Set (3–120s)
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {[5, 8, 10, 15, 20, 30].map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => setDraftSeconds(sec)}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-extrabold cursor-pointer transition-colors ${
+                    draftSeconds === sec
+                      ? 'bg-emerald-700 border-emerald-700 text-white'
+                      : 'bg-slate-50 border-slate-300 text-slate-800 hover:bg-slate-100'
+                  }`}
+                >
+                  {sec}s
+                </button>
+              ))}
+              <input
+                type="number"
+                min={3}
+                max={120}
+                value={draftSeconds}
+                onChange={(e) => setDraftSeconds(Number(e.target.value))}
+                aria-label="Custom seconds per set"
+                className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold text-slate-900 focus:border-orange-600 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Save button */}
+          <div className="lg:col-span-3 space-y-1.5">
+            <button
+              type="button"
+              disabled={savingTv}
+              onClick={() => void handleSaveTv()}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-slate-950 hover:bg-slate-800 disabled:bg-slate-600 text-amber-300 text-sm font-extrabold cursor-pointer disabled:cursor-wait transition-colors"
+            >
+              {savingTv ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Save className="size-4" />
+              )}
+              {savingTv ? 'Saving...' : 'Save TV Settings'}
+            </button>
+            <p className="text-[11px] font-semibold text-slate-600 text-center">
+              {totalSchools} schools → {previewTotalSets} sets · full loop {previewCycleText}
+            </p>
+          </div>
         </div>
       </section>
 

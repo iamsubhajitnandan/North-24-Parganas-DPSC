@@ -196,6 +196,8 @@ export function CounselingPage({
 
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'counseling' | 'verification' | 'banners' | 'verifiers'>('counseling');
   const [counselingStarted, setCounselingStarted] = useState<boolean | null>(null);
+  const [tvSchoolsPerSet, setTvSchoolsPerSet] = useState<number>(12);
+  const [tvSetSeconds, setTvSetSeconds] = useState<number>(10);
   const [counselingBanners, setCounselingBanners] = useState<CounselingBannerRecord[]>([]);
   const [togglingLive, setTogglingLive] = useState(false);
   const [verifierLoginOpen, setVerifierLoginOpen] = useState(false);
@@ -351,6 +353,8 @@ export function CounselingPage({
         const data = snap.data() as {
           seeded?: boolean;
           counselingStarted?: boolean;
+          tvSchoolsPerSet?: number;
+          tvSetSeconds?: number;
           activeCandidateSl?: number | null;
           lastEvent?: CounselingActivityLog | null;
           updatedAt?: string;
@@ -360,6 +364,12 @@ export function CounselingPage({
           setCounselingStarted(data.counselingStarted);
         } else {
           setCounselingStarted(null);
+        }
+        if (typeof data.tvSchoolsPerSet === 'number' && Number.isFinite(data.tvSchoolsPerSet)) {
+          setTvSchoolsPerSet(Math.min(40, Math.max(4, Math.round(data.tvSchoolsPerSet))));
+        }
+        if (typeof data.tvSetSeconds === 'number' && Number.isFinite(data.tvSetSeconds)) {
+          setTvSetSeconds(Math.min(120, Math.max(3, Math.round(data.tvSetSeconds))));
         }
         if (data.lastEvent?.id && data.lastEvent.id !== lastEventIdRef.current) {
           lastEventIdRef.current = data.lastEvent.id;
@@ -1069,6 +1079,8 @@ export function CounselingPage({
       const metaDoc: Record<string, unknown> = {
         seeded: true,
         activeCandidateSl: base.activeCandidateSl ?? 1,
+        tvSchoolsPerSet,
+        tvSetSeconds,
         lastEvent: base.lastEvent || makeLog('call', 'Live cloud database initialized for Verification & Appointment Desks.'),
         updatedAt: new Date().toISOString(),
       };
@@ -2075,8 +2087,42 @@ export function CounselingPage({
     );
   }
 
+  const handleSaveTvSettings = async (schoolsPerSet: number, secondsPerSet: number): Promise<boolean> => {
+    if (!requireAdmin()) return false;
+    const cleanPerSet = Math.min(40, Math.max(4, Math.round(schoolsPerSet)));
+    const cleanSeconds = Math.min(120, Math.max(3, Math.round(secondsPerSet)));
+    const nowIso = new Date().toISOString();
+    try {
+      if (cloudSeededRef.current) {
+        await updateDoc(doc(db, 'counselingMeta', 'main'), {
+          tvSchoolsPerSet: cleanPerSet,
+          tvSetSeconds: cleanSeconds,
+          updatedAt: nowIso,
+        });
+      } else {
+        await setDoc(doc(db, 'counselingMeta', 'main'), {
+          seeded: false,
+          tvSchoolsPerSet: cleanPerSet,
+          tvSetSeconds: cleanSeconds,
+          updatedAt: nowIso,
+        });
+      }
+      setTvSchoolsPerSet(cleanPerSet);
+      setTvSetSeconds(cleanSeconds);
+      showBanner(
+        `Big Screen TV updated live: ${cleanPerSet} schools per set, ${cleanSeconds} seconds per set.`,
+        'ok'
+      );
+      return true;
+    } catch (err) {
+      const info = logCounselingFirestoreError(err, OperationType.UPDATE, 'counselingMeta/main');
+      showBanner(`Could not save TV settings: ${info.error}`, 'err');
+      return false;
+    }
+  };
+
   // Dedicated Big Screen / Public Display: no 29-candidate grid, compact Current & Next Calling,
-  // and all official schools shown in sets of 30 rotating every 15 seconds.
+  // and all official schools shown in Admin-configurable sets (default 12 per set, 10s each).
   if (tvMode || (!canManage && !isVerifier)) {
     return (
       <>
@@ -2086,6 +2132,8 @@ export function CounselingPage({
           nextCandidate={nextCandidate}
           schools={sortedSchools}
           stats={stats}
+          schoolsPerSet={tvSchoolsPerSet}
+          secondsPerSet={tvSetSeconds}
           soundEnabled={soundEnabled}
           isFullscreen={isFullscreen}
           canManage={canManage}
@@ -2389,13 +2437,17 @@ export function CounselingPage({
           </div>
         )}
 
-        {/* Admin: Pre-Counseling Banner Upload & Start Counseling Control Tab */}
+        {/* Admin: Pre-Counseling Banner Upload, TV Set/Timer & Start Counseling Control Tab */}
         {canManage && activeWorkspaceTab === 'banners' && (
           <CounselingBannerAdminPanel
             banners={counselingBanners}
             counselingStarted={counselingStarted}
+            tvSchoolsPerSet={tvSchoolsPerSet}
+            tvSetSeconds={tvSetSeconds}
+            totalSchools={sortedSchools.length}
             adminEmail={user?.email || 'admin'}
             onSetCounselingStarted={handleSetCounselingStarted}
+            onSaveTvSettings={handleSaveTvSettings}
             togglingLive={togglingLive}
             onNotify={(msg, tone) => showBanner(msg, tone)}
           />

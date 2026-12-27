@@ -997,15 +997,33 @@
     },
     "CounselingMeta": {
       "title": "CounselingMeta",
-      "description": "Live counseling session control metadata (active candidate Sl No. and last announcement event).",
+      "description": "Live counseling session control metadata (active candidate Sl No., counselingStarted toggle, and last announcement event).",
       "type": "object",
       "properties": {
         "activeCandidateSl": { "type": "integer" },
         "seeded": { "type": "boolean" },
+        "counselingStarted": { "type": "boolean" },
         "lastEvent": { "type": "object" },
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["seeded", "updatedAt"]
+    },
+    "CounselingBanner": {
+      "title": "CounselingBanner",
+      "description": "Admin-uploaded pre-counseling standby banner image shown on public and TV displays until Admin presses Start Counseling.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "imageDataUrl": { "type": "string", "maxLength": 600000 },
+        "order": { "type": "number" },
+        "active": { "type": "boolean" },
+        "uploadedByEmail": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "imageDataUrl", "order", "active", "uploadedByEmail", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -1183,7 +1201,11 @@
     },
     "/counselingMeta/{docId}": {
       "schema": { "$ref": "#/entities/CounselingMeta" },
-      "description": "Live counseling active candidate pointer and announcement log."
+      "description": "Live counseling active candidate pointer, counselingStarted gate, and announcement log."
+    },
+    "/counselingBanners/{bannerId}": {
+      "schema": { "$ref": "#/entities/CounselingBanner" },
+      "description": "Publicly readable pre-counseling standby banners displayed on TV and public view until Admin starts counseling (Admin-only write)."
     }
   }
 }

@@ -2350,14 +2350,30 @@ service cloud.firestore {
 
     function isValidCounselingMeta(data) {
       return data.keys().hasAll(['seeded', 'updatedAt'])
-        && data.keys().hasOnly(['activeCandidateSl', 'seeded', 'lastEvent', 'updatedAt'])
+        && data.keys().hasOnly(['activeCandidateSl', 'seeded', 'counselingStarted', 'lastEvent', 'updatedAt'])
         && data.seeded is bool
+        && (!('counselingStarted' in data) || data.counselingStarted is bool)
         && data.updatedAt is string && data.updatedAt.size() <= 64
         && (!('activeCandidateSl' in data) || data.activeCandidateSl == null || (data.activeCandidateSl is int && data.activeCandidateSl >= 1 && data.activeCandidateSl <= 200))
         && (!('lastEvent' in data) || data.lastEvent == null || (
           data.lastEvent is map
           && data.lastEvent.keys().hasOnly(['id', 'timestamp', 'action', 'message'])
         ));
+    }
+
+    function isValidCounselingBanner(data, bannerId) {
+      return data.keys().hasAll(['id', 'title', 'imageDataUrl', 'order', 'active', 'uploadedByEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'subtitle', 'imageDataUrl', 'order', 'active', 'uploadedByEmail', 'createdAt', 'updatedAt'])
+        && data.id == bannerId
+        && data.title is string && data.title.size() <= 120
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 240))
+        && data.imageDataUrl is string && data.imageDataUrl.size() >= 20 && data.imageDataUrl.size() <= 600000
+        && data.imageDataUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')
+        && data.order is number && data.order >= 0 && data.order <= 100
+        && data.active is bool
+        && data.uploadedByEmail is string && data.uploadedByEmail.size() <= 120
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
     }
 
     match /counselingVerifiers/{verifierUid} {
@@ -2457,6 +2473,13 @@ service cloud.firestore {
           )
         );
       allow delete: if isCounselingAdmin() && isValidId(docId);
+    }
+
+    match /counselingBanners/{bannerId} {
+      allow get: if isValidId(bannerId);
+      allow list: if true;
+      allow create, update: if isCounselingAdmin() && isValidId(bannerId) && isValidCounselingBanner(incoming(), bannerId);
+      allow delete: if isCounselingAdmin() && isValidId(bannerId);
     }
   }
 }

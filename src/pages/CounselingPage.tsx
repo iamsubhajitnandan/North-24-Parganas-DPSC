@@ -12,6 +12,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  ImagePlus,
   KeyRound,
   Loader2,
   Lock,
@@ -19,7 +20,9 @@ import {
   LogOut,
   Maximize2,
   Minimize2,
+  Pause,
   PauseCircle,
+  Play,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -36,11 +39,18 @@ import {
 import {
   collection,
   doc,
+  limit,
   onSnapshot,
+  query,
   setDoc,
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
+import {
+  CounselingBannerAdminPanel,
+  PreCounselingBannerScreen,
+  type CounselingBannerRecord,
+} from '../components/counseling/CounselingBannerPanel';
 import {
   CounselingDocumentsModal,
   type CounselingDocTab,
@@ -183,7 +193,10 @@ export function CounselingPage({
   const isVerifier = authReady && !roleLoading && Boolean(user) && isActiveCounselingVerifier;
   const isViewOnly = tvMode || !canManage;
 
-  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'counseling' | 'verification' | 'verifiers'>('counseling');
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'counseling' | 'verification' | 'banners' | 'verifiers'>('counseling');
+  const [counselingStarted, setCounselingStarted] = useState<boolean | null>(null);
+  const [counselingBanners, setCounselingBanners] = useState<CounselingBannerRecord[]>([]);
+  const [togglingLive, setTogglingLive] = useState(false);
   const [verifierLoginOpen, setVerifierLoginOpen] = useState(false);
   const [verificationCandidateSl, setVerificationCandidateSl] = useState<number>(1);
   const [savingVerification, setSavingVerification] = useState(false);
@@ -330,11 +343,17 @@ export function CounselingPage({
         }
         const data = snap.data() as {
           seeded?: boolean;
+          counselingStarted?: boolean;
           activeCandidateSl?: number | null;
           lastEvent?: CounselingActivityLog | null;
           updatedAt?: string;
         };
         setCloudSeeded(Boolean(data.seeded));
+        if (typeof data.counselingStarted === 'boolean') {
+          setCounselingStarted(data.counselingStarted);
+        } else {
+          setCounselingStarted(null);
+        }
         if (data.lastEvent?.id && data.lastEvent.id !== lastEventIdRef.current) {
           lastEventIdRef.current = data.lastEvent.id;
           if (soundEnabledRef.current) {
@@ -394,10 +413,24 @@ export function CounselingPage({
       }
     );
 
+    const unsubBanners = onSnapshot(
+      query(collection(db, 'counselingBanners'), limit(20)),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as CounselingBannerRecord)
+          .sort((a, b) => a.order - b.order || a.createdAt.localeCompare(b.createdAt));
+        setCounselingBanners(list);
+      },
+      (err) => {
+        console.error('counselingBanners listener error:', err);
+      }
+    );
+
     return () => {
       unsubMeta();
       unsubSchools();
       unsubCands();
+      unsubBanners();
     };
   }, [authReady, roleLoading, user, isAdmin, isActiveCounselingVerifier]);
 
@@ -941,12 +974,16 @@ export function CounselingPage({
           stripUndefined(sc as unknown as Record<string, unknown>)
         );
       }
-      batch.set(doc(db, 'counselingMeta', 'main'), {
+      const metaDoc: Record<string, unknown> = {
         seeded: true,
         activeCandidateSl: base.activeCandidateSl ?? 1,
         lastEvent: base.lastEvent || makeLog('call', 'Live cloud database initialized for Verification & Appointment Desks.'),
         updatedAt: new Date().toISOString(),
-      });
+      };
+      if (typeof counselingStarted === 'boolean') {
+        metaDoc.counselingStarted = counselingStarted;
+      }
+      batch.set(doc(db, 'counselingMeta', 'main'), metaDoc);
       await batch.commit();
       setCloudSeeded(true);
       cloudSeededRef.current = true;
@@ -1888,6 +1925,64 @@ export function CounselingPage({
     return null;
   }, [docCandidate, schoolByUdise]);
 
+  const handleSetCounselingStarted = async (started: boolean) => {
+    if (!requireAdmin()) return;
+    setTogglingLive(true);
+    const nowIso = new Date().toISOString();
+    try {
+      if (cloudSeededRef.current) {
+        await updateDoc(doc(db, 'counselingMeta', 'main'), {
+          counselingStarted: started,
+          updatedAt: nowIso,
+        });
+      } else {
+        await setDoc(doc(db, 'counselingMeta', 'main'), {
+          seeded: false,
+          counselingStarted: started,
+          updatedAt: nowIso,
+        });
+      }
+      setCounselingStarted(started);
+      showBanner(
+        started
+          ? 'Counseling is now LIVE! All public and Hall TV screens have switched to the Live Counseling Board.'
+          : 'Switched to Standby Banner Mode. All public and Hall TV screens are now showing your Pre-Counseling Banner.',
+        'ok'
+      );
+    } catch (err) {
+      const info = logCounselingFirestoreError(err, OperationType.UPDATE, 'counselingMeta/main');
+      showBanner(`Could not update counseling live status: ${info.error}`, 'err');
+    } finally {
+      setTogglingLive(false);
+    }
+  };
+
+  const activeBannerCount = counselingBanners.filter((b) => b.active).length;
+  const isCounselingLive =
+    counselingStarted === true || (counselingStarted === null && activeBannerCount === 0);
+  const showPreCounselingBanner = (tvMode || (!canManage && !isVerifier)) && !isCounselingLive;
+
+  if (showPreCounselingBanner) {
+    return (
+      <>
+        <PreCounselingBannerScreen
+          banners={counselingBanners}
+          tvMode={tvMode}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={handleToggleFullscreen}
+          onOpenVerifierLogin={!tvMode ? () => setVerifierLoginOpen(true) : undefined}
+          onRequestAdminLogin={onRequestAdminLogin}
+        />
+        {verifierLoginOpen && (
+          <VerifierLoginModal
+            open={verifierLoginOpen}
+            onClose={() => setVerifierLoginOpen(false)}
+          />
+        )}
+      </>
+    );
+  }
+
   return (
     <div
       className={`min-h-screen w-full bg-slate-100 text-slate-900 font-sans ${
@@ -2064,6 +2159,20 @@ export function CounselingPage({
               {canManage && (
                 <button
                   type="button"
+                  onClick={() => setActiveWorkspaceTab('banners')}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold cursor-pointer transition-colors ${
+                    activeWorkspaceTab === 'banners'
+                      ? 'bg-orange-600 text-white'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <ImagePlus className="size-4" />
+                  Banner &amp; Start ({isCounselingLive ? 'LIVE' : 'Standby'})
+                </button>
+              )}
+              {canManage && (
+                <button
+                  type="button"
                   onClick={() => setActiveWorkspaceTab('verifiers')}
                   className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold cursor-pointer transition-colors ${
                     activeWorkspaceTab === 'verifiers'
@@ -2078,23 +2187,47 @@ export function CounselingPage({
             </div>
 
             {canManage && (
-              <button
-                type="button"
-                disabled={seedingCloud}
-                onClick={() => void handleSeedCloudDatabase()}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg disabled:opacity-60 text-xs font-extrabold cursor-pointer ${
-                  cloudSeeded
-                    ? 'bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900'
-                    : 'bg-slate-950 hover:bg-slate-800 text-amber-300'
-                }`}
-              >
-                <CloudUpload className="size-3.5" />
-                {seedingCloud
-                  ? 'Syncing to Cloud...'
-                  : cloudSeeded
-                    ? 'Re-Sync CSV & Cloud DB'
-                    : 'Sync CSV & Activate Live Cloud DB'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {!isCounselingLive ? (
+                  <button
+                    type="button"
+                    disabled={togglingLive}
+                    onClick={() => void handleSetCounselingStarted(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-extrabold cursor-pointer shadow-xs"
+                  >
+                    {togglingLive ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5 fill-current" />}
+                    {togglingLive ? 'Starting...' : 'Start Counseling'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={togglingLive}
+                    onClick={() => void handleSetCounselingStarted(false)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-amber-300 text-xs font-extrabold cursor-pointer"
+                  >
+                    {togglingLive ? <Loader2 className="size-3.5 animate-spin" /> : <Pause className="size-3.5" />}
+                    Show Banner on TV
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={seedingCloud}
+                  onClick={() => void handleSeedCloudDatabase()}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg disabled:opacity-60 text-xs font-extrabold cursor-pointer ${
+                    cloudSeeded
+                      ? 'bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900'
+                      : 'bg-slate-950 hover:bg-slate-800 text-amber-300'
+                  }`}
+                >
+                  <CloudUpload className="size-3.5" />
+                  {seedingCloud
+                    ? 'Syncing to Cloud...'
+                    : cloudSeeded
+                      ? 'Re-Sync CSV & Cloud DB'
+                      : 'Sync CSV & Activate Live Cloud DB'}
+                </button>
+              </div>
             )}
             {!canManage && cloudSeeded && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold">
@@ -2132,6 +2265,18 @@ export function CounselingPage({
               Dismiss
             </button>
           </div>
+        )}
+
+        {/* Admin: Pre-Counseling Banner Upload & Start Counseling Control Tab */}
+        {canManage && activeWorkspaceTab === 'banners' && (
+          <CounselingBannerAdminPanel
+            banners={counselingBanners}
+            counselingStarted={counselingStarted}
+            adminEmail={user?.email || 'admin'}
+            onSetCounselingStarted={handleSetCounselingStarted}
+            togglingLive={togglingLive}
+            onNotify={(msg, tone) => showBanner(msg, tone)}
+          />
         )}
 
         {/* Admin: Manage Verifier Logins Tab */}

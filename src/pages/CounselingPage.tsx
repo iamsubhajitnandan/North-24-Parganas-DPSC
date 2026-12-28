@@ -7,10 +7,12 @@ import {
   Building2,
   CheckCircle2,
   ClipboardCheck,
+  ClipboardList,
   Clock,
   CloudUpload,
   Download,
   ExternalLink,
+  FileSpreadsheet,
   FileText,
   ImagePlus,
   KeyRound,
@@ -77,6 +79,10 @@ import {
   SelfVerificationPrintModal,
   type CounselingDocTab,
 } from '../components/counseling/CounselingDocumentsModal';
+import {
+  AttendanceSheetPrintModal,
+  CandidateInfoSheetPrintModal,
+} from '../components/counseling/CounselingPrintReportsModal';
 import {
   VerificationDeskPanel,
   type VerificationSavePayload,
@@ -288,6 +294,10 @@ export function CounselingPage({
     candidates: CounselingCandidate[];
     title?: string;
   }>({ open: false, candidates: [] });
+
+  // Admin Print Modals: Candidate Attendance Sheet (Signature/Date/Time) & All 29 Info Sheet PDF
+  const [attendanceSheetOpen, setAttendanceSheetOpen] = useState(false);
+  const [candidateInfoSheetOpen, setCandidateInfoSheetOpen] = useState(false);
 
   // BroadcastChannel ref & alert deduplication refs
   const channelRef = useRef<BroadcastChannel | null>(null);
@@ -3196,12 +3206,58 @@ export function CounselingPage({
           </div>
         )}
 
-        {/* Admin Only: Full Counseling Procedure Audit Trail Report & PDF Export */}
+        {/* Admin Only: Full Counseling Procedure Audit Trail Report & Official Print Sheets (PDF) */}
         {canManage && activeWorkspaceTab === 'report' && (
-          <CounselingAuditReportPanel
-            candidates={state.candidates}
-            adminEmail={user?.email || 'admin'}
-          />
+          <div className="space-y-4">
+            <div className="rounded-xl bg-white border border-slate-300 shadow-xs p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-950 flex items-center gap-2">
+                  <Printer className="size-4 text-orange-600 shrink-0" />
+                  Official Candidate Print Sheets (Admin PDF)
+                </h3>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Print-ready A4 PDFs for all {state.candidates.length} candidates: Attendance Register with Signature, Date &amp; Time, and complete Ready-Reference Candidate Information Sheet.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAttendanceSheetOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-3.5 py-2 text-xs font-extrabold text-amber-300 cursor-pointer shadow-xs"
+                >
+                  <ClipboardList className="size-4" />
+                  Attendance Sheet (PDF)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCandidateInfoSheetOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 px-3.5 py-2 text-xs font-extrabold text-white cursor-pointer shadow-xs"
+                >
+                  <FileSpreadsheet className="size-4" />
+                  All {state.candidates.length} Info Sheet (PDF)
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelfVerifyModal({
+                      open: true,
+                      candidates: state.candidates,
+                      title: `All ${state.candidates.length} Candidate Self Verification Sheets (Print-Ready PDF)`,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 text-xs font-extrabold text-slate-900 cursor-pointer"
+                >
+                  <Printer className="size-3.5" />
+                  Self Verification PDF ({state.candidates.length})
+                </button>
+              </div>
+            </div>
+
+            <CounselingAuditReportPanel
+              candidates={state.candidates}
+              adminEmail={user?.email || 'admin'}
+            />
+          </div>
         )}
 
         {/* Stage 1: Verification Desk Tab (Admin & Verification Desk Officers) */}
@@ -3274,13 +3330,31 @@ export function CounselingPage({
                       All {state.candidates.length} Self Verification PDF
                     </button>
                     {canManage && (
-                      <button
-                        type="button"
-                        onClick={() => setActiveWorkspaceTab('verification')}
-                        className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/30 text-xs font-bold cursor-pointer"
-                      >
-                        Open Verification Desk
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setAttendanceSheetOpen(true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-amber-300 border border-slate-700 text-xs font-extrabold cursor-pointer transition-colors"
+                        >
+                          <ClipboardList className="size-3.5" />
+                          Attendance Sheet (PDF)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCandidateInfoSheetOpen(true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-50 text-emerald-950 border border-white text-xs font-extrabold cursor-pointer transition-colors"
+                        >
+                          <FileSpreadsheet className="size-3.5" />
+                          All {state.candidates.length} Info Sheet (PDF)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveWorkspaceTab('verification')}
+                          className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/30 text-xs font-bold cursor-pointer"
+                        >
+                          Open Verification Desk
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -4476,6 +4550,42 @@ export function CounselingPage({
                   : `Single pre-verification sheet for Sl No. ${first.sl}`,
               ],
               candidate: !isBatch && first ? { sl: first.sl, name: first.name, reg: first.reg } : null,
+            });
+          }}
+        />
+      )}
+
+      {/* Admin Only: Candidate Attendance Sheet (Signature, Date & Time) Print-Ready PDF */}
+      {canManage && (
+        <AttendanceSheetPrintModal
+          open={attendanceSheetOpen}
+          candidates={state.candidates}
+          onClose={() => setAttendanceSheetOpen(false)}
+          onPrinted={(count, prefillDate) => {
+            void logAuditEvent({
+              action: 'print_sheet',
+              summary: `Printed Candidate Attendance Sheet (${count} candidates)`,
+              details: `A4 Landscape Attendance Register with Signature, Date & Time columns (${prefillDate ? 'Date pre-filled' : 'Blank Date/Time for handwritten entry'}).`,
+              steps: [`Printed ${count}-candidate Attendance Sheet PDF`],
+              overrideDesk: 'admin',
+            });
+          }}
+        />
+      )}
+
+      {/* Admin Only: All 29 Candidate Information Sheet (Complete Ready-Reference PDF) */}
+      {canManage && (
+        <CandidateInfoSheetPrintModal
+          open={candidateInfoSheetOpen}
+          candidates={state.candidates}
+          onClose={() => setCandidateInfoSheetOpen(false)}
+          onPrinted={(count, layout) => {
+            void logAuditEvent({
+              action: 'print_sheet',
+              summary: `Printed All ${count} Candidate Information Sheet (${layout === 'cards' ? 'Detailed Cards' : 'Master Table'} PDF)`,
+              details: `Complete ready-reference information dossier containing all available candidate particulars, qualifications, verification, school allotment, and appointment memo details.`,
+              steps: [`Printed ${count}-candidate Information Sheet (${layout} layout)`],
+              overrideDesk: 'admin',
             });
           }}
         />

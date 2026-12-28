@@ -87,11 +87,56 @@ function formatDateDisplay(dateStr?: string): string {
  * 1. Circle-wise S.I./S. Forwarding Letter (Official DPSC Pad) — Admin PDF
  * ============================================================================ */
 
+export type ForwardingRecipientMode = 'si' | 'authorities';
+
+const HIGHER_AUTHORITIES: Array<{
+  id: 'commissioner' | 'wbbpe' | 'dipe';
+  shortLabel: string;
+  lines: string[];
+}> = [
+  {
+    id: 'commissioner',
+    shortLabel: 'Commissioner of School Education',
+    lines: [
+      'The Commissioner of School Education,',
+      'Directorate of School Education, Govt. of West Bengal,',
+      'BikashBhavan, 7th Floor, Salt Lake, Kolkata – 700 091.',
+    ],
+  },
+  {
+    id: 'wbbpe',
+    shortLabel: 'Secretary, WBBPE',
+    lines: [
+      'The Secretary,',
+      'West Bengal Board of Primary Education,',
+      'DK – 7/1, Sector – II, Salt Lake, Kolkata – 700091.',
+    ],
+  },
+  {
+    id: 'dipe',
+    shortLabel: 'DI of Schools (PE), North 24 Parganas',
+    lines: [
+      'The District Inspector of Schools (PE),',
+      'North 24 Parganas.',
+    ],
+  },
+];
+
+const DEFAULT_SI_SUBJECT =
+  'Forwarding of newly appointed Special Educator (Assistant Teacher) candidates with school allotment details.';
+const DEFAULT_AUTHORITIES_SUBJECT =
+  'Submission of list of allotted Special Educator (Assistant Teacher) candidates along with Absent list.';
+
 interface CircleSiForwardingSheetProps {
+  recipientMode: ForwardingRecipientMode;
+  authoritySelection: 'all' | 'commissioner' | 'wbbpe' | 'dipe';
   isCombinedAll: boolean;
   singleCircleName?: string;
   circleNames: string[];
   rows: AllottedRow[];
+  absentCandidates: CounselingCandidate[];
+  includeAbsentList: boolean;
+  totalPanelCount: number;
   memoNo: string;
   letterDate: string;
   subjectLine: string;
@@ -99,10 +144,15 @@ interface CircleSiForwardingSheetProps {
 }
 
 function CircleSiForwardingSheet({
+  recipientMode,
+  authoritySelection,
   isCombinedAll,
   singleCircleName,
   circleNames,
   rows,
+  absentCandidates,
+  includeAbsentList,
+  totalPanelCount,
   memoNo,
   letterDate,
   subjectLine,
@@ -113,24 +163,52 @@ function CircleSiForwardingSheet({
   const circleCount = circleNames.length;
   const circlesListText = circleNames.join(', ');
   const singleCircleUpper = (singleCircleName || circleNames[0] || '').trim().toUpperCase();
+  const isAuthorities = recipientMode === 'authorities';
+  const showAbsentSection = isAuthorities && includeAbsentList;
+  const selectedAuthorities =
+    authoritySelection === 'all'
+      ? HIGHER_AUTHORITIES
+      : HIGHER_AUTHORITIES.filter((a) => a.id === authoritySelection);
 
   return (
     <div className="bg-white text-black font-serif leading-[1.48] px-5 sm:px-8 py-5 print:px-[3mm] print:py-[1mm] text-[13px] print:text-[9.6pt] print:leading-[1.4] flex flex-col">
       {/* One Single Official DPSC Letterhead Pad */}
       <DpscLetterheadHeader memoText={trimmedMemo || undefined} dateText={displayDate} showBlankLines={!trimmedMemo} />
 
-      {/* Addressed ONLY to the S.I./S. of the Selected / All Concerned School Circle(s) */}
-      <div className="mt-3.5 print:mt-2.5 space-y-0.5 text-[13px] print:text-[9.8pt]">
+      {/* Addressed Recipient Block */}
+      <div className="mt-3.5 print:mt-2.5 space-y-1 text-[13px] print:text-[9.6pt]">
         <p className="font-bold">To,</p>
-        <p className="font-bold">The Sub-Inspector of Schools (S.I./S.),</p>
-        {isCombinedAll ? (
-          <p className="font-bold leading-snug">
-            {circlesListText} {circleCount === 1 ? 'Circle' : 'Circles'},
-          </p>
+        {isAuthorities ? (
+          <div className="space-y-1.5 pl-1">
+            {selectedAuthorities.map((auth, idx) => (
+              <div key={auth.id} className="leading-snug">
+                {selectedAuthorities.length > 1 ? (
+                  <p className="font-bold">
+                    {idx + 1}. {auth.lines.join(' ')}
+                  </p>
+                ) : (
+                  auth.lines.map((line, lineIdx) => (
+                    <p key={lineIdx} className="font-bold">
+                      {line}
+                    </p>
+                  ))
+                )}
+              </div>
+            ))}
+          </div>
         ) : (
-          <p className="font-bold">{singleCircleUpper} Circle,</p>
+          <div className="space-y-0.5">
+            <p className="font-bold">The Sub-Inspector of Schools (S.I./S.),</p>
+            {isCombinedAll ? (
+              <p className="font-bold leading-snug">
+                {circlesListText} {circleCount === 1 ? 'Circle' : 'Circles'},
+              </p>
+            ) : (
+              <p className="font-bold">{singleCircleUpper} Circle,</p>
+            )}
+            <p className="font-bold">North 24 Parganas.</p>
+          </div>
         )}
-        <p className="font-bold">North 24 Parganas.</p>
       </div>
 
       {/* Subject */}
@@ -144,98 +222,201 @@ function CircleSiForwardingSheet({
       {/* Salutation & Body */}
       <div className="mt-3 print:mt-2.5 space-y-2 text-[12.8px] print:text-[9.4pt] text-justify">
         <p className="font-semibold">Sir / Madam,</p>
-        <p>
-          In reference to the counseling held on <span className="font-bold">{EVENT_META.counselingDateDot}</span> for
-          appointment to the post of Special Educator (Assistant Teacher in Primary Schools) under North 24 Parganas
-          District Primary School Council, I am forwarding herewith the particulars of the following{' '}
-          <span className="font-bold">{rows.length}</span> candidate{rows.length === 1 ? '' : 's'} allotted to primary
-          school{rows.length === 1 ? '' : 's'} under{' '}
-          {isCombinedAll ? (
-            <span className="font-bold">
-              {circleCount} {circleCount === 1 ? 'Circle' : 'Circles'} ({circlesListText})
-            </span>
-          ) : (
-            <span className="font-bold">{singleCircleUpper} Circle</span>
-          )}
-          , along with their Appointment Letter Memo No., allotted school name, circle, and DISE code:
-        </p>
+        {isAuthorities ? (
+          <p>
+            In reference to the counseling held on <span className="font-bold">{EVENT_META.counselingDateDot}</span> for
+            appointment to the post of Special Educator (Assistant Teacher in Primary Schools) under North 24 Parganas
+            District Primary School Council, I am submitting herewith for your kind information and necessary action the
+            list of <span className="font-bold">{rows.length}</span> allotted candidate{rows.length === 1 ? '' : 's'}
+            {circleCount > 0 ? (
+              <>
+                {' '}across <span className="font-bold">{circleCount} {circleCount === 1 ? 'Circle' : 'Circles'}</span>
+              </>
+            ) : null}
+            {showAbsentSection ? (
+              <>
+                {' '}along with the list of <span className="font-bold">{absentCandidates.length}</span> absent candidate
+                {absentCandidates.length === 1 ? '' : 's'}
+              </>
+            ) : null}{' '}
+            out of <span className="font-bold">{totalPanelCount}</span> empanelled candidates:
+          </p>
+        ) : (
+          <p>
+            In reference to the counseling held on <span className="font-bold">{EVENT_META.counselingDateDot}</span> for
+            appointment to the post of Special Educator (Assistant Teacher in Primary Schools) under North 24 Parganas
+            District Primary School Council, I am forwarding herewith the particulars of the following{' '}
+            <span className="font-bold">{rows.length}</span> candidate{rows.length === 1 ? '' : 's'} allotted to primary
+            school{rows.length === 1 ? '' : 's'} under{' '}
+            {isCombinedAll ? (
+              <span className="font-bold">
+                {circleCount} {circleCount === 1 ? 'Circle' : 'Circles'} ({circlesListText})
+              </span>
+            ) : (
+              <span className="font-bold">{singleCircleUpper} Circle</span>
+            )}
+            , arranged by Circle, Name of the School, DISE Code, and Appointment Letter Memo No. &amp; Date:
+          </p>
+        )}
       </div>
 
-      {/* One Single Unified Forwarding Table */}
+      {/* Part A: One Single Unified Allotted Candidates Forwarding Table */}
       <div className="mt-3.5 print:mt-2.5 overflow-x-auto">
-        <table className="si-forward-table w-full border-collapse border border-black text-[11.6px] print:text-[8.6pt]">
+        {isAuthorities && (
+          <p className="text-[12px] print:text-[9pt] font-bold uppercase tracking-wide mb-1.5 underline">
+            A. List of Allotted Candidates ({rows.length})
+          </p>
+        )}
+        <table className="si-forward-table w-full border-collapse border border-black text-[11.6px] print:text-[8.5pt]">
           <thead>
             <tr className="bg-slate-100 print:bg-slate-100">
-              <th className="border border-black px-1.5 py-1.5 text-center font-bold w-[38px]">Sl.</th>
+              <th className="border border-black px-1.5 py-1.5 text-center font-bold w-[36px]">Sl.</th>
               <th className="border border-black px-2 py-1.5 text-left font-bold">Name of the Candidate</th>
+              <th className="border border-black px-2 py-1.5 text-left font-bold w-[104px]">Circle</th>
+              <th className="border border-black px-2 py-1.5 text-left font-bold">Name of the School</th>
+              <th className="border border-black px-1.5 py-1.5 text-center font-bold w-[96px]">DISE Code</th>
               <th className="border border-black px-2 py-1.5 text-left font-bold">Appointment Letter Memo No. &amp; Date</th>
-              <th className="border border-black px-2 py-1.5 text-left font-bold">Name of the School Allotted</th>
-              <th className="border border-black px-2 py-1.5 text-left font-bold w-[108px]">Circle</th>
-              <th className="border border-black px-1.5 py-1.5 text-center font-bold w-[98px]">DISE Code</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, idx) => {
-              const { candidate: c, school: sc } = row;
-              const guardianText = c.guardianName
-                ? `${c.relationType ? `${c.relationType} ` : ''}${c.guardianName}`
-                : '';
-              return (
-                <tr key={c.sl} className="align-top break-inside-avoid">
-                  <td className="border border-black px-1.5 py-1.5 text-center font-mono font-bold tabular-nums">
-                    {idx + 1}
-                  </td>
-                  <td className="border border-black px-2 py-1.5">
-                    <p className="font-bold uppercase leading-snug">{c.name}</p>
-                    {guardianText && (
-                      <p className="text-[10.5px] print:text-[7.6pt] text-slate-800 leading-tight mt-0.5">
-                        {guardianText}
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="border border-black px-3 py-3 text-center italic text-slate-700">
+                  Nil — No candidates allotted in the selected scope.
+                </td>
+              </tr>
+            ) : (
+              rows.map((row, idx) => {
+                const { candidate: c, school: sc } = row;
+                const guardianText = c.guardianName
+                  ? `${c.relationType ? `${c.relationType} ` : ''}${c.guardianName}`
+                  : '';
+                return (
+                  <tr key={c.sl} className="align-top break-inside-avoid">
+                    <td className="border border-black px-1.5 py-1.5 text-center font-mono font-bold tabular-nums">
+                      {idx + 1}
+                    </td>
+                    <td className="border border-black px-2 py-1.5">
+                      <p className="font-bold uppercase leading-snug">{c.name}</p>
+                      {guardianText && (
+                        <p className="text-[10.5px] print:text-[7.5pt] text-slate-800 leading-tight mt-0.5">
+                          {guardianText}
+                        </p>
+                      )}
+                      {c.reg && (
+                        <p className="text-[10px] print:text-[7.3pt] font-mono text-slate-700 leading-tight mt-0.5">
+                          Reg.: {c.reg}
+                        </p>
+                      )}
+                    </td>
+                    <td className="border border-black px-2 py-1.5 font-bold uppercase leading-snug">
+                      {row.circleLabel}
+                    </td>
+                    <td className="border border-black px-2 py-1.5">
+                      <p className="font-bold uppercase leading-snug">{sc.name}</p>
+                      {sc.block && (
+                        <p className="text-[10px] print:text-[7.3pt] text-slate-800 leading-tight mt-0.5">
+                          Block: {sc.block}
+                        </p>
+                      )}
+                    </td>
+                    <td className="border border-black px-1.5 py-1.5 text-center font-mono font-bold tabular-nums whitespace-nowrap">
+                      {sc.udise || '—'}
+                    </td>
+                    <td className="border border-black px-2 py-1.5">
+                      <p className={`font-mono font-bold leading-snug break-all ${row.hasMemo ? 'text-black' : 'text-red-700 italic'}`}>
+                        {formatMemoDisplay(c.appointmentMemoNo)}
                       </p>
-                    )}
-                    {c.reg && (
-                      <p className="text-[10px] print:text-[7.4pt] font-mono text-slate-700 leading-tight mt-0.5">
-                        Reg.: {c.reg}
+                      <p className="text-[10.5px] print:text-[7.5pt] font-mono mt-0.5">
+                        Dt.: {formatDateDisplay(c.appointmentDate)}
                       </p>
-                    )}
-                  </td>
-                  <td className="border border-black px-2 py-1.5">
-                    <p className={`font-mono font-bold leading-snug break-all ${row.hasMemo ? 'text-black' : 'text-red-700 italic'}`}>
-                      {formatMemoDisplay(c.appointmentMemoNo)}
-                    </p>
-                    <p className="text-[10.5px] print:text-[7.6pt] font-mono mt-0.5">
-                      Dt.: {formatDateDisplay(c.appointmentDate)}
-                    </p>
-                  </td>
-                  <td className="border border-black px-2 py-1.5">
-                    <p className="font-bold uppercase leading-snug">{sc.name}</p>
-                    {sc.block && (
-                      <p className="text-[10px] print:text-[7.4pt] text-slate-800 leading-tight mt-0.5">
-                        Block: {sc.block}
-                      </p>
-                    )}
-                  </td>
-                  <td className="border border-black px-2 py-1.5 font-bold uppercase leading-snug">
-                    {row.circleLabel}
-                  </td>
-                  <td className="border border-black px-1.5 py-1.5 text-center font-mono font-bold tabular-nums whitespace-nowrap">
-                    {sc.udise || '—'}
-                  </td>
-                </tr>
-              );
-            })}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
       </div>
 
+      {/* Part B: Absent Candidates List (Higher Authorities Mode) */}
+      {showAbsentSection && (
+        <div className="mt-4 print:mt-3.5 overflow-x-auto break-inside-avoid">
+          <p className="text-[12px] print:text-[9pt] font-bold uppercase tracking-wide mb-1.5 underline">
+            B. List of Absent Candidates ({absentCandidates.length})
+          </p>
+          <table className="si-forward-table w-full border-collapse border border-black text-[11.6px] print:text-[8.5pt]">
+            <thead>
+              <tr className="bg-slate-100 print:bg-slate-100">
+                <th className="border border-black px-1.5 py-1.5 text-center font-bold w-[36px]">Sl.</th>
+                <th className="border border-black px-2 py-1.5 text-center font-bold w-[72px]">Panel Sl.</th>
+                <th className="border border-black px-2 py-1.5 text-left font-bold">Name of the Candidate</th>
+                <th className="border border-black px-2 py-1.5 text-left font-bold">Guardian / Reg. No.</th>
+                <th className="border border-black px-2 py-1.5 text-left font-bold w-[110px]">Category</th>
+                <th className="border border-black px-2 py-1.5 text-center font-bold w-[90px]">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {absentCandidates.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="border border-black px-3 py-2.5 text-center italic text-slate-700">
+                    Nil — No candidate was marked absent during counseling.
+                  </td>
+                </tr>
+              ) : (
+                absentCandidates.map((c, idx) => {
+                  const guardianText = c.guardianName
+                    ? `${c.relationType ? `${c.relationType} ` : ''}${c.guardianName}`
+                    : '—';
+                  return (
+                    <tr key={c.sl} className="align-top break-inside-avoid">
+                      <td className="border border-black px-1.5 py-1.5 text-center font-mono font-bold tabular-nums">
+                        {idx + 1}
+                      </td>
+                      <td className="border border-black px-2 py-1.5 text-center font-mono font-bold tabular-nums">
+                        #{String(c.sl).padStart(2, '0')}
+                      </td>
+                      <td className="border border-black px-2 py-1.5 font-bold uppercase leading-snug">
+                        {c.name}
+                      </td>
+                      <td className="border border-black px-2 py-1.5">
+                        <p className="text-[10.8px] print:text-[7.8pt] leading-tight">{guardianText}</p>
+                        {c.reg && (
+                          <p className="text-[10px] print:text-[7.3pt] font-mono text-slate-700 leading-tight mt-0.5">
+                            Reg.: {c.reg}
+                          </p>
+                        )}
+                      </td>
+                      <td className="border border-black px-2 py-1.5 text-[10.8px] print:text-[7.8pt]">
+                        {c.caste || '—'}
+                      </td>
+                      <td className="border border-black px-2 py-1.5 text-center font-bold uppercase text-red-800 print:text-black">
+                        Absent
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {/* Forwarding Request & Single Chairman Signature Block (keep together on page break) */}
       <div className="break-inside-avoid">
         <div className="mt-3.5 print:mt-3 space-y-2 text-[12.6px] print:text-[9.2pt] text-justify">
-          <p>
-            You are therefore requested to kindly verify all original testimonials, certificates, and documents of the
-            above-mentioned candidate{rows.length === 1 ? '' : 's'} at the time of joining, accept their joining report
-            for the allotted school{rows.length === 1 ? '' : 's'} mentioned above, and send a copy of the joining report
-            duly countersigned to the undersigned at an early date for official record and necessary action.
-          </p>
+          {isAuthorities ? (
+            <p>
+              This is submitted for your kind perusal, official record, and further necessary action.
+            </p>
+          ) : (
+            <p>
+              You are therefore requested to kindly verify all original testimonials, certificates, and documents of the
+              above-mentioned candidate{rows.length === 1 ? '' : 's'} at the time of joining, accept their joining report
+              for the allotted school{rows.length === 1 ? '' : 's'} mentioned above, and send a copy of the joining report
+              duly countersigned to the undersigned at an early date for official record and necessary action.
+            </p>
+          )}
           {customNote.trim() && (
             <p className="pt-0.5">{customNote.trim()}</p>
           )}
@@ -253,11 +434,21 @@ function CircleSiForwardingSheet({
         {/* Minimal Reference Footer */}
         <div className="mt-5 print:mt-4 pt-2 border-t border-slate-300 text-[10px] print:text-[7.4pt] text-slate-700 flex flex-wrap items-center justify-between gap-2">
           <span>
-            Forwarded exclusively to: Sub-Inspector of Schools (S.I./S.),{' '}
-            {isCombinedAll ? `${circleCount} concerned circle${circleCount === 1 ? '' : 's'}` : `${singleCircleUpper} Circle`}
+            {isAuthorities
+              ? `Submitted to: ${
+                  authoritySelection === 'all'
+                    ? 'Commissioner of School Education, Secretary WBBPE & DI of Schools (PE)'
+                    : selectedAuthorities[0]?.shortLabel || ''
+                }`
+              : `Forwarded exclusively to: Sub-Inspector of Schools (S.I./S.), ${
+                  isCombinedAll
+                    ? `${circleCount} concerned circle${circleCount === 1 ? '' : 's'}`
+                    : `${singleCircleUpper} Circle`
+                }`}
           </span>
           <span className="font-mono">
-            Total Forwarded: {rows.length} Candidate{rows.length === 1 ? '' : 's'} · {circleCount} Circle{circleCount === 1 ? '' : 's'}
+            Allotted: {rows.length} · Circles: {circleCount}
+            {showAbsentSection ? ` · Absent: ${absentCandidates.length}` : ''}
           </span>
         </div>
       </div>
@@ -278,15 +469,22 @@ export function CircleSiForwardingModal({
   candidates: CounselingCandidate[];
   schools: CounselingSchool[];
   onClose: () => void;
-  onPrinted?: (info: { circleLabel: string; count: number; mode: 'single' | 'all' }) => void;
+  onPrinted?: (info: {
+    circleLabel: string;
+    count: number;
+    mode: 'single' | 'all';
+    recipientMode?: ForwardingRecipientMode;
+    absentCount?: number;
+  }) => void;
 }) {
+  const [recipientMode, setRecipientMode] = useState<ForwardingRecipientMode>('si');
+  const [authoritySelection, setAuthoritySelection] = useState<'all' | 'commissioner' | 'wbbpe' | 'dipe'>('all');
+  const [includeAbsentList, setIncludeAbsentList] = useState<boolean>(true);
   const [selectedCircleKey, setSelectedCircleKey] = useState<string>(ALL_CIRCLES_KEY);
   const [sortOrder, setSortOrder] = useState<'circle' | 'sl'>('circle');
   const [memoSuffix, setMemoSuffix] = useState('');
   const [letterDate, setLetterDate] = useState<string>(EVENT_META.counselingDateDot);
-  const [subjectLine, setSubjectLine] = useState(
-    'Forwarding of newly appointed Special Educator (Assistant Teacher) candidates with school allotment details.'
-  );
+  const [subjectLine, setSubjectLine] = useState<string>(DEFAULT_SI_SUBJECT);
   const [customNote, setCustomNote] = useState('');
   const [printMode, setPrintMode] = useState(false);
 
@@ -301,9 +499,23 @@ export function CircleSiForwardingModal({
     };
   }, [printMode]);
 
+  const switchRecipientMode = (next: ForwardingRecipientMode) => {
+    setRecipientMode(next);
+    if (next === 'authorities' && subjectLine === DEFAULT_SI_SUBJECT) {
+      setSubjectLine(DEFAULT_AUTHORITIES_SUBJECT);
+    } else if (next === 'si' && subjectLine === DEFAULT_AUTHORITIES_SUBJECT) {
+      setSubjectLine(DEFAULT_SI_SUBJECT);
+    }
+  };
+
   const allottedRows = useMemo(
     () => resolveAllottedRows(candidates, schools),
     [candidates, schools]
+  );
+
+  const absentCandidates = useMemo(
+    () => [...candidates].filter((c) => c.status === 'absent').sort((a, b) => a.sl - b.sl),
+    [candidates]
   );
 
   const circleGroups = useMemo(() => {
@@ -333,7 +545,8 @@ export function CircleSiForwardingModal({
     }
   }, [open, circleGroups, selectedCircleKey]);
 
-  const isCombinedAll = selectedCircleKey === ALL_CIRCLES_KEY;
+  const isAuthorities = recipientMode === 'authorities';
+  const isCombinedAll = isAuthorities || selectedCircleKey === ALL_CIRCLES_KEY;
 
   const activeGroup = useMemo(
     () => (isCombinedAll ? null : circleGroups.find((g) => g.key === selectedCircleKey) || null),
@@ -373,16 +586,26 @@ export function CircleSiForwardingModal({
       : `${trimmedMemoInput}`
     : '';
 
+  const canPrint = isAuthorities
+    ? rowsToRender.length > 0 || (includeAbsentList && absentCandidates.length > 0)
+    : rowsToRender.length > 0;
+
   const handlePrint = () => {
-    if (rowsToRender.length === 0) return;
+    if (!canPrint) return;
     setPrintMode(true);
     try {
       onPrinted?.({
-        circleLabel: isCombinedAll
-          ? `Single Combined Letter (${concernedCircleNames.length} Circles)`
-          : activeGroup?.label || '',
+        circleLabel: isAuthorities
+          ? authoritySelection === 'all'
+            ? 'Commissioner, Secretary WBBPE & DI (PE)'
+            : HIGHER_AUTHORITIES.find((a) => a.id === authoritySelection)?.shortLabel || 'Higher Authority'
+          : isCombinedAll
+            ? `Single Combined Letter (${concernedCircleNames.length} Circles)`
+            : activeGroup?.label || '',
         count: rowsToRender.length,
         mode: isCombinedAll ? 'all' : 'single',
+        recipientMode,
+        absentCount: isAuthorities && includeAbsentList ? absentCandidates.length : 0,
       });
     } catch {
       // Never block printing if audit logging fails
@@ -395,10 +618,15 @@ export function CircleSiForwardingModal({
   const printPortalContent = (
     <div id="counseling-si-forward-print-portal" aria-hidden="true">
       <CircleSiForwardingSheet
+        recipientMode={recipientMode}
+        authoritySelection={authoritySelection}
         isCombinedAll={isCombinedAll}
         singleCircleName={activeGroup?.label}
         circleNames={concernedCircleNames}
         rows={rowsToRender}
+        absentCandidates={absentCandidates}
+        includeAbsentList={includeAbsentList}
+        totalPanelCount={candidates.length}
         memoNo={fullMemoNo}
         letterDate={letterDate}
         subjectLine={subjectLine}
@@ -458,7 +686,7 @@ export function CircleSiForwardingModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Single Combined S.I./S. Forwarding Letter on Official DPSC Pad"
+        aria-label="Official DPSC Forwarding Letter"
         className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs overflow-y-auto p-3 sm:p-6 flex flex-col items-center"
       >
         <div className="w-full max-w-5xl bg-slate-100 rounded-2xl border border-slate-300 shadow-2xl overflow-hidden my-auto">
@@ -467,19 +695,23 @@ export function CircleSiForwardingModal({
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
                 <Send className="size-3.5" />
-                Official DPSC Pad · Single Forwarding Letter to S.I./S.
+                {isAuthorities
+                  ? 'Official DPSC Pad · Forwarding to Commissioner, WBBPE & DI (PE) with Absent List'
+                  : 'Official DPSC Pad · Single Forwarding Letter to S.I./S.'}
               </p>
               <h3 className="text-sm sm:text-base font-extrabold truncate">
-                {isCombinedAll
-                  ? 'Single Combined Forwarding Letter (All Allotted Circles & Candidates)'
-                  : `Forwarding Letter — ${activeGroup?.label || ''} Circle (S.I./S.)`}
+                {isAuthorities
+                  ? 'Forwarding Letter (Allotted + Absent List) to Higher Authorities'
+                  : isCombinedAll
+                    ? 'Single Combined Forwarding Letter (All Allotted Circles & Candidates)'
+                    : `Forwarding Letter — ${activeGroup?.label || ''} Circle (S.I./S.)`}
               </h3>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handlePrint}
-                disabled={rowsToRender.length === 0}
+                disabled={!canPrint}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-extrabold text-white cursor-pointer shadow-xs"
               >
                 <Printer className="size-4" />
@@ -488,7 +720,7 @@ export function CircleSiForwardingModal({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close Circle Forwarding Letter modal"
+                aria-label="Close Forwarding Letter modal"
                 className="rounded-lg bg-white/10 hover:bg-white/20 p-2 text-white cursor-pointer"
               >
                 <X className="size-4" />
@@ -498,7 +730,49 @@ export function CircleSiForwardingModal({
 
           {/* Controls */}
           <div className="bg-white border-b border-slate-300 px-4 sm:px-6 py-4 space-y-3">
-            {circleGroups.length === 0 ? (
+            {/* Recipient Mode Switch */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 mr-1">
+                  Forward To:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => switchRecipientMode('si')}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold border cursor-pointer transition-colors ${
+                    !isAuthorities
+                      ? 'bg-slate-900 text-amber-300 border-slate-900'
+                      : 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
+                  }`}
+                >
+                  S.I./S. (Allotted Only)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchRecipientMode('authorities')}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold border cursor-pointer transition-colors ${
+                    isAuthorities
+                      ? 'bg-sky-700 text-white border-sky-700'
+                      : 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
+                  }`}
+                >
+                  Commissioner / WBBPE / DI (PE) + Absent List ({absentCandidates.length})
+                </button>
+              </div>
+              {isAuthorities && (
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeAbsentList}
+                    onChange={(e) => setIncludeAbsentList(e.target.checked)}
+                    className="size-4 accent-sky-700 rounded cursor-pointer"
+                  />
+                  Include Absent List ({absentCandidates.length})
+                </label>
+              )}
+            </div>
+
+            {circleGroups.length === 0 && !isAuthorities ? (
               <div className="rounded-lg bg-amber-50 border border-amber-300 px-4 py-3 text-xs font-semibold text-amber-950 flex items-start gap-2">
                 <AlertTriangle className="size-4 text-amber-600 shrink-0 mt-0.5" />
                 <span>
@@ -508,25 +782,57 @@ export function CircleSiForwardingModal({
             ) : (
               <>
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                  {/* Circle Filter (Default: Single Combined All Circles) */}
+                  {/* Circle Filter (S.I./S.) OR Authority Selector */}
                   <div className="md:col-span-5">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
-                      Include Circles (S.I./S.)
-                    </label>
-                    <select
-                      value={selectedCircleKey}
-                      onChange={(e) => setSelectedCircleKey(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    >
-                      <option value={ALL_CIRCLES_KEY}>
-                        ALL CIRCLES — Single Combined Letter ({allottedRows.length} candidates, {circleGroups.length} circles)
-                      </option>
-                      {circleGroups.map((g) => (
-                        <option key={g.key} value={g.key}>
-                          {g.label} CIRCLE Only ({g.rows.length} candidate{g.rows.length === 1 ? '' : 's'})
-                        </option>
-                      ))}
-                    </select>
+                    {isAuthorities ? (
+                      <>
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                          Addressed Authority
+                        </label>
+                        <select
+                          value={authoritySelection}
+                          onChange={(e) =>
+                            setAuthoritySelection(
+                              e.target.value as 'all' | 'commissioner' | 'wbbpe' | 'dipe'
+                            )
+                          }
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                        >
+                          <option value="all">
+                            All 3 Authorities (Commissioner, Secretary WBBPE &amp; DI PE)
+                          </option>
+                          <option value="commissioner">
+                            Commissioner of School Education Only
+                          </option>
+                          <option value="wbbpe">
+                            Secretary, West Bengal Board of Primary Education Only
+                          </option>
+                          <option value="dipe">
+                            District Inspector of Schools (PE), North 24 Parganas Only
+                          </option>
+                        </select>
+                      </>
+                    ) : (
+                      <>
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                          Include Circles (S.I./S.)
+                        </label>
+                        <select
+                          value={selectedCircleKey}
+                          onChange={(e) => setSelectedCircleKey(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                        >
+                          <option value={ALL_CIRCLES_KEY}>
+                            ALL CIRCLES — Single Combined Letter ({allottedRows.length} candidates, {circleGroups.length} circles)
+                          </option>
+                          {circleGroups.map((g) => (
+                            <option key={g.key} value={g.key}>
+                              {g.label} CIRCLE Only ({g.rows.length} candidate{g.rows.length === 1 ? '' : 's'})
+                            </option>
+                          ))}
+                        </select>
+                      </>
+                    )}
                   </div>
 
                   {/* Row Order inside the Single Letter */}
@@ -609,7 +915,11 @@ export function CircleSiForwardingModal({
                       type="text"
                       value={customNote}
                       onChange={(e) => setCustomNote(e.target.value)}
-                      placeholder="Optional extra instruction to S.I./S."
+                      placeholder={
+                        isAuthorities
+                          ? 'Optional note to Commissioner / WBBPE / DI (PE)'
+                          : 'Optional extra instruction to S.I./S.'
+                      }
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500"
                     />
                   </div>
@@ -619,9 +929,13 @@ export function CircleSiForwardingModal({
                   <div className="flex items-center gap-2 text-slate-700 font-semibold">
                     <Building2 className="size-3.5 text-orange-600" />
                     <span>
-                      <strong>1 single forwarding letter</strong> · <strong>{rowsToRender.length}</strong> allotted candidate{rowsToRender.length === 1 ? '' : 's'} across{' '}
-                      <strong>{concernedCircleNames.length}</strong> circle{concernedCircleNames.length === 1 ? '' : 's'} ·
-                      Addressed exclusively to S.I./S.
+                      <strong>1 single letter</strong> · <strong>{rowsToRender.length}</strong> allotted across{' '}
+                      <strong>{concernedCircleNames.length}</strong> circle{concernedCircleNames.length === 1 ? '' : 's'}
+                      {isAuthorities && includeAbsentList ? (
+                        <>
+                          {' '}· <strong>{absentCandidates.length}</strong> absent
+                        </>
+                      ) : null}
                     </span>
                   </div>
                   {missingMemoCount > 0 && (
@@ -637,17 +951,22 @@ export function CircleSiForwardingModal({
 
           {/* Live Preview — Single Unified Forwarding Letter */}
           <div className="p-4 sm:p-6 bg-slate-200 max-h-[68vh] overflow-y-auto">
-            {rowsToRender.length === 0 ? (
+            {!canPrint ? (
               <div className="bg-white rounded-xl border border-slate-300 p-10 text-center text-sm text-slate-500">
-                No allotted candidates available to generate a forwarding letter.
+                No allotted or absent candidates available to generate a forwarding letter.
               </div>
             ) : (
               <div className="mx-auto max-w-[840px] bg-white shadow-lg border border-slate-300 rounded-sm overflow-hidden">
                 <CircleSiForwardingSheet
+                  recipientMode={recipientMode}
+                  authoritySelection={authoritySelection}
                   isCombinedAll={isCombinedAll}
                   singleCircleName={activeGroup?.label}
                   circleNames={concernedCircleNames}
                   rows={rowsToRender}
+                  absentCandidates={absentCandidates}
+                  includeAbsentList={includeAbsentList}
+                  totalPanelCount={candidates.length}
                   memoNo={fullMemoNo}
                   letterDate={letterDate}
                   subjectLine={subjectLine}

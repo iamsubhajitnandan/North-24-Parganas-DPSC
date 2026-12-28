@@ -4658,18 +4658,24 @@ export function CounselingPage({
           candidates={state.candidates}
           schools={state.schools}
           onClose={() => setSiForwardOpen(false)}
-          onPrinted={({ circleLabel, count, mode }) => {
+          onPrinted={({ circleLabel, count, mode, recipientMode, absentCount }) => {
+            const isAuth = recipientMode === 'authorities';
             void logAuditEvent({
               action: 'print_letter',
-              summary:
-                mode === 'all'
+              summary: isAuth
+                ? `Printed Forwarding Letter to ${circleLabel} (${count} allotted${absentCount ? `, ${absentCount} absent` : ''})`
+                : mode === 'all'
                   ? `Printed Single Combined S.I./S. Forwarding Letter (${circleLabel}, ${count} candidates)`
                   : `Printed S.I./S. Forwarding Letter for ${circleLabel} Circle (${count} candidates)`,
-              details: `Official DPSC letterhead single forwarding letter addressed exclusively to the Sub-Inspector of Schools (S.I./S.) with Chairman forwarding signature.`,
+              details: isAuth
+                ? `Official DPSC letterhead submission addressed to ${circleLabel} with Chairman forwarding signature${absentCount ? ` and Absent Candidates list (${absentCount})` : ''}.`
+                : `Official DPSC letterhead single forwarding letter addressed exclusively to the Sub-Inspector of Schools (S.I./S.) with Chairman forwarding signature.`,
               steps: [
-                mode === 'all'
-                  ? `Printed single combined S.I./S. forwarding letter covering ${count} candidates`
-                  : `Printed S.I./S. forwarding letter for ${circleLabel} Circle`,
+                isAuth
+                  ? `Printed official forwarding letter to ${circleLabel} (${count} allotted, ${absentCount || 0} absent)`
+                  : mode === 'all'
+                    ? `Printed single combined S.I./S. forwarding letter covering ${count} candidates`
+                    : `Printed S.I./S. forwarding letter for ${circleLabel} Circle`,
               ],
               overrideDesk: 'admin',
             });

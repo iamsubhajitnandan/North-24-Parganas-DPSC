@@ -88,7 +88,9 @@ function formatDateDisplay(dateStr?: string): string {
  * ============================================================================ */
 
 interface CircleSiForwardingSheetProps {
-  circleName: string;
+  isCombinedAll: boolean;
+  singleCircleName?: string;
+  circleNames: string[];
   rows: AllottedRow[];
   memoNo: string;
   letterDate: string;
@@ -97,7 +99,9 @@ interface CircleSiForwardingSheetProps {
 }
 
 function CircleSiForwardingSheet({
-  circleName,
+  isCombinedAll,
+  singleCircleName,
+  circleNames,
   rows,
   memoNo,
   letterDate,
@@ -106,23 +110,31 @@ function CircleSiForwardingSheet({
 }: CircleSiForwardingSheetProps) {
   const trimmedMemo = memoNo.trim();
   const displayDate = letterDate.trim() || EVENT_META.counselingDateDot;
-  const displayCircle = circleName.trim().toUpperCase();
+  const circleCount = circleNames.length;
+  const circlesListText = circleNames.join(', ');
+  const singleCircleUpper = (singleCircleName || circleNames[0] || '').trim().toUpperCase();
 
   return (
-    <div className="bg-white text-black font-serif leading-[1.52] px-5 sm:px-8 py-5 print:px-[4mm] print:py-[2mm] text-[13.5px] print:text-[10.2pt] print:leading-[1.45] flex flex-col">
-      {/* Official DPSC Letterhead Pad */}
+    <div className="bg-white text-black font-serif leading-[1.48] px-5 sm:px-8 py-5 print:px-[3mm] print:py-[1mm] text-[13px] print:text-[9.6pt] print:leading-[1.4] flex flex-col">
+      {/* One Single Official DPSC Letterhead Pad */}
       <DpscLetterheadHeader memoText={trimmedMemo || undefined} dateText={displayDate} showBlankLines={!trimmedMemo} />
 
-      {/* Addressed ONLY to the S.I./S. of the Selected School Circle */}
-      <div className="mt-4 print:mt-3 space-y-0.5 text-[13.5px] print:text-[10.4pt]">
+      {/* Addressed ONLY to the S.I./S. of the Selected / All Concerned School Circle(s) */}
+      <div className="mt-3.5 print:mt-2.5 space-y-0.5 text-[13px] print:text-[9.8pt]">
         <p className="font-bold">To,</p>
         <p className="font-bold">The Sub-Inspector of Schools (S.I./S.),</p>
-        <p className="font-bold">{displayCircle} Circle,</p>
+        {isCombinedAll ? (
+          <p className="font-bold leading-snug">
+            {circlesListText} {circleCount === 1 ? 'Circle' : 'Circles'},
+          </p>
+        ) : (
+          <p className="font-bold">{singleCircleUpper} Circle,</p>
+        )}
         <p className="font-bold">North 24 Parganas.</p>
       </div>
 
       {/* Subject */}
-      <div className="mt-4 print:mt-3 text-[13.5px] print:text-[10.2pt]">
+      <div className="mt-3.5 print:mt-2.5 text-[13px] print:text-[9.6pt]">
         <p className="leading-snug">
           <span className="font-bold underline">Sub:</span>{' '}
           <span className="font-bold">{subjectLine}</span>
@@ -130,28 +142,36 @@ function CircleSiForwardingSheet({
       </div>
 
       {/* Salutation & Body */}
-      <div className="mt-4 print:mt-3 space-y-2.5 text-[13.2px] print:text-[10pt] text-justify">
+      <div className="mt-3 print:mt-2.5 space-y-2 text-[12.8px] print:text-[9.4pt] text-justify">
         <p className="font-semibold">Sir / Madam,</p>
         <p>
           In reference to the counseling held on <span className="font-bold">{EVENT_META.counselingDateDot}</span> for
           appointment to the post of Special Educator (Assistant Teacher in Primary Schools) under North 24 Parganas
           District Primary School Council, I am forwarding herewith the particulars of the following{' '}
           <span className="font-bold">{rows.length}</span> candidate{rows.length === 1 ? '' : 's'} allotted to primary
-          school{rows.length === 1 ? '' : 's'} under <span className="font-bold">{displayCircle} Circle</span>, along
-          with their Appointment Letter Memo No. and allotted school details:
+          school{rows.length === 1 ? '' : 's'} under{' '}
+          {isCombinedAll ? (
+            <span className="font-bold">
+              {circleCount} {circleCount === 1 ? 'Circle' : 'Circles'} ({circlesListText})
+            </span>
+          ) : (
+            <span className="font-bold">{singleCircleUpper} Circle</span>
+          )}
+          , along with their Appointment Letter Memo No., allotted school name, circle, and DISE code:
         </p>
       </div>
 
-      {/* Official Forwarding Table */}
-      <div className="mt-4 print:mt-3 overflow-x-auto">
-        <table className="w-full border-collapse border border-black text-[12.2px] print:text-[9.4pt]">
+      {/* One Single Unified Forwarding Table */}
+      <div className="mt-3.5 print:mt-2.5 overflow-x-auto">
+        <table className="si-forward-table w-full border-collapse border border-black text-[11.6px] print:text-[8.6pt]">
           <thead>
             <tr className="bg-slate-100 print:bg-slate-100">
-              <th className="border border-black px-2 py-2 text-center font-bold w-[46px]">Sl. No.</th>
-              <th className="border border-black px-2.5 py-2 text-left font-bold">Name of the Candidate</th>
-              <th className="border border-black px-2.5 py-2 text-left font-bold">Appointment Letter Memo No. &amp; Date</th>
-              <th className="border border-black px-2.5 py-2 text-left font-bold">Name of the School Allotted</th>
-              <th className="border border-black px-2.5 py-2 text-center font-bold w-[112px]">DISE Code</th>
+              <th className="border border-black px-1.5 py-1.5 text-center font-bold w-[38px]">Sl.</th>
+              <th className="border border-black px-2 py-1.5 text-left font-bold">Name of the Candidate</th>
+              <th className="border border-black px-2 py-1.5 text-left font-bold">Appointment Letter Memo No. &amp; Date</th>
+              <th className="border border-black px-2 py-1.5 text-left font-bold">Name of the School Allotted</th>
+              <th className="border border-black px-2 py-1.5 text-left font-bold w-[108px]">Circle</th>
+              <th className="border border-black px-1.5 py-1.5 text-center font-bold w-[98px]">DISE Code</th>
             </tr>
           </thead>
           <tbody>
@@ -162,38 +182,42 @@ function CircleSiForwardingSheet({
                 : '';
               return (
                 <tr key={c.sl} className="align-top break-inside-avoid">
-                  <td className="border border-black px-2 py-2 text-center font-mono font-bold tabular-nums">
+                  <td className="border border-black px-1.5 py-1.5 text-center font-mono font-bold tabular-nums">
                     {idx + 1}
                   </td>
-                  <td className="border border-black px-2.5 py-2">
+                  <td className="border border-black px-2 py-1.5">
                     <p className="font-bold uppercase leading-snug">{c.name}</p>
                     {guardianText && (
-                      <p className="text-[11px] print:text-[8.4pt] text-slate-800 leading-tight mt-0.5">
+                      <p className="text-[10.5px] print:text-[7.6pt] text-slate-800 leading-tight mt-0.5">
                         {guardianText}
                       </p>
                     )}
                     {c.reg && (
-                      <p className="text-[10.5px] print:text-[8pt] font-mono text-slate-700 leading-tight mt-0.5">
+                      <p className="text-[10px] print:text-[7.4pt] font-mono text-slate-700 leading-tight mt-0.5">
                         Reg.: {c.reg}
                       </p>
                     )}
                   </td>
-                  <td className="border border-black px-2.5 py-2">
+                  <td className="border border-black px-2 py-1.5">
                     <p className={`font-mono font-bold leading-snug break-all ${row.hasMemo ? 'text-black' : 'text-red-700 italic'}`}>
                       {formatMemoDisplay(c.appointmentMemoNo)}
                     </p>
-                    <p className="text-[11px] print:text-[8.4pt] font-mono mt-0.5">
+                    <p className="text-[10.5px] print:text-[7.6pt] font-mono mt-0.5">
                       Dt.: {formatDateDisplay(c.appointmentDate)}
                     </p>
                   </td>
-                  <td className="border border-black px-2.5 py-2">
+                  <td className="border border-black px-2 py-1.5">
                     <p className="font-bold uppercase leading-snug">{sc.name}</p>
-                    <p className="text-[10.5px] print:text-[8pt] text-slate-800 leading-tight mt-0.5">
-                      Circle: {displayCircle}
-                      {sc.block ? ` · Block: ${sc.block}` : ''}
-                    </p>
+                    {sc.block && (
+                      <p className="text-[10px] print:text-[7.4pt] text-slate-800 leading-tight mt-0.5">
+                        Block: {sc.block}
+                      </p>
+                    )}
                   </td>
-                  <td className="border border-black px-2 py-2 text-center font-mono font-bold tabular-nums whitespace-nowrap">
+                  <td className="border border-black px-2 py-1.5 font-bold uppercase leading-snug">
+                    {row.circleLabel}
+                  </td>
+                  <td className="border border-black px-1.5 py-1.5 text-center font-mono font-bold tabular-nums whitespace-nowrap">
                     {sc.udise || '—'}
                   </td>
                 </tr>
@@ -203,36 +227,45 @@ function CircleSiForwardingSheet({
         </table>
       </div>
 
-      {/* Forwarding Request */}
-      <div className="mt-4 print:mt-3.5 space-y-2 text-[13px] print:text-[9.8pt] text-justify">
-        <p>
-          You are therefore requested to kindly verify all original testimonials, certificates, and documents of the
-          above-mentioned candidate{rows.length === 1 ? '' : 's'} at the time of joining, accept their joining report
-          for the allotted school mentioned above, and send a copy of the joining report duly countersigned to the
-          undersigned at an early date for official record and necessary action.
-        </p>
-        {customNote.trim() && (
-          <p className="pt-0.5">{customNote.trim()}</p>
-        )}
-      </div>
-
-      {/* Closing & Chairman Forwarding Signature Block (No Sd/-) */}
-      <div className="flex justify-end pt-12 print:pt-12 pr-2 pb-1">
-        <div className="text-center w-80 space-y-0.5 text-[13.5px] print:text-[10.2pt]">
-          <p className="mb-8 print:mb-8">Yours faithfully,</p>
-          <p className="font-bold">Chairman</p>
-          <p className="font-bold leading-snug">North 24 Parganas District Primary School Council</p>
+      {/* Forwarding Request & Single Chairman Signature Block (keep together on page break) */}
+      <div className="break-inside-avoid">
+        <div className="mt-3.5 print:mt-3 space-y-2 text-[12.6px] print:text-[9.2pt] text-justify">
+          <p>
+            You are therefore requested to kindly verify all original testimonials, certificates, and documents of the
+            above-mentioned candidate{rows.length === 1 ? '' : 's'} at the time of joining, accept their joining report
+            for the allotted school{rows.length === 1 ? '' : 's'} mentioned above, and send a copy of the joining report
+            duly countersigned to the undersigned at an early date for official record and necessary action.
+          </p>
+          {customNote.trim() && (
+            <p className="pt-0.5">{customNote.trim()}</p>
+          )}
         </div>
-      </div>
 
-      {/* Minimal Reference Footer */}
-      <div className="mt-6 print:mt-5 pt-2 border-t border-slate-300 text-[10.5px] print:text-[7.8pt] text-slate-700 flex flex-wrap items-center justify-between gap-2">
-        <span>Forwarded exclusively to: Sub-Inspector of Schools (S.I./S.), {displayCircle} Circle</span>
-        <span className="font-mono">Total Forwarded: {rows.length} Candidate{rows.length === 1 ? '' : 's'}</span>
+        {/* Closing & Single Chairman Forwarding Signature Block (No Sd/-) */}
+        <div className="flex justify-end pt-10 print:pt-9 pr-2 pb-1">
+          <div className="text-center w-80 space-y-0.5 text-[13px] print:text-[9.8pt]">
+            <p className="mb-8 print:mb-7">Yours faithfully,</p>
+            <p className="font-bold">Chairman</p>
+            <p className="font-bold leading-snug">North 24 Parganas District Primary School Council</p>
+          </div>
+        </div>
+
+        {/* Minimal Reference Footer */}
+        <div className="mt-5 print:mt-4 pt-2 border-t border-slate-300 text-[10px] print:text-[7.4pt] text-slate-700 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Forwarded exclusively to: Sub-Inspector of Schools (S.I./S.),{' '}
+            {isCombinedAll ? `${circleCount} concerned circle${circleCount === 1 ? '' : 's'}` : `${singleCircleUpper} Circle`}
+          </span>
+          <span className="font-mono">
+            Total Forwarded: {rows.length} Candidate{rows.length === 1 ? '' : 's'} · {circleCount} Circle{circleCount === 1 ? '' : 's'}
+          </span>
+        </div>
       </div>
     </div>
   );
 }
+
+const ALL_CIRCLES_KEY = '__ALL_CIRCLES__';
 
 export function CircleSiForwardingModal({
   open,
@@ -247,8 +280,8 @@ export function CircleSiForwardingModal({
   onClose: () => void;
   onPrinted?: (info: { circleLabel: string; count: number; mode: 'single' | 'all' }) => void;
 }) {
-  const [selectedCircleKey, setSelectedCircleKey] = useState<string>('');
-  const [printScope, setPrintScope] = useState<'single' | 'all'>('single');
+  const [selectedCircleKey, setSelectedCircleKey] = useState<string>(ALL_CIRCLES_KEY);
+  const [sortOrder, setSortOrder] = useState<'circle' | 'sl'>('circle');
   const [memoSuffix, setMemoSuffix] = useState('');
   const [letterDate, setLetterDate] = useState<string>(EVENT_META.counselingDateDot);
   const [subjectLine, setSubjectLine] = useState(
@@ -292,33 +325,43 @@ export function CircleSiForwardingModal({
 
   useEffect(() => {
     if (!open) return;
-    if (circleGroups.length > 0 && !circleGroups.some((g) => g.key === selectedCircleKey)) {
-      setSelectedCircleKey(circleGroups[0].key);
+    if (
+      selectedCircleKey !== ALL_CIRCLES_KEY &&
+      !circleGroups.some((g) => g.key === selectedCircleKey)
+    ) {
+      setSelectedCircleKey(ALL_CIRCLES_KEY);
     }
   }, [open, circleGroups, selectedCircleKey]);
 
+  const isCombinedAll = selectedCircleKey === ALL_CIRCLES_KEY;
+
   const activeGroup = useMemo(
-    () => circleGroups.find((g) => g.key === selectedCircleKey) || circleGroups[0] || null,
-    [circleGroups, selectedCircleKey]
+    () => (isCombinedAll ? null : circleGroups.find((g) => g.key === selectedCircleKey) || null),
+    [isCombinedAll, circleGroups, selectedCircleKey]
   );
 
-  const groupsToRender = useMemo(() => {
-    if (printScope === 'all') return circleGroups;
-    return activeGroup ? [activeGroup] : [];
-  }, [printScope, circleGroups, activeGroup]);
+  const rowsToRender = useMemo(() => {
+    const base = isCombinedAll ? [...allottedRows] : [...(activeGroup?.rows || [])];
+    if (sortOrder === 'circle') {
+      base.sort(
+        (a, b) =>
+          a.circleLabel.localeCompare(b.circleLabel) || a.candidate.sl - b.candidate.sl
+      );
+    } else {
+      base.sort((a, b) => a.candidate.sl - b.candidate.sl);
+    }
+    return base;
+  }, [isCombinedAll, allottedRows, activeGroup, sortOrder]);
+
+  const concernedCircleNames = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of rowsToRender) set.add(r.circleLabel);
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [rowsToRender]);
 
   const missingMemoCount = useMemo(
-    () =>
-      groupsToRender.reduce(
-        (sum, g) => sum + g.rows.filter((r) => !r.hasMemo).length,
-        0
-      ),
-    [groupsToRender]
-  );
-
-  const totalCandidatesInScope = useMemo(
-    () => groupsToRender.reduce((sum, g) => sum + g.rows.length, 0),
-    [groupsToRender]
+    () => rowsToRender.filter((r) => !r.hasMemo).length,
+    [rowsToRender]
   );
 
   if (!open) return null;
@@ -331,16 +374,15 @@ export function CircleSiForwardingModal({
     : '';
 
   const handlePrint = () => {
-    if (groupsToRender.length === 0) return;
+    if (rowsToRender.length === 0) return;
     setPrintMode(true);
     try {
       onPrinted?.({
-        circleLabel:
-          printScope === 'all'
-            ? `All ${circleGroups.length} Allotted Circles`
-            : activeGroup?.label || '',
-        count: totalCandidatesInScope,
-        mode: printScope,
+        circleLabel: isCombinedAll
+          ? `Single Combined Letter (${concernedCircleNames.length} Circles)`
+          : activeGroup?.label || '',
+        count: rowsToRender.length,
+        mode: isCombinedAll ? 'all' : 'single',
       });
     } catch {
       // Never block printing if audit logging fails
@@ -352,21 +394,16 @@ export function CircleSiForwardingModal({
 
   const printPortalContent = (
     <div id="counseling-si-forward-print-portal" aria-hidden="true">
-      {groupsToRender.map((group, idx) => (
-        <div
-          key={group.key}
-          className={idx < groupsToRender.length - 1 ? 'si-forward-page-break' : ''}
-        >
-          <CircleSiForwardingSheet
-            circleName={group.label}
-            rows={group.rows}
-            memoNo={fullMemoNo}
-            letterDate={letterDate}
-            subjectLine={subjectLine}
-            customNote={customNote}
-          />
-        </div>
-      ))}
+      <CircleSiForwardingSheet
+        isCombinedAll={isCombinedAll}
+        singleCircleName={activeGroup?.label}
+        circleNames={concernedCircleNames}
+        rows={rowsToRender}
+        memoNo={fullMemoNo}
+        letterDate={letterDate}
+        subjectLine={subjectLine}
+        customNote={customNote}
+      />
     </div>
   );
 
@@ -398,13 +435,20 @@ export function CircleSiForwardingModal({
               padding: 0 !important;
               background: #ffffff !important;
             }
-            .si-forward-page-break {
-              page-break-after: always !important;
-              break-after: page !important;
+            #counseling-si-forward-print-portal .si-forward-table thead {
+              display: table-header-group !important;
+            }
+            #counseling-si-forward-print-portal .si-forward-table tr {
+              page-break-inside: avoid !important;
+              break-inside: avoid !important;
+            }
+            #counseling-si-forward-print-portal .break-inside-avoid {
+              page-break-inside: avoid !important;
+              break-inside: avoid !important;
             }
             @page {
               size: A4 portrait;
-              margin: 7mm 9mm;
+              margin: 6mm 8mm;
             }
           }
         `}</style>
@@ -414,7 +458,7 @@ export function CircleSiForwardingModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Circle-wise S.I./S. Forwarding Letter on Official DPSC Pad"
+        aria-label="Single Combined S.I./S. Forwarding Letter on Official DPSC Pad"
         className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs overflow-y-auto p-3 sm:p-6 flex flex-col items-center"
       >
         <div className="w-full max-w-5xl bg-slate-100 rounded-2xl border border-slate-300 shadow-2xl overflow-hidden my-auto">
@@ -423,23 +467,23 @@ export function CircleSiForwardingModal({
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
                 <Send className="size-3.5" />
-                Official DPSC Pad · Forwarding to S.I./S. Only
+                Official DPSC Pad · Single Forwarding Letter to S.I./S.
               </p>
               <h3 className="text-sm sm:text-base font-extrabold truncate">
-                Circle-wise Candidate Forwarding Letter (Chairman to S.I./S.)
+                {isCombinedAll
+                  ? 'Single Combined Forwarding Letter (All Allotted Circles & Candidates)'
+                  : `Forwarding Letter — ${activeGroup?.label || ''} Circle (S.I./S.)`}
               </h3>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handlePrint}
-                disabled={groupsToRender.length === 0}
+                disabled={rowsToRender.length === 0}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-extrabold text-white cursor-pointer shadow-xs"
               >
                 <Printer className="size-4" />
-                {printScope === 'all'
-                  ? `Print All ${circleGroups.length} Circles (PDF)`
-                  : 'Print / Save PDF'}
+                Print Single Letter (PDF)
               </button>
               <button
                 type="button"
@@ -458,58 +502,60 @@ export function CircleSiForwardingModal({
               <div className="rounded-lg bg-amber-50 border border-amber-300 px-4 py-3 text-xs font-semibold text-amber-950 flex items-start gap-2">
                 <AlertTriangle className="size-4 text-amber-600 shrink-0 mt-0.5" />
                 <span>
-                  No candidates have been allotted a school yet. Once schools are allotted at the Appointment Desk, circles will appear here automatically.
+                  No candidates have been allotted a school yet. Once schools are allotted at the Appointment Desk, they will appear here automatically.
                 </span>
               </div>
             ) : (
               <>
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                  {/* Circle Selector */}
+                  {/* Circle Filter (Default: Single Combined All Circles) */}
                   <div className="md:col-span-5">
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
-                      Select School Circle (S.I./S.)
+                      Include Circles (S.I./S.)
                     </label>
                     <select
                       value={selectedCircleKey}
-                      disabled={printScope === 'all'}
                       onChange={(e) => setSelectedCircleKey(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500 disabled:bg-slate-100 disabled:text-slate-500"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500"
                     >
+                      <option value={ALL_CIRCLES_KEY}>
+                        ALL CIRCLES — Single Combined Letter ({allottedRows.length} candidates, {circleGroups.length} circles)
+                      </option>
                       {circleGroups.map((g) => (
                         <option key={g.key} value={g.key}>
-                          {g.label} CIRCLE ({g.rows.length} candidate{g.rows.length === 1 ? '' : 's'})
+                          {g.label} CIRCLE Only ({g.rows.length} candidate{g.rows.length === 1 ? '' : 's'})
                         </option>
                       ))}
                     </select>
                   </div>
 
-                  {/* Scope Toggle */}
+                  {/* Row Order inside the Single Letter */}
                   <div className="md:col-span-3">
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
-                      Print Scope
+                      Table Row Order
                     </label>
                     <div className="grid grid-cols-2 rounded-lg border border-slate-300 overflow-hidden bg-slate-100">
                       <button
                         type="button"
-                        onClick={() => setPrintScope('single')}
+                        onClick={() => setSortOrder('circle')}
                         className={`px-2 py-2 text-[11px] font-extrabold cursor-pointer transition-colors ${
-                          printScope === 'single'
+                          sortOrder === 'circle'
                             ? 'bg-slate-900 text-amber-300'
                             : 'text-slate-700 hover:bg-slate-200'
                         }`}
                       >
-                        Selected
+                        By Circle
                       </button>
                       <button
                         type="button"
-                        onClick={() => setPrintScope('all')}
+                        onClick={() => setSortOrder('sl')}
                         className={`px-2 py-2 text-[11px] font-extrabold cursor-pointer transition-colors ${
-                          printScope === 'all'
+                          sortOrder === 'sl'
                             ? 'bg-slate-900 text-amber-300'
                             : 'text-slate-700 hover:bg-slate-200'
                         }`}
                       >
-                        All ({circleGroups.length})
+                        By Sl. No.
                       </button>
                     </div>
                   </div>
@@ -573,9 +619,9 @@ export function CircleSiForwardingModal({
                   <div className="flex items-center gap-2 text-slate-700 font-semibold">
                     <Building2 className="size-3.5 text-orange-600" />
                     <span>
-                      Showing <strong>{groupsToRender.length}</strong> circle{groupsToRender.length === 1 ? '' : 's'} ·{' '}
-                      <strong>{totalCandidatesInScope}</strong> allotted candidate{totalCandidatesInScope === 1 ? '' : 's'} ·
-                      Addressed exclusively to S.I./S. of {printScope === 'all' ? 'each respective circle' : `${activeGroup?.label || ''} Circle`}
+                      <strong>1 single forwarding letter</strong> · <strong>{rowsToRender.length}</strong> allotted candidate{rowsToRender.length === 1 ? '' : 's'} across{' '}
+                      <strong>{concernedCircleNames.length}</strong> circle{concernedCircleNames.length === 1 ? '' : 's'} ·
+                      Addressed exclusively to S.I./S.
                     </span>
                   </div>
                   {missingMemoCount > 0 && (
@@ -589,28 +635,25 @@ export function CircleSiForwardingModal({
             )}
           </div>
 
-          {/* Live Preview */}
-          <div className="p-4 sm:p-6 bg-slate-200 max-h-[68vh] overflow-y-auto space-y-6">
-            {groupsToRender.length === 0 ? (
+          {/* Live Preview — Single Unified Forwarding Letter */}
+          <div className="p-4 sm:p-6 bg-slate-200 max-h-[68vh] overflow-y-auto">
+            {rowsToRender.length === 0 ? (
               <div className="bg-white rounded-xl border border-slate-300 p-10 text-center text-sm text-slate-500">
                 No allotted candidates available to generate a forwarding letter.
               </div>
             ) : (
-              groupsToRender.map((group) => (
-                <div
-                  key={group.key}
-                  className="mx-auto max-w-[820px] bg-white shadow-lg border border-slate-300 rounded-sm overflow-hidden"
-                >
-                  <CircleSiForwardingSheet
-                    circleName={group.label}
-                    rows={group.rows}
-                    memoNo={fullMemoNo}
-                    letterDate={letterDate}
-                    subjectLine={subjectLine}
-                    customNote={customNote}
-                  />
-                </div>
-              ))
+              <div className="mx-auto max-w-[840px] bg-white shadow-lg border border-slate-300 rounded-sm overflow-hidden">
+                <CircleSiForwardingSheet
+                  isCombinedAll={isCombinedAll}
+                  singleCircleName={activeGroup?.label}
+                  circleNames={concernedCircleNames}
+                  rows={rowsToRender}
+                  memoNo={fullMemoNo}
+                  letterDate={letterDate}
+                  subjectLine={subjectLine}
+                  customNote={customNote}
+                />
+              </div>
             )}
           </div>
         </div>

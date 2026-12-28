@@ -3284,7 +3284,7 @@ export function CounselingPage({
                   className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 px-3.5 py-2 text-xs font-extrabold text-white cursor-pointer shadow-xs"
                 >
                   <Send className="size-3.5" />
-                  Circle S.I./S. Forwarding (PDF)
+                  S.I./S. Forwarding Letter (PDF)
                 </button>
                 <button
                   type="button"
@@ -3397,7 +3397,7 @@ export function CounselingPage({
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white border border-sky-400/50 text-xs font-extrabold cursor-pointer transition-colors"
                         >
                           <Send className="size-3.5" />
-                          Circle S.I./S. Forwarding (PDF)
+                          S.I./S. Forwarding Letter (PDF)
                         </button>
                         <button
                           type="button"
@@ -4651,7 +4651,7 @@ export function CounselingPage({
         />
       )}
 
-      {/* Admin Only: Circle-wise S.I./S. Forwarding Letter on Official DPSC Pad */}
+      {/* Admin Only: Single Combined S.I./S. Forwarding Letter on Official DPSC Pad */}
       {canManage && (
         <CircleSiForwardingModal
           open={siForwardOpen}
@@ -4663,12 +4663,12 @@ export function CounselingPage({
               action: 'print_letter',
               summary:
                 mode === 'all'
-                  ? `Printed Circle S.I./S. Forwarding Letters (${circleLabel}, ${count} candidates)`
+                  ? `Printed Single Combined S.I./S. Forwarding Letter (${circleLabel}, ${count} candidates)`
                   : `Printed S.I./S. Forwarding Letter for ${circleLabel} Circle (${count} candidates)`,
-              details: `Official DPSC letterhead forwarding letter addressed exclusively to the Sub-Inspector of Schools (S.I./S.) with Chairman forwarding signature.`,
+              details: `Official DPSC letterhead single forwarding letter addressed exclusively to the Sub-Inspector of Schools (S.I./S.) with Chairman forwarding signature.`,
               steps: [
                 mode === 'all'
-                  ? `Batch printed S.I./S. forwarding letters for ${circleLabel}`
+                  ? `Printed single combined S.I./S. forwarding letter covering ${count} candidates`
                   : `Printed S.I./S. forwarding letter for ${circleLabel} Circle`,
               ],
               overrideDesk: 'admin',

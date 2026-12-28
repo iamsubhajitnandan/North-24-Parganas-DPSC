@@ -1037,7 +1037,8 @@ export function CounselingPage({
     extraSchools?: CounselingSchool[],
     activeSl?: number | null,
     lastEvent?: CounselingActivityLog | null,
-    appointmentCelebration?: AppointmentCelebrationPayload | null
+    appointmentCelebration?: AppointmentCelebrationPayload | null,
+    options?: { appointmentOnly?: boolean }
   ): Promise<{ ok: boolean; error?: string; warning?: string }> => {
     const cleanCandidate = sanitizeCandidateForCloud(candidate);
     const id = candidateDocId(cleanCandidate.sl);
@@ -1046,31 +1047,44 @@ export function CounselingPage({
     const cleanSchools = (extraSchools || []).map(sanitizeSchoolForCloud);
 
     // Strictly scoped payloads for Appointment Desk officer (matches firestore.rules affectedKeys)
-    const apptDeskCandPayload: Record<string, unknown> = {
-      status: cleanCandidate.status,
-      allottedSchoolUdise: cleanCandidate.allottedSchoolUdise ?? deleteField(),
-      allottedSchoolName: cleanCandidate.allottedSchoolName ?? deleteField(),
-      allottedSchoolCircle: cleanCandidate.allottedSchoolCircle ?? deleteField(),
-      allottedSchoolBlock: cleanCandidate.allottedSchoolBlock ?? deleteField(),
-      allottedAt: cleanCandidate.allottedAt ?? deleteField(),
-      counselingRefNo: cleanCandidate.counselingRefNo ?? deleteField(),
-      counselingOfficerName: cleanCandidate.counselingOfficerName ?? deleteField(),
-      appointmentMemoNo: cleanCandidate.appointmentMemoNo ?? deleteField(),
-      appointmentDate: cleanCandidate.appointmentDate ?? deleteField(),
-      appointmentIssuedAt: cleanCandidate.appointmentIssuedAt ?? deleteField(),
-      joiningDeadline: cleanCandidate.joiningDeadline ?? deleteField(),
-      updatedAt: cleanCandidate.updatedAt || new Date().toISOString(),
-    };
-    const apptDeskPubPayload: Record<string, unknown> = {
-      status: cleanCandidate.status,
-      allottedSchoolUdise: cleanCandidate.allottedSchoolUdise ?? deleteField(),
-      allottedSchoolName: cleanCandidate.allottedSchoolName ?? deleteField(),
-      allottedSchoolCircle: cleanCandidate.allottedSchoolCircle ?? deleteField(),
-      allottedSchoolBlock: cleanCandidate.allottedSchoolBlock ?? deleteField(),
-      allottedAt: cleanCandidate.allottedAt ?? deleteField(),
-      appointmentIssuedAt: cleanCandidate.appointmentIssuedAt ?? deleteField(),
-      updatedAt: cleanCandidate.updatedAt || new Date().toISOString(),
-    };
+    const apptDeskCandPayload: Record<string, unknown> = options?.appointmentOnly
+      ? stripUndefined({
+          appointmentMemoNo: cleanCandidate.appointmentMemoNo,
+          appointmentDate: cleanCandidate.appointmentDate,
+          appointmentIssuedAt: cleanCandidate.appointmentIssuedAt,
+          joiningDeadline: cleanCandidate.joiningDeadline,
+          updatedAt: cleanCandidate.updatedAt || new Date().toISOString(),
+        })
+      : {
+          status: cleanCandidate.status,
+          allottedSchoolUdise: cleanCandidate.allottedSchoolUdise ?? deleteField(),
+          allottedSchoolName: cleanCandidate.allottedSchoolName ?? deleteField(),
+          allottedSchoolCircle: cleanCandidate.allottedSchoolCircle ?? deleteField(),
+          allottedSchoolBlock: cleanCandidate.allottedSchoolBlock ?? deleteField(),
+          allottedAt: cleanCandidate.allottedAt ?? deleteField(),
+          counselingRefNo: cleanCandidate.counselingRefNo ?? deleteField(),
+          counselingOfficerName: cleanCandidate.counselingOfficerName ?? deleteField(),
+          appointmentMemoNo: cleanCandidate.appointmentMemoNo ?? deleteField(),
+          appointmentDate: cleanCandidate.appointmentDate ?? deleteField(),
+          appointmentIssuedAt: cleanCandidate.appointmentIssuedAt ?? deleteField(),
+          joiningDeadline: cleanCandidate.joiningDeadline ?? deleteField(),
+          updatedAt: cleanCandidate.updatedAt || new Date().toISOString(),
+        };
+    const apptDeskPubPayload: Record<string, unknown> = options?.appointmentOnly
+      ? stripUndefined({
+          appointmentIssuedAt: cleanCandidate.appointmentIssuedAt,
+          updatedAt: cleanCandidate.updatedAt || new Date().toISOString(),
+        })
+      : {
+          status: cleanCandidate.status,
+          allottedSchoolUdise: cleanCandidate.allottedSchoolUdise ?? deleteField(),
+          allottedSchoolName: cleanCandidate.allottedSchoolName ?? deleteField(),
+          allottedSchoolCircle: cleanCandidate.allottedSchoolCircle ?? deleteField(),
+          allottedSchoolBlock: cleanCandidate.allottedSchoolBlock ?? deleteField(),
+          allottedAt: cleanCandidate.allottedAt ?? deleteField(),
+          appointmentIssuedAt: cleanCandidate.appointmentIssuedAt ?? deleteField(),
+          updatedAt: cleanCandidate.updatedAt || new Date().toISOString(),
+        };
     const apptDeskSchoolPayload = (sc: CounselingSchool): Record<string, unknown> => ({
       status: sc.status,
       allottedToSl: sc.allottedToSl !== undefined ? sc.allottedToSl : deleteField(),
@@ -2007,7 +2021,8 @@ export function CounselingPage({
         undefined,
         undefined,
         logEvent,
-        celebrationPayload
+        celebrationPayload,
+        { appointmentOnly: true }
       );
       if (!res.ok) {
         return { ok: false, error: res.error || 'Cloud save failed. Please check Firestore permissions.' };
@@ -3071,19 +3086,23 @@ export function CounselingPage({
           (() => {
             const officialSchools = buildInitialSchools();
             const officialUdises = new Set(officialSchools.map((s) => s.udise));
+            const currentByUdise = new Map(state.schools.map((s) => [s.udise, s]));
             const extraCount = state.schools.filter((s) => !officialUdises.has(s.udise)).length;
-            const currentUdises = new Set(state.schools.map((s) => s.udise));
-            const missingCount = officialSchools.filter((s) => !currentUdises.has(s.udise)).length;
-            if (extraCount === 0 && missingCount === 0) return null;
+            const missingCount = officialSchools.filter((s) => !currentByUdise.has(s.udise)).length;
+            const updatedCount = officialSchools.filter((s) => {
+              const cur = currentByUdise.get(s.udise);
+              return cur && (cur.circle !== s.circle || cur.name !== s.name);
+            }).length;
+            if (extraCount === 0 && missingCount === 0 && updatedCount === 0) return null;
             return (
               <div className="rounded-xl px-4 py-3 text-xs sm:text-sm font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-amber-400 bg-amber-50 text-amber-950 shadow-xs">
                 <div className="flex items-start gap-2.5">
                   <AlertTriangle className="size-4.5 text-amber-600 shrink-0 mt-0.5" />
                   <span>
-                    Live cloud school list has <strong>{state.schools.length}</strong> schools, while the updated official CSV has{' '}
-                    <strong>{officialSchools.length}</strong> schools
-                    {extraCount > 0 ? ` (${extraCount} removed)` : ''}
-                    {missingCount > 0 ? ` (${missingCount} missing)` : ''}. Click to sync without losing candidate verification or allotment records.
+                    Live cloud school list differs from the updated official list (<strong>{officialSchools.length}</strong> schools
+                    {extraCount > 0 ? `, ${extraCount} removed` : ''}
+                    {missingCount > 0 ? `, ${missingCount} missing` : ''}
+                    {updatedCount > 0 ? `, ${updatedCount} updated` : ''}). Click to sync without losing candidate verification or allotment records.
                   </span>
                 </div>
                 <button

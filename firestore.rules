@@ -2510,6 +2510,59 @@ service cloud.firestore {
         && (!('forwardedAt' in data) || (data.forwardedAt is string && data.forwardedAt.size() <= 64));
     }
 
+    function isValidApptDeskCandidateUpdate(data) {
+      return data.status in ['waiting', 'calling', 'allotted', 'absent', 'hold']
+        && data.updatedAt is string && data.updatedAt.size() <= 64
+        && (!('allottedSchoolUdise' in data) || (data.allottedSchoolUdise is string && data.allottedSchoolUdise.size() <= 40))
+        && (!('allottedSchoolName' in data) || (data.allottedSchoolName is string && data.allottedSchoolName.size() <= 200))
+        && (!('allottedSchoolCircle' in data) || (data.allottedSchoolCircle is string && data.allottedSchoolCircle.size() <= 120))
+        && (!('allottedSchoolBlock' in data) || (data.allottedSchoolBlock is string && data.allottedSchoolBlock.size() <= 120))
+        && (!('allottedAt' in data) || (data.allottedAt is string && data.allottedAt.size() <= 64))
+        && (!('counselingRefNo' in data) || (data.counselingRefNo is string && data.counselingRefNo.size() <= 80))
+        && (!('counselingOfficerName' in data) || (data.counselingOfficerName is string && data.counselingOfficerName.size() <= 120))
+        && (!('appointmentMemoNo' in data) || (data.appointmentMemoNo is string && data.appointmentMemoNo.size() <= 120))
+        && (!('appointmentDate' in data) || (data.appointmentDate is string && data.appointmentDate.size() <= 40))
+        && (!('appointmentIssuedAt' in data) || (data.appointmentIssuedAt is string && data.appointmentIssuedAt.size() <= 64))
+        && (!('joiningDeadline' in data) || (data.joiningDeadline is string && data.joiningDeadline.size() <= 240));
+    }
+
+    function isValidApptDeskPublicBoardUpdate(data) {
+      return data.status in ['waiting', 'calling', 'allotted', 'absent', 'hold']
+        && data.updatedAt is string && data.updatedAt.size() <= 64
+        && (!('allottedSchoolUdise' in data) || (data.allottedSchoolUdise is string && data.allottedSchoolUdise.size() <= 40))
+        && (!('allottedSchoolName' in data) || (data.allottedSchoolName is string && data.allottedSchoolName.size() <= 200))
+        && (!('allottedSchoolCircle' in data) || (data.allottedSchoolCircle is string && data.allottedSchoolCircle.size() <= 120))
+        && (!('allottedSchoolBlock' in data) || (data.allottedSchoolBlock is string && data.allottedSchoolBlock.size() <= 120))
+        && (!('allottedAt' in data) || (data.allottedAt is string && data.allottedAt.size() <= 64))
+        && (!('appointmentIssuedAt' in data) || (data.appointmentIssuedAt is string && data.appointmentIssuedAt.size() <= 64));
+    }
+
+    function isValidApptDeskSchoolUpdate(data) {
+      return data.status in ['available', 'blocked']
+        && (!('allottedToSl' in data) || data.allottedToSl is number)
+        && (!('allottedToName' in data) || (data.allottedToName is string && data.allottedToName.size() <= 120))
+        && (!('allottedAt' in data) || (data.allottedAt is string && data.allottedAt.size() <= 64));
+    }
+
+    function isValidApptDeskMetaUpdate(data) {
+      return data.updatedAt is string && data.updatedAt.size() <= 64
+        && (!('activeCandidateSl' in data) || data.activeCandidateSl == null || (data.activeCandidateSl is number && data.activeCandidateSl >= 1 && data.activeCandidateSl <= 200))
+        && (!('lastEvent' in data) || data.lastEvent == null || (
+          data.lastEvent is map
+          && data.lastEvent.keys().hasOnly(['id', 'timestamp', 'action', 'message'])
+        ))
+        && (!('appointmentCelebration' in data) || data.appointmentCelebration == null || (
+          data.appointmentCelebration is map
+          && data.appointmentCelebration.keys().hasOnly(['id', 'sl', 'name', 'schoolName', 'circle', 'at'])
+          && data.appointmentCelebration.id is string && data.appointmentCelebration.id.size() <= 80
+          && data.appointmentCelebration.sl is number && data.appointmentCelebration.sl >= 1 && data.appointmentCelebration.sl <= 200
+          && data.appointmentCelebration.name is string && data.appointmentCelebration.name.size() <= 120
+          && data.appointmentCelebration.schoolName is string && data.appointmentCelebration.schoolName.size() <= 200
+          && data.appointmentCelebration.circle is string && data.appointmentCelebration.circle.size() <= 120
+          && data.appointmentCelebration.at is string && data.appointmentCelebration.at.size() <= 64
+        ));
+    }
+
     match /counselingCandidates/{candidateId} {
       allow get: if isValidId(candidateId) && (isCounselingAdmin() || isActiveCounselingVerifier() || isActiveCounselingApptDesk());
       allow list: if isCounselingAdmin() || isActiveCounselingVerifier() || isActiveCounselingApptDesk();
@@ -2529,7 +2582,7 @@ service cloud.firestore {
           )
           || (
             isActiveCounselingApptDesk()
-            && isValidCounselingCandidate(incoming())
+            && isValidApptDeskCandidateUpdate(incoming())
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'allottedSchoolUdise', 'allottedSchoolName', 'allottedSchoolCircle',
               'allottedSchoolBlock', 'allottedAt', 'counselingRefNo', 'counselingOfficerName',
@@ -2546,11 +2599,11 @@ service cloud.firestore {
       allow create: if isCounselingAdmin() && isValidId(candidateId) && isValidCounselingPublicBoard(incoming());
       allow delete: if isCounselingAdmin() && isValidId(candidateId);
       allow update: if isValidId(candidateId)
-        && isValidCounselingPublicBoard(incoming())
         && (
-          isCounselingAdmin()
+          (isCounselingAdmin() && isValidCounselingPublicBoard(incoming()))
           || (
             isActiveCounselingVerifier()
+            && isValidCounselingPublicBoard(incoming())
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'roll', 'rank', 'caste', 'verificationStatus',
               'forwardedToCounseling', 'verifiedByName', 'verifiedAt', 'updatedAt'
@@ -2558,6 +2611,7 @@ service cloud.firestore {
           )
           || (
             isActiveCounselingApptDesk()
+            && isValidApptDeskPublicBoardUpdate(incoming())
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'allottedSchoolUdise', 'allottedSchoolName', 'allottedSchoolCircle',
               'allottedSchoolBlock', 'allottedAt', 'appointmentIssuedAt', 'updatedAt'
@@ -2571,11 +2625,11 @@ service cloud.firestore {
       allow list: if true;
       allow create, delete: if isCounselingAdmin() && isValidId(udise);
       allow update: if isValidId(udise)
-        && isValidCounselingSchool(incoming())
         && (
-          isCounselingAdmin()
+          (isCounselingAdmin() && isValidCounselingSchool(incoming()))
           || (
             isActiveCounselingApptDesk()
+            && isValidApptDeskSchoolUpdate(incoming())
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'allottedToSl', 'allottedToName', 'allottedAt'
             ])
@@ -2588,15 +2642,16 @@ service cloud.firestore {
       allow list: if true;
       allow create: if isCounselingAdmin() && isValidId(docId) && isValidCounselingMeta(incoming());
       allow update: if isValidId(docId)
-        && isValidCounselingMeta(incoming())
         && (
-          isCounselingAdmin()
+          (isCounselingAdmin() && isValidCounselingMeta(incoming()))
           || (
             isActiveCounselingVerifier()
+            && isValidCounselingMeta(incoming())
             && incoming().diff(existing()).affectedKeys().hasOnly(['lastEvent', 'forwardedAlert', 'updatedAt'])
           )
           || (
             isActiveCounselingApptDesk()
+            && isValidApptDeskMetaUpdate(incoming())
             && incoming().diff(existing()).affectedKeys().hasOnly(['activeCandidateSl', 'lastEvent', 'appointmentCelebration', 'updatedAt'])
           )
         );

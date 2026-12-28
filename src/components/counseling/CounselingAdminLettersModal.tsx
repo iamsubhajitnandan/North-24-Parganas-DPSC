@@ -171,23 +171,21 @@ function CircleSiForwardingSheet({
       ? HIGHER_AUTHORITIES
       : HIGHER_AUTHORITIES.filter((a) => a.id === authoritySelection);
 
-  const authorityRankEntries = isAuthorities
+  const authorityMeritEntries = isAuthorities
     ? [
         ...rows.map((row) => ({
           kind: 'allotted' as const,
-          rank: row.candidate.rank || row.candidate.sl,
           sl: row.candidate.sl,
           row,
         })),
         ...(showAbsentSection
           ? absentCandidates.map((candidate) => ({
               kind: 'absent' as const,
-              rank: candidate.rank || candidate.sl,
               sl: candidate.sl,
               candidate,
             }))
           : []),
-      ].sort((a, b) => a.rank - b.rank || a.sl - b.sl)
+      ].sort((a, b) => a.sl - b.sl)
     : [];
 
   return (
@@ -247,7 +245,7 @@ function CircleSiForwardingSheet({
             In reference to the counseling held on <span className="font-bold">{EVENT_META.counselingDateDot}</span> for
             appointment to the post of Special Educator (Assistant Teacher in Primary Schools) under North 24 Parganas
             District Primary School Council, I am submitting herewith for your kind information and necessary action the
-            rank-wise report of <span className="font-bold">{rows.length}</span> allotted candidate{rows.length === 1 ? '' : 's'}
+            report (as per merit list order) of <span className="font-bold">{rows.length}</span> allotted candidate{rows.length === 1 ? '' : 's'}
             {circleCount > 0 ? (
               <>
                 {' '}across <span className="font-bold">{circleCount} {circleCount === 1 ? 'Circle' : 'Circles'}</span>
@@ -279,18 +277,18 @@ function CircleSiForwardingSheet({
         )}
       </div>
 
-      {/* Unified Table: Rank-wise Report (Higher Authorities) OR S.I./S. Allotted Forwarding Table */}
+      {/* Unified Table: Merit List Order Report (Higher Authorities) OR S.I./S. Allotted Forwarding Table */}
       <div className="mt-3.5 print:mt-2.5 overflow-x-auto">
         {isAuthorities && (
           <p className="text-[12px] print:text-[9pt] font-bold uppercase tracking-wide mb-1.5 underline">
-            Rank-wise Counseling &amp; Allotment Report ({authorityRankEntries.length} Candidates)
+            Merit List Order Counseling &amp; Allotment Report ({authorityMeritEntries.length} Candidates)
           </p>
         )}
         <table className="si-forward-table w-full border-collapse border border-black text-[11.2px] print:text-[8.1pt]">
           <thead>
             <tr className="bg-slate-100 print:bg-slate-100">
               <th className="border border-black px-1 py-1.5 text-center font-bold w-[36px]">
-                {isAuthorities ? 'Rank' : 'Sl.'}
+                Sl.
               </th>
               <th className="border border-black px-1.5 py-1.5 text-left font-bold">Name of the Candidate</th>
               <th className="border border-black px-1.5 py-1.5 text-left font-bold w-[84px]">Circle</th>
@@ -301,14 +299,14 @@ function CircleSiForwardingSheet({
           </thead>
           <tbody>
             {isAuthorities ? (
-              authorityRankEntries.length === 0 ? (
+              authorityMeritEntries.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="border border-black px-3 py-3 text-center italic text-slate-700">
                     Nil — No allotted or absent candidates in the selected scope.
                   </td>
                 </tr>
               ) : (
-                authorityRankEntries.map((entry) => {
+                authorityMeritEntries.map((entry) => {
                   if (entry.kind === 'absent') {
                     const c = entry.candidate;
                     const absentGuardianText = c.guardianName
@@ -317,7 +315,7 @@ function CircleSiForwardingSheet({
                     return (
                       <tr key={`absent-${c.sl}`} className="align-middle break-inside-avoid bg-red-50/70 print:bg-red-50">
                         <td className="border border-black px-1 py-2 text-center font-mono font-bold tabular-nums text-red-800">
-                          {entry.rank}
+                          {entry.sl}
                         </td>
                         <td className="border border-black px-1.5 py-2">
                           <p className="font-bold uppercase leading-snug text-black">{c.name}</p>
@@ -351,7 +349,7 @@ function CircleSiForwardingSheet({
                   return (
                     <tr key={`allotted-${c.sl}`} className="align-top break-inside-avoid">
                       <td className="border border-black px-1.5 py-1.5 text-center font-mono font-bold tabular-nums">
-                        {entry.rank}
+                        {entry.sl}
                       </td>
                       <td className="border border-black px-2 py-1.5">
                         <p className="font-bold uppercase leading-snug">{c.name}</p>
@@ -897,7 +895,7 @@ export function CircleSiForwardingModal({
                     </label>
                     {isAuthorities ? (
                       <div className="w-full rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-[11px] font-extrabold text-sky-900 text-center">
-                        Rank-wise (As per Rank)
+                        Merit List Order (Sl. 1–{candidates.length})
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 rounded-lg border border-slate-300 overflow-hidden bg-slate-100">

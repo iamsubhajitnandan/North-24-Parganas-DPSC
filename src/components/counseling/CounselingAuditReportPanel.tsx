@@ -255,6 +255,74 @@ function csvEscape(value: string | number | undefined | null): string {
   return `"${neutralized.replace(/"/g, '""')}"`;
 }
 
+function getTodayDateInput(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getTimeInput(dateObj: Date): string {
+  const hh = String(dateObj.getHours()).padStart(2, '0');
+  const mm = String(dateObj.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function matchesDateTimeRange(
+  recMs: number,
+  fromDate: string,
+  fromTime: string,
+  toDate: string,
+  toTime: string
+): boolean {
+  const hasFromDate = Boolean(fromDate.trim());
+  const hasToDate = Boolean(toDate.trim());
+  const hasFromTime = Boolean(fromTime.trim());
+  const hasToTime = Boolean(toTime.trim());
+
+  if (!hasFromDate && !hasToDate && !hasFromTime && !hasToTime) return true;
+  if (!recMs) return false;
+
+  if (hasFromDate) {
+    const startMs = new Date(`${fromDate.trim()}T${hasFromTime ? fromTime.trim() : '00:00'}:00`).getTime();
+    if (Number.isFinite(startMs) && recMs < startMs) return false;
+  }
+  if (hasToDate) {
+    const endMs = new Date(`${toDate.trim()}T${hasToTime ? toTime.trim() : '23:59'}:59.999`).getTime();
+    if (Number.isFinite(endMs) && recMs > endMs) return false;
+  }
+
+  // If time-only filters were specified without their corresponding date
+  if ((!hasFromDate && hasFromTime) || (!hasToDate && hasToTime)) {
+    const d = new Date(recMs);
+    const recMins = d.getHours() * 60 + d.getMinutes();
+    if (!hasFromDate && hasFromTime) {
+      const [fh, fm] = fromTime.trim().split(':').map(Number);
+      if (Number.isFinite(fh) && Number.isFinite(fm) && recMins < fh * 60 + fm) return false;
+    }
+    if (!hasToDate && hasToTime) {
+      const [th, tm] = toTime.trim().split(':').map(Number);
+      if (Number.isFinite(th) && Number.isFinite(tm) && recMins > th * 60 + tm) return false;
+    }
+  }
+
+  return true;
+}
+
+function formatDateTimeRangeLabel(
+  fromDate: string,
+  fromTime: string,
+  toDate: string,
+  toTime: string
+): string {
+  const hasAny = Boolean(fromDate || fromTime || toDate || toTime);
+  if (!hasAny) return '';
+  const startPart = fromDate || fromTime ? `${fromDate || 'Any date'} ${fromTime || '00:00'}` : 'Beginning';
+  const endPart = toDate || toTime ? `${toDate || 'Any date'} ${toTime || '23:59'}` : 'Latest';
+  return `Range: ${startPart} → ${endPart}`;
+}
+
 export function CounselingAuditReportPanel({
   candidates,
   adminEmail,
@@ -270,6 +338,11 @@ export function CounselingAuditReportPanel({
   const [deskFilter, setDeskFilter] = useState<'ALL' | CounselingAuditDesk>('ALL');
   const [actionFilter, setActionFilter] = useState<'ALL' | CounselingAuditAction>('ALL');
   const [candidateFilter, setCandidateFilter] = useState<string>('ALL');
+  const [fromDate, setFromDate] = useState<string>('');
+  const [fromTime, setFromTime] = useState<string>('');
+  const [toDate, setToDate] = useState<string>('');
+  const [toTime, setToTime] = useState<string>('');
+  const [pdfDialogOpen, setPdfDialogOpen] = useState<boolean>(false);
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
   const [printMode, setPrintMode] = useState(false);
@@ -361,6 +434,9 @@ export function CounselingAuditReportPanel({
           if (rec.candidateSl !== slNum) return false;
         }
       }
+      if (!matchesDateTimeRange(getRecordMillis(rec), fromDate, fromTime, toDate, toTime)) {
+        return false;
+      }
       if (q) {
         const hay = [
           rec.summary,
@@ -390,7 +466,7 @@ export function CounselingAuditReportPanel({
       return sortOrder === 'desc' ? -diff : diff;
     });
     return list;
-  }, [records, deskFilter, actionFilter, candidateFilter, searchText, sortOrder]);
+  }, [records, deskFilter, actionFilter, candidateFilter, fromDate, fromTime, toDate, toTime, searchText, sortOrder]);
 
   const stats = useMemo(() => {
     let verificationCount = 0;
@@ -461,6 +537,8 @@ export function CounselingAuditReportPanel({
 
   const activeFiltersSummary = useMemo(() => {
     const parts: string[] = [];
+    const rangeLabel = formatDateTimeRangeLabel(fromDate, fromTime, toDate, toTime);
+    if (rangeLabel) parts.push(rangeLabel);
     if (deskFilter !== 'ALL') parts.push(`Desk: ${DESK_META[deskFilter].label}`);
     if (actionFilter !== 'ALL') parts.push(`Action: ${AUDIT_ACTION_META[actionFilter].label}`);
     if (candidateFilter === 'SYSTEM') parts.push('Scope: System / Admin Only');
@@ -471,22 +549,58 @@ export function CounselingAuditReportPanel({
     if (searchText.trim()) parts.push(`Search: "${searchText.trim()}"`);
     parts.push(`Order: ${sortOrder === 'desc' ? 'Newest First' : 'Chronological (Oldest First)'}`);
     return parts.join('  |  ');
-  }, [deskFilter, actionFilter, candidateFilter, searchText, sortOrder, candidateOptions]);
+  }, [fromDate, fromTime, toDate, toTime, deskFilter, actionFilter, candidateFilter, searchText, sortOrder, candidateOptions]);
 
   const hasActiveFilter =
     deskFilter !== 'ALL' ||
     actionFilter !== 'ALL' ||
     candidateFilter !== 'ALL' ||
+    Boolean(fromDate || fromTime || toDate || toTime) ||
     searchText.trim().length > 0;
 
   const handleClearFilters = () => {
     setDeskFilter('ALL');
     setActionFilter('ALL');
     setCandidateFilter('ALL');
+    setFromDate('');
+    setFromTime('');
+    setToDate('');
+    setToTime('');
     setSearchText('');
   };
 
+  const applyPresetRange = (preset: 'all' | 'today' | 'last_hour') => {
+    if (preset === 'all') {
+      setFromDate('');
+      setFromTime('');
+      setToDate('');
+      setToTime('');
+      return;
+    }
+    if (preset === 'today') {
+      const today = getTodayDateInput();
+      setFromDate(today);
+      setFromTime('00:00');
+      setToDate(today);
+      setToTime('23:59');
+      return;
+    }
+    const now = new Date();
+    const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+    setFromDate(
+      `${oneHourAgo.getFullYear()}-${String(oneHourAgo.getMonth() + 1).padStart(2, '0')}-${String(oneHourAgo.getDate()).padStart(2, '0')}`
+    );
+    setFromTime(getTimeInput(oneHourAgo));
+    setToDate(getTodayDateInput());
+    setToTime(getTimeInput(now));
+  };
+
+  const handleOpenPdfDialog = () => {
+    setPdfDialogOpen(true);
+  };
+
   const handlePrintPdf = () => {
+    if (filteredRecords.length === 0) return;
     const stamp = new Date().toLocaleString('en-IN', {
       day: '2-digit',
       month: 'short',
@@ -496,11 +610,12 @@ export function CounselingAuditReportPanel({
       second: '2-digit',
       hour12: true,
     });
+    setPdfDialogOpen(false);
     setGeneratedAt(stamp);
     setPrintMode(true);
     window.setTimeout(() => {
       window.print();
-    }, 120);
+    }, 150);
   };
 
   const handleExportCsv = () => {
@@ -604,8 +719,8 @@ export function CounselingAuditReportPanel({
             </button>
             <button
               type="button"
-              onClick={handlePrintPdf}
-              disabled={filteredRecords.length === 0}
+              onClick={handleOpenPdfDialog}
+              disabled={records.length === 0}
               className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 px-4 py-2 text-xs font-extrabold text-white cursor-pointer shadow-xs disabled:opacity-50"
             >
               <FileDown className="size-4" />
@@ -775,6 +890,79 @@ export function CounselingAuditReportPanel({
               </option>
             ))}
           </select>
+        </div>
+
+        {/* Date & Time Range Filter Row */}
+        <div className="pt-2.5 border-t border-slate-200 flex flex-col lg:flex-row lg:items-end justify-between gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1">
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">
+                From Date
+              </label>
+              <input
+                type="date"
+                value={fromDate}
+                onChange={(e) => setFromDate(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">
+                From Time
+              </label>
+              <input
+                type="time"
+                value={fromTime}
+                onChange={(e) => setFromTime(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">
+                To Date
+              </label>
+              <input
+                type="date"
+                value={toDate}
+                onChange={(e) => setToDate(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">
+                To Time
+              </label>
+              <input
+                type="time"
+                value={toTime}
+                onChange={(e) => setToTime(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => applyPresetRange('all')}
+              className="rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 text-[11px] font-bold text-slate-800 cursor-pointer"
+            >
+              All Time
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPresetRange('today')}
+              className="rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 text-[11px] font-bold text-slate-800 cursor-pointer"
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPresetRange('last_hour')}
+              className="rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 text-[11px] font-bold text-slate-800 cursor-pointer"
+            >
+              Last 1 Hour
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1021,6 +1209,151 @@ export function CounselingAuditReportPanel({
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {/* PDF Export Date & Time Range Modal */}
+      {pdfDialogOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Export Audit Trail PDF Date and Time Range"
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-white border border-slate-300 shadow-2xl overflow-hidden">
+            <div className="bg-slate-950 text-white px-5 py-3.5 flex items-center justify-between border-b-2 border-orange-600">
+              <div>
+                <p className="text-[10.5px] font-bold uppercase tracking-wider text-amber-400">
+                  Audit Trail PDF Export
+                </p>
+                <h3 className="text-sm sm:text-base font-extrabold">
+                  Select Date &amp; Time Range
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPdfDialogOpen(false)}
+                aria-label="Close PDF range selector"
+                className="rounded-lg bg-white/10 hover:bg-white/20 p-1.5 text-white cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-slate-600">
+                Choose the exact <strong>From Date / Time</strong> and <strong>To Date / Time</strong> you want included in the Audit Trail PDF report. Leave blank to include all recorded entries.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Quick Select:</span>
+                <button
+                  type="button"
+                  onClick={() => applyPresetRange('all')}
+                  className="rounded-md border border-slate-300 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-800 cursor-pointer"
+                >
+                  All Records
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPresetRange('today')}
+                  className="rounded-md border border-slate-300 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-800 cursor-pointer"
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPresetRange('last_hour')}
+                  className="rounded-md border border-slate-300 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-800 cursor-pointer"
+                >
+                  Last 1 Hour
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+                    From (Start)
+                  </p>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">From Date</label>
+                    <input
+                      type="date"
+                      value={fromDate}
+                      onChange={(e) => setFromDate(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">From Time</label>
+                    <input
+                      type="time"
+                      value={fromTime}
+                      onChange={(e) => setFromTime(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+                    To (End)
+                  </p>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">To Date</label>
+                    <input
+                      type="date"
+                      value={toDate}
+                      onChange={(e) => setToDate(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">To Time</label>
+                    <input
+                      type="time"
+                      value={toTime}
+                      onChange={(e) => setToTime(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div
+                className={`rounded-lg border px-3 py-2 text-xs font-bold flex items-center justify-between gap-2 ${
+                  filteredRecords.length > 0
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                    : 'bg-amber-50 border-amber-300 text-amber-950'
+                }`}
+              >
+                <span>
+                  {filteredRecords.length > 0
+                    ? `${filteredRecords.length} audit ${filteredRecords.length === 1 ? 'entry' : 'entries'} will be included in the PDF.`
+                    : 'No audit entries found in the selected date/time range.'}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPdfDialogOpen(false)}
+                  className="rounded-lg border border-slate-300 bg-white hover:bg-slate-100 px-3.5 py-2 text-xs font-bold text-slate-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintPdf}
+                  disabled={filteredRecords.length === 0}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 text-xs font-extrabold text-white cursor-pointer shadow-xs"
+                >
+                  <FileDown className="size-4" />
+                  Download / Print PDF ({filteredRecords.length})
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

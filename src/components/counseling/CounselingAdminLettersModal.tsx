@@ -286,17 +286,17 @@ function CircleSiForwardingSheet({
             Rank-wise Counseling &amp; Allotment Report ({authorityRankEntries.length} Candidates)
           </p>
         )}
-        <table className="si-forward-table w-full border-collapse border border-black text-[11.6px] print:text-[8.5pt]">
+        <table className="si-forward-table w-full border-collapse border border-black text-[11.2px] print:text-[8.1pt]">
           <thead>
             <tr className="bg-slate-100 print:bg-slate-100">
-              <th className="border border-black px-1.5 py-1.5 text-center font-bold w-[46px]">
+              <th className="border border-black px-1 py-1.5 text-center font-bold w-[36px]">
                 {isAuthorities ? 'Rank' : 'Sl.'}
               </th>
-              <th className="border border-black px-2 py-1.5 text-left font-bold">Name of the Candidate</th>
-              <th className="border border-black px-2 py-1.5 text-left font-bold w-[104px]">Circle</th>
-              <th className="border border-black px-2 py-1.5 text-left font-bold">Name of the School</th>
-              <th className="border border-black px-1.5 py-1.5 text-center font-bold w-[96px]">DISE Code</th>
-              <th className="border border-black px-2 py-1.5 text-left font-bold">Appointment Letter Memo No. &amp; Date</th>
+              <th className="border border-black px-1.5 py-1.5 text-left font-bold">Name of the Candidate</th>
+              <th className="border border-black px-1.5 py-1.5 text-left font-bold w-[84px]">Circle</th>
+              <th className="border border-black px-1.5 py-1.5 text-left font-bold">Name of the School</th>
+              <th className="border border-black px-1 py-1.5 text-center font-bold w-[86px]">DISE Code</th>
+              <th className="border border-black px-1.5 py-1.5 text-left font-bold whitespace-nowrap">Appointment Letter Memo No. &amp; Date</th>
             </tr>
           </thead>
           <tbody>
@@ -311,13 +311,26 @@ function CircleSiForwardingSheet({
                 authorityRankEntries.map((entry) => {
                   if (entry.kind === 'absent') {
                     const c = entry.candidate;
+                    const absentGuardianText = c.guardianName
+                      ? `${c.relationType ? `${c.relationType} ` : ''}${c.guardianName}`
+                      : '';
                     return (
                       <tr key={`absent-${c.sl}`} className="align-middle break-inside-avoid bg-red-50/70 print:bg-red-50">
-                        <td className="border border-black px-1.5 py-2 text-center font-mono font-bold tabular-nums text-red-800">
+                        <td className="border border-black px-1 py-2 text-center font-mono font-bold tabular-nums text-red-800">
                           {entry.rank}
                         </td>
-                        <td className="border border-black px-2 py-2">
+                        <td className="border border-black px-1.5 py-2">
                           <p className="font-bold uppercase leading-snug text-black">{c.name}</p>
+                          {absentGuardianText && (
+                            <p className="text-[10.2px] print:text-[7.2pt] text-slate-800 leading-tight mt-0.5">
+                              {absentGuardianText}
+                            </p>
+                          )}
+                          {c.reg && (
+                            <p className="text-[9.8px] print:text-[7pt] font-mono text-slate-700 leading-tight mt-0.5">
+                              Reg.: {c.reg}
+                            </p>
+                          )}
                         </td>
                         <td
                           colSpan={4}
@@ -367,11 +380,11 @@ function CircleSiForwardingSheet({
                       <td className="border border-black px-1.5 py-1.5 text-center font-mono font-bold tabular-nums whitespace-nowrap">
                         {sc.udise || '—'}
                       </td>
-                      <td className="border border-black px-2 py-1.5">
-                        <p className={`font-mono font-bold leading-snug break-all ${entry.row.hasMemo ? 'text-black' : 'text-red-700 italic'}`}>
+                      <td className="border border-black px-1.5 py-1.5 whitespace-nowrap">
+                        <p className={`font-mono font-bold leading-snug whitespace-nowrap text-[10.4px] print:text-[7.2pt] ${entry.row.hasMemo ? 'text-black' : 'text-red-700 italic'}`}>
                           {formatMemoDisplay(c.appointmentMemoNo)}
                         </p>
-                        <p className="text-[10.5px] print:text-[7.5pt] font-mono mt-0.5">
+                        <p className="text-[10px] print:text-[7pt] font-mono mt-0.5 whitespace-nowrap">
                           Dt.: {formatDateDisplay(c.appointmentDate)}
                         </p>
                       </td>
@@ -423,11 +436,11 @@ function CircleSiForwardingSheet({
                     <td className="border border-black px-1.5 py-1.5 text-center font-mono font-bold tabular-nums whitespace-nowrap">
                       {sc.udise || '—'}
                     </td>
-                    <td className="border border-black px-2 py-1.5">
-                      <p className={`font-mono font-bold leading-snug break-all ${row.hasMemo ? 'text-black' : 'text-red-700 italic'}`}>
+                    <td className="border border-black px-1.5 py-1.5 whitespace-nowrap">
+                      <p className={`font-mono font-bold leading-snug whitespace-nowrap text-[10.4px] print:text-[7.2pt] ${row.hasMemo ? 'text-black' : 'text-red-700 italic'}`}>
                         {formatMemoDisplay(c.appointmentMemoNo)}
                       </p>
-                      <p className="text-[10.5px] print:text-[7.5pt] font-mono mt-0.5">
+                      <p className="text-[10px] print:text-[7pt] font-mono mt-0.5 whitespace-nowrap">
                         Dt.: {formatDateDisplay(c.appointmentDate)}
                       </p>
                     </td>

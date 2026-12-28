@@ -171,6 +171,25 @@ function CircleSiForwardingSheet({
       ? HIGHER_AUTHORITIES
       : HIGHER_AUTHORITIES.filter((a) => a.id === authoritySelection);
 
+  const authorityRankEntries = isAuthorities
+    ? [
+        ...rows.map((row) => ({
+          kind: 'allotted' as const,
+          rank: row.candidate.rank || row.candidate.sl,
+          sl: row.candidate.sl,
+          row,
+        })),
+        ...(showAbsentSection
+          ? absentCandidates.map((candidate) => ({
+              kind: 'absent' as const,
+              rank: candidate.rank || candidate.sl,
+              sl: candidate.sl,
+              candidate,
+            }))
+          : []),
+      ].sort((a, b) => a.rank - b.rank || a.sl - b.sl)
+    : [];
+
   return (
     <div className="bg-white text-black font-serif leading-[1.48] px-5 sm:px-8 py-5 print:px-[3mm] print:py-[1mm] text-[13px] print:text-[9.6pt] print:leading-[1.4] flex flex-col">
       {/* One Single Official DPSC Letterhead Pad */}
@@ -228,7 +247,7 @@ function CircleSiForwardingSheet({
             In reference to the counseling held on <span className="font-bold">{EVENT_META.counselingDateDot}</span> for
             appointment to the post of Special Educator (Assistant Teacher in Primary Schools) under North 24 Parganas
             District Primary School Council, I am submitting herewith for your kind information and necessary action the
-            list of <span className="font-bold">{rows.length}</span> allotted candidate{rows.length === 1 ? '' : 's'}
+            rank-wise report of <span className="font-bold">{rows.length}</span> allotted candidate{rows.length === 1 ? '' : 's'}
             {circleCount > 0 ? (
               <>
                 {' '}across <span className="font-bold">{circleCount} {circleCount === 1 ? 'Circle' : 'Circles'}</span>
@@ -236,8 +255,7 @@ function CircleSiForwardingSheet({
             ) : null}
             {showAbsentSection ? (
               <>
-                {' '}along with the list of <span className="font-bold">{absentCandidates.length}</span> absent candidate
-                {absentCandidates.length === 1 ? '' : 's'}
+                {' '}and <span className="font-bold text-red-700">{absentCandidates.length} absent candidate{absentCandidates.length === 1 ? '' : 's'}</span>
               </>
             ) : null}{' '}
             out of <span className="font-bold">{totalPanelCount}</span> empanelled candidates:
@@ -261,17 +279,19 @@ function CircleSiForwardingSheet({
         )}
       </div>
 
-      {/* Part A: One Single Unified Allotted Candidates Forwarding Table */}
+      {/* Unified Table: Rank-wise Report (Higher Authorities) OR S.I./S. Allotted Forwarding Table */}
       <div className="mt-3.5 print:mt-2.5 overflow-x-auto">
         {isAuthorities && (
           <p className="text-[12px] print:text-[9pt] font-bold uppercase tracking-wide mb-1.5 underline">
-            A. List of Allotted Candidates ({rows.length})
+            Rank-wise Counseling &amp; Allotment Report ({authorityRankEntries.length} Candidates)
           </p>
         )}
         <table className="si-forward-table w-full border-collapse border border-black text-[11.6px] print:text-[8.5pt]">
           <thead>
             <tr className="bg-slate-100 print:bg-slate-100">
-              <th className="border border-black px-1.5 py-1.5 text-center font-bold w-[36px]">Sl.</th>
+              <th className="border border-black px-1.5 py-1.5 text-center font-bold w-[46px]">
+                {isAuthorities ? 'Rank' : 'Sl.'}
+              </th>
               <th className="border border-black px-2 py-1.5 text-left font-bold">Name of the Candidate</th>
               <th className="border border-black px-2 py-1.5 text-left font-bold w-[104px]">Circle</th>
               <th className="border border-black px-2 py-1.5 text-left font-bold">Name of the School</th>
@@ -280,7 +300,86 @@ function CircleSiForwardingSheet({
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? (
+            {isAuthorities ? (
+              authorityRankEntries.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="border border-black px-3 py-3 text-center italic text-slate-700">
+                    Nil — No allotted or absent candidates in the selected scope.
+                  </td>
+                </tr>
+              ) : (
+                authorityRankEntries.map((entry) => {
+                  if (entry.kind === 'absent') {
+                    const c = entry.candidate;
+                    return (
+                      <tr key={`absent-${c.sl}`} className="align-middle break-inside-avoid bg-red-50/70 print:bg-red-50">
+                        <td className="border border-black px-1.5 py-2 text-center font-mono font-bold tabular-nums text-red-800">
+                          {entry.rank}
+                        </td>
+                        <td className="border border-black px-2 py-2">
+                          <p className="font-bold uppercase leading-snug text-black">{c.name}</p>
+                        </td>
+                        <td
+                          colSpan={4}
+                          className="border border-black px-3 py-2 text-center align-middle bg-red-50 print:bg-red-50"
+                        >
+                          <span className="font-sans font-black uppercase text-red-600 text-[16px] sm:text-[18px] print:text-[13.5pt] tracking-[0.28em] leading-none">
+                            ABSENT
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  const { candidate: c, school: sc } = entry.row;
+                  const guardianText = c.guardianName
+                    ? `${c.relationType ? `${c.relationType} ` : ''}${c.guardianName}`
+                    : '';
+                  return (
+                    <tr key={`allotted-${c.sl}`} className="align-top break-inside-avoid">
+                      <td className="border border-black px-1.5 py-1.5 text-center font-mono font-bold tabular-nums">
+                        {entry.rank}
+                      </td>
+                      <td className="border border-black px-2 py-1.5">
+                        <p className="font-bold uppercase leading-snug">{c.name}</p>
+                        {guardianText && (
+                          <p className="text-[10.5px] print:text-[7.5pt] text-slate-800 leading-tight mt-0.5">
+                            {guardianText}
+                          </p>
+                        )}
+                        {c.reg && (
+                          <p className="text-[10px] print:text-[7.3pt] font-mono text-slate-700 leading-tight mt-0.5">
+                            Reg.: {c.reg}
+                          </p>
+                        )}
+                      </td>
+                      <td className="border border-black px-2 py-1.5 font-bold uppercase leading-snug">
+                        {entry.row.circleLabel}
+                      </td>
+                      <td className="border border-black px-2 py-1.5">
+                        <p className="font-bold uppercase leading-snug">{sc.name}</p>
+                        {sc.block && (
+                          <p className="text-[10px] print:text-[7.3pt] text-slate-800 leading-tight mt-0.5">
+                            Block: {sc.block}
+                          </p>
+                        )}
+                      </td>
+                      <td className="border border-black px-1.5 py-1.5 text-center font-mono font-bold tabular-nums whitespace-nowrap">
+                        {sc.udise || '—'}
+                      </td>
+                      <td className="border border-black px-2 py-1.5">
+                        <p className={`font-mono font-bold leading-snug break-all ${entry.row.hasMemo ? 'text-black' : 'text-red-700 italic'}`}>
+                          {formatMemoDisplay(c.appointmentMemoNo)}
+                        </p>
+                        <p className="text-[10.5px] print:text-[7.5pt] font-mono mt-0.5">
+                          Dt.: {formatDateDisplay(c.appointmentDate)}
+                        </p>
+                      </td>
+                    </tr>
+                  );
+                })
+              )
+            ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={6} className="border border-black px-3 py-3 text-center italic text-slate-700">
                   Nil — No candidates allotted in the selected scope.
@@ -339,69 +438,6 @@ function CircleSiForwardingSheet({
           </tbody>
         </table>
       </div>
-
-      {/* Part B: Absent Candidates List (Higher Authorities Mode) */}
-      {showAbsentSection && (
-        <div className="mt-4 print:mt-3.5 overflow-x-auto break-inside-avoid">
-          <p className="text-[12px] print:text-[9pt] font-bold uppercase tracking-wide mb-1.5 underline">
-            B. List of Absent Candidates ({absentCandidates.length})
-          </p>
-          <table className="si-forward-table w-full border-collapse border border-black text-[11.6px] print:text-[8.5pt]">
-            <thead>
-              <tr className="bg-slate-100 print:bg-slate-100">
-                <th className="border border-black px-1.5 py-1.5 text-center font-bold w-[36px]">Sl.</th>
-                <th className="border border-black px-2 py-1.5 text-center font-bold w-[72px]">Panel Sl.</th>
-                <th className="border border-black px-2 py-1.5 text-left font-bold">Name of the Candidate</th>
-                <th className="border border-black px-2 py-1.5 text-left font-bold">Guardian / Reg. No.</th>
-                <th className="border border-black px-2 py-1.5 text-left font-bold w-[110px]">Category</th>
-                <th className="border border-black px-2 py-1.5 text-center font-bold w-[90px]">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {absentCandidates.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="border border-black px-3 py-2.5 text-center italic text-slate-700">
-                    Nil — No candidate was marked absent during counseling.
-                  </td>
-                </tr>
-              ) : (
-                absentCandidates.map((c, idx) => {
-                  const guardianText = c.guardianName
-                    ? `${c.relationType ? `${c.relationType} ` : ''}${c.guardianName}`
-                    : '—';
-                  return (
-                    <tr key={c.sl} className="align-top break-inside-avoid">
-                      <td className="border border-black px-1.5 py-1.5 text-center font-mono font-bold tabular-nums">
-                        {idx + 1}
-                      </td>
-                      <td className="border border-black px-2 py-1.5 text-center font-mono font-bold tabular-nums">
-                        #{String(c.sl).padStart(2, '0')}
-                      </td>
-                      <td className="border border-black px-2 py-1.5 font-bold uppercase leading-snug">
-                        {c.name}
-                      </td>
-                      <td className="border border-black px-2 py-1.5">
-                        <p className="text-[10.8px] print:text-[7.8pt] leading-tight">{guardianText}</p>
-                        {c.reg && (
-                          <p className="text-[10px] print:text-[7.3pt] font-mono text-slate-700 leading-tight mt-0.5">
-                            Reg.: {c.reg}
-                          </p>
-                        )}
-                      </td>
-                      <td className="border border-black px-2 py-1.5 text-[10.8px] print:text-[7.8pt]">
-                        {c.caste || '—'}
-                      </td>
-                      <td className="border border-black px-2 py-1.5 text-center font-bold uppercase text-red-800 print:text-black">
-                        Absent
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
 
       {/* Forwarding Request & Single Chairman Signature Block (keep together on page break) */}
       <div className="break-inside-avoid">
@@ -846,30 +882,36 @@ export function CircleSiForwardingModal({
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
                       Table Row Order
                     </label>
-                    <div className="grid grid-cols-2 rounded-lg border border-slate-300 overflow-hidden bg-slate-100">
-                      <button
-                        type="button"
-                        onClick={() => setSortOrder('circle')}
-                        className={`px-2 py-2 text-[11px] font-extrabold cursor-pointer transition-colors ${
-                          sortOrder === 'circle'
-                            ? 'bg-slate-900 text-amber-300'
-                            : 'text-slate-700 hover:bg-slate-200'
-                        }`}
-                      >
-                        By Circle
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSortOrder('sl')}
-                        className={`px-2 py-2 text-[11px] font-extrabold cursor-pointer transition-colors ${
-                          sortOrder === 'sl'
-                            ? 'bg-slate-900 text-amber-300'
-                            : 'text-slate-700 hover:bg-slate-200'
-                        }`}
-                      >
-                        By Sl. No.
-                      </button>
-                    </div>
+                    {isAuthorities ? (
+                      <div className="w-full rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-[11px] font-extrabold text-sky-900 text-center">
+                        Rank-wise (As per Rank)
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 rounded-lg border border-slate-300 overflow-hidden bg-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => setSortOrder('circle')}
+                          className={`px-2 py-2 text-[11px] font-extrabold cursor-pointer transition-colors ${
+                            sortOrder === 'circle'
+                              ? 'bg-slate-900 text-amber-300'
+                              : 'text-slate-700 hover:bg-slate-200'
+                          }`}
+                        >
+                          By Circle
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSortOrder('sl')}
+                          className={`px-2 py-2 text-[11px] font-extrabold cursor-pointer transition-colors ${
+                            sortOrder === 'sl'
+                              ? 'bg-slate-900 text-amber-300'
+                              : 'text-slate-700 hover:bg-slate-200'
+                          }`}
+                        >
+                          By Sl. No.
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Forwarding Letter Memo No. */}

@@ -16,6 +16,7 @@ import {
 } from '../../data/counselingData';
 import {
   APPOINTMENT_MEMO_PREFIX,
+  CHAIRMAN_SIGNATURE_SRC,
   DpscLetterheadHeader,
   OfficeMemorandumAppointmentLetter,
 } from './CounselingDocumentsModal';
@@ -422,10 +423,15 @@ function CircleSiForwardingSheet({
           )}
         </div>
 
-        {/* Closing & Single Chairman Forwarding Signature Block (No Sd/-) */}
-        <div className="flex justify-end pt-10 print:pt-9 pr-2 pb-1">
+        {/* Closing & Single Chairman Forwarding Signature Block (with Chairman signature, No Sd/-) */}
+        <div className="flex justify-end pt-6 print:pt-5 pr-2 pb-1">
           <div className="text-center w-80 space-y-0.5 text-[13px] print:text-[9.8pt]">
-            <p className="mb-8 print:mb-7">Yours faithfully,</p>
+            <p className="mb-1">Yours faithfully,</p>
+            <img
+              src={CHAIRMAN_SIGNATURE_SRC}
+              alt="Signature of Chairman, North 24 Parganas District Primary School Council"
+              className="mx-auto h-14 print:h-[14mm] w-auto object-contain mix-blend-multiply -mb-1 select-none pointer-events-none"
+            />
             <p className="font-bold">Chairman</p>
             <p className="font-bold leading-snug">North 24 Parganas District Primary School Council</p>
           </div>
@@ -996,9 +1002,10 @@ export function BulkAppointmentLettersModal({
   candidates: CounselingCandidate[];
   schools: CounselingSchool[];
   onClose: () => void;
-  onPrinted?: (count: number, filterMode: 'all_allotted' | 'issued_only') => void;
+  onPrinted?: (count: number, filterMode: 'all_allotted' | 'issued_only', withSignature?: boolean) => void;
 }) {
   const [filterMode, setFilterMode] = useState<'all_allotted' | 'issued_only'>('all_allotted');
+  const [showChairmanSignature, setShowChairmanSignature] = useState<boolean>(true);
   const [printMode, setPrintMode] = useState(false);
 
   useEffect(() => {
@@ -1031,17 +1038,19 @@ export function BulkAppointmentLettersModal({
 
   if (!open) return null;
 
-  const handleBulkPrint = () => {
+  const handleBulkPrint = (withSigOverride?: boolean) => {
     if (rowsToPrint.length === 0) return;
+    const effectiveSig = typeof withSigOverride === 'boolean' ? withSigOverride : showChairmanSignature;
+    setShowChairmanSignature(effectiveSig);
     setPrintMode(true);
     try {
-      onPrinted?.(rowsToPrint.length, filterMode);
+      onPrinted?.(rowsToPrint.length, filterMode, effectiveSig);
     } catch {
       // Never block printing if audit logging fails
     }
     window.setTimeout(() => {
       window.print();
-    }, 200);
+    }, 220);
   };
 
   const printPortalContent = (
@@ -1056,6 +1065,7 @@ export function BulkAppointmentLettersModal({
             school={row.school}
             memoNo={row.candidate.appointmentMemoNo || ''}
             letterDate={row.candidate.appointmentDate || EVENT_META.counselingDateDot}
+            showChairmanSignature={showChairmanSignature}
           />
         </div>
       ))}
@@ -1130,15 +1140,24 @@ export function BulkAppointmentLettersModal({
                 Bulk Download All Appointment Letters ({rowsToPrint.length})
               </h3>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handleBulkPrint}
+                onClick={() => handleBulkPrint(true)}
                 disabled={rowsToPrint.length === 0}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 text-xs font-extrabold text-white cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-extrabold text-white cursor-pointer shadow-xs"
               >
                 <Printer className="size-4" />
-                Download / Print All ({rowsToPrint.length} PDF)
+                With Signature ({rowsToPrint.length} PDF)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleBulkPrint(false)}
+                disabled={rowsToPrint.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 border border-slate-500 disabled:opacity-50 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-bold text-white cursor-pointer shadow-xs"
+              >
+                <Printer className="size-4" />
+                Without Signature ({rowsToPrint.length} PDF)
               </button>
               <button
                 type="button"
@@ -1179,6 +1198,32 @@ export function BulkAppointmentLettersModal({
                   }`}
                 >
                   With Memo No. Only ({issuedOnly.length})
+                </button>
+                <span className="h-5 w-px bg-slate-300 mx-1 hidden sm:inline-block" />
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  Signature:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowChairmanSignature(true)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold border cursor-pointer transition-colors ${
+                    showChairmanSignature
+                      ? 'bg-emerald-700 text-white border-emerald-700'
+                      : 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
+                  }`}
+                >
+                  With Signature
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowChairmanSignature(false)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold border cursor-pointer transition-colors ${
+                    !showChairmanSignature
+                      ? 'bg-slate-900 text-amber-300 border-slate-900'
+                      : 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
+                  }`}
+                >
+                  Without Signature
                 </button>
               </div>
               <p className="text-[11px] text-slate-600 font-semibold">
@@ -1270,6 +1315,7 @@ export function BulkAppointmentLettersModal({
                       school={row.school}
                       memoNo={row.candidate.appointmentMemoNo || ''}
                       letterDate={row.candidate.appointmentDate || EVENT_META.counselingDateDot}
+                      showChairmanSignature={showChairmanSignature}
                     />
                   </div>
                 ))}

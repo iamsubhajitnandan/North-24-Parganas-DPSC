@@ -37,6 +37,7 @@ function formatRelationWords(rel?: CounselingCandidate['relationType'], gender?:
 }
 
 const DPSC_LETTERHEAD_HEADER_SRC = '/assets/aistudio/dpsc_letterhead_header.png';
+export const CHAIRMAN_SIGNATURE_SRC = '/assets/aistudio/1000577574_322b3d63.jpg';
 export const APPOINTMENT_MEMO_PREFIX = 'APPT/SPTR-2025/';
 
 function getMemoSuffix(raw?: string): string {
@@ -736,11 +737,13 @@ function AppointmentLetterDefaultBody({
   school,
   endorsementMemoText,
   dateText,
+  showChairmanSignature = true,
 }: {
   candidate: CounselingCandidate;
   school: CounselingSchool;
   endorsementMemoText: string;
   dateText: string;
+  showChairmanSignature?: boolean;
 }) {
   const honorific = candidate.gender === 'MALE' ? 'Sri' : 'Smt.';
   const relationPhrase = formatRelationWords(candidate.relationType, candidate.gender);
@@ -779,8 +782,15 @@ function AppointmentLetterDefaultBody({
       </p>
 
       {/* Signature 1 (Sd/- removed per DPSC request) */}
-      <div className="flex justify-end pt-11 print:pt-10 pr-2">
+      <div className={`flex justify-end pr-2 ${showChairmanSignature ? 'pt-2 print:pt-1.5' : 'pt-11 print:pt-10'}`}>
         <div className="text-center w-80 space-y-0.5 text-[13.5px] print:text-[10.2pt]">
+          {showChairmanSignature && (
+            <img
+              src={CHAIRMAN_SIGNATURE_SRC}
+              alt="Signature of Chairman, North 24 Parganas District Primary School Council"
+              className="chairman-sig-img mx-auto h-12 print:h-[12.5mm] w-auto object-contain mix-blend-multiply -mb-1 select-none pointer-events-none"
+            />
+          )}
           <p className="font-bold">Chairman</p>
           <p className="font-bold leading-snug">North 24 Parganas District Primary School Council</p>
         </div>
@@ -836,8 +846,15 @@ function AppointmentLetterDefaultBody({
       </div>
 
       {/* Signature 2 */}
-      <div className="flex justify-end pt-10 print:pt-10 pr-2 pb-1">
+      <div className={`flex justify-end pr-2 pb-1 ${showChairmanSignature ? 'pt-2 print:pt-1.5' : 'pt-10 print:pt-10'}`}>
         <div className="text-center w-80 space-y-0.5 text-[13.5px] print:text-[10.2pt]">
+          {showChairmanSignature && (
+            <img
+              src={CHAIRMAN_SIGNATURE_SRC}
+              alt="Signature of Chairman, North 24 Parganas District Primary School Council"
+              className="chairman-sig-img mx-auto h-12 print:h-[12.5mm] w-auto object-contain mix-blend-multiply -mb-1 select-none pointer-events-none"
+            />
+          )}
           <p className="font-bold">Chairman</p>
           <p className="font-bold leading-snug">North 24 Parganas District Primary School Council</p>
         </div>
@@ -851,6 +868,7 @@ export function OfficeMemorandumAppointmentLetter({
   school,
   memoNo,
   letterDate,
+  showChairmanSignature = true,
   customHtml,
   isEditing = false,
   bodyRef,
@@ -861,6 +879,7 @@ export function OfficeMemorandumAppointmentLetter({
   school: CounselingSchool;
   memoNo: string;
   letterDate: string;
+  showChairmanSignature?: boolean;
   customHtml?: string | null;
   isEditing?: boolean;
   bodyRef?: React.RefObject<HTMLDivElement | null>;
@@ -891,11 +910,12 @@ export function OfficeMemorandumAppointmentLetter({
           onInput={onEditorInput}
           spellCheck
           aria-label="Editable Appointment Letter content"
-          className="rounded-md border-2 border-dashed border-sky-500 bg-sky-50/20 px-3 py-2 outline-none focus:border-sky-600 focus:bg-white transition-colors"
+          className={`rounded-md border-2 border-dashed border-sky-500 bg-sky-50/20 px-3 py-2 outline-none focus:border-sky-600 focus:bg-white transition-colors ${showChairmanSignature ? '' : '[&_.chairman-sig-img]:hidden'}`}
         />
       ) : customHtml !== null && customHtml !== undefined ? (
         <div
           ref={bodyRef}
+          className={showChairmanSignature ? '' : '[&_.chairman-sig-img]:hidden'}
           dangerouslySetInnerHTML={{ __html: customHtml }}
         />
       ) : (
@@ -905,6 +925,7 @@ export function OfficeMemorandumAppointmentLetter({
             school={school}
             endorsementMemoText={endorsementMemoText}
             dateText={dateText}
+            showChairmanSignature={showChairmanSignature}
           />
         </div>
       )}
@@ -947,6 +968,7 @@ export function CounselingDocumentsModal({
   const [saving, setSaving] = useState(false);
   const [isEditingLetter, setIsEditingLetter] = useState(false);
   const [customLetterHtml, setCustomLetterHtml] = useState<string | null>(null);
+  const [showChairmanSignature, setShowChairmanSignature] = useState<boolean>(true);
   const lastSyncKeyRef = useRef<string>('');
   const letterBodyRef = useRef<HTMLDivElement | null>(null);
   const letterEditorRef = useRef<HTMLDivElement | null>(null);
@@ -1067,18 +1089,22 @@ export function CounselingDocumentsModal({
     }
   };
 
-  const handlePrint = async () => {
+  const handlePrint = async (withSignatureOverride?: boolean) => {
     if (saving) return;
+    const isLetterPrint = activeTab === 'letter' && canOpenLetter && !forceBlankOptionSection;
+    if (isLetterPrint && typeof withSignatureOverride === 'boolean') {
+      setShowChairmanSignature(withSignatureOverride);
+    }
     if (isEditingLetter) {
       commitLetterEdits();
     }
-    if (activeTab === 'letter' && canOpenLetter && !forceBlankOptionSection) {
+    if (isLetterPrint) {
       const ok = await handleSaveLetterMeta(true);
       if (!ok) return;
     }
     try {
       onPrinted?.(
-        activeTab === 'letter' && canOpenLetter && !forceBlankOptionSection ? 'letter' : 'sheet',
+        isLetterPrint ? 'letter' : 'sheet',
         candidate,
         school
       );
@@ -1087,7 +1113,7 @@ export function CounselingDocumentsModal({
     }
     window.setTimeout(() => {
       window.print();
-    }, 100);
+    }, 150);
   };
 
   return (
@@ -1183,19 +1209,38 @@ export function CounselingDocumentsModal({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => void handlePrint()}
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-800 disabled:opacity-80 text-white text-xs font-bold cursor-pointer disabled:cursor-wait transition-colors"
-            >
-              {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Printer className="size-3.5" />}
-              {activeTab === 'form'
-                ? 'Print Sheet (A4)'
-                : saving
-                  ? 'Saving & Issuing...'
-                  : 'Save & Print Letter'}
-            </button>
+            {activeTab === 'form' || !canOpenLetter || forceBlankOptionSection ? (
+              <button
+                type="button"
+                onClick={() => void handlePrint()}
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-800 disabled:opacity-80 text-white text-xs font-bold cursor-pointer disabled:cursor-wait transition-colors"
+              >
+                {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Printer className="size-3.5" />}
+                Print Sheet (A4)
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handlePrint(true)}
+                  disabled={saving}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-800 disabled:opacity-80 text-white text-xs font-extrabold cursor-pointer disabled:cursor-wait transition-colors"
+                >
+                  {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Printer className="size-3.5" />}
+                  {saving ? 'Saving...' : 'Print With Signature'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handlePrint(false)}
+                  disabled={saving}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 border border-slate-500 disabled:opacity-80 text-white text-xs font-bold cursor-pointer disabled:cursor-wait transition-colors"
+                >
+                  <Printer className="size-3.5" />
+                  Print Without Signature
+                </button>
+              </>
+            )}
 
             <button
               type="button"
@@ -1262,6 +1307,42 @@ export function CounselingDocumentsModal({
                   {saving ? 'Saving...' : 'Save Memo No.'}
                 </button>
               </div>
+            </div>
+
+            {/* Chairman Signature Option Toggle (Preview + Print) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-amber-200">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-amber-950">
+                  Chairman Signature:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowChairmanSignature(true)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-extrabold border cursor-pointer transition-colors ${
+                    showChairmanSignature
+                      ? 'bg-emerald-700 text-white border-emerald-700'
+                      : 'bg-white text-slate-700 border-amber-300 hover:bg-amber-100'
+                  }`}
+                >
+                  With Chairman Signature
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowChairmanSignature(false)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-extrabold border cursor-pointer transition-colors ${
+                    !showChairmanSignature
+                      ? 'bg-slate-900 text-amber-300 border-slate-900'
+                      : 'bg-white text-slate-700 border-amber-300 hover:bg-amber-100'
+                  }`}
+                >
+                  Without Signature
+                </button>
+              </div>
+              <span className="text-[11px] font-semibold text-amber-900">
+                {showChairmanSignature
+                  ? 'Preview & download include Chairman signature.'
+                  : 'Blank space kept for manual signature.'}
+              </span>
             </div>
 
             {/* Word-Like Manual Edit Toolbar */}
@@ -1417,6 +1498,7 @@ export function CounselingDocumentsModal({
                 school={school}
                 memoNo={fullMemoNo || `${APPOINTMENT_MEMO_PREFIX}______`}
                 letterDate={letterDate}
+                showChairmanSignature={showChairmanSignature}
                 customHtml={customLetterHtml}
                 isEditing={isEditingLetter}
                 bodyRef={letterBodyRef}
@@ -1444,6 +1526,7 @@ export function CounselingDocumentsModal({
                 school={school}
                 memoNo={fullMemoNo || `${APPOINTMENT_MEMO_PREFIX}______`}
                 letterDate={letterDate}
+                showChairmanSignature={showChairmanSignature}
                 customHtml={customLetterHtml}
               />
             )}

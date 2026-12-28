@@ -4690,12 +4690,12 @@ export function CounselingPage({
           candidates={state.candidates}
           schools={state.schools}
           onClose={() => setBulkLettersOpen(false)}
-          onPrinted={(count, filterMode) => {
+          onPrinted={(count, filterMode, withSignature) => {
             void logAuditEvent({
               action: 'print_letter',
-              summary: `Bulk Printed/Downloaded ${count} Appointment Letter${count === 1 ? '' : 's'} (PDF)`,
-              details: `Single-click batch export of official Office Memoranda (${filterMode === 'issued_only' ? 'With Memo No. Only' : 'All Allotted Candidates'}, 1 A4 portrait page each).`,
-              steps: [`Triggered bulk PDF export for ${count} appointment letter${count === 1 ? '' : 's'}`],
+              summary: `Bulk Printed/Downloaded ${count} Appointment Letter${count === 1 ? '' : 's'} (${withSignature === false ? 'Without Signature' : 'With Chairman Signature'} PDF)`,
+              details: `Single-click batch export of official Office Memoranda (${filterMode === 'issued_only' ? 'With Memo No. Only' : 'All Allotted Candidates'}, ${withSignature === false ? 'unsigned' : 'with Chairman signature'}, 1 A4 portrait page each).`,
+              steps: [`Triggered bulk PDF export for ${count} appointment letter${count === 1 ? '' : 's'} (${withSignature === false ? 'without signature' : 'with Chairman signature'})`],
               overrideDesk: 'admin',
             });
           }}

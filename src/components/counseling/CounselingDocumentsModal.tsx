@@ -76,7 +76,7 @@ function sanitizeEditableHtml(rawHtml: string): string {
   return parsed.body.innerHTML;
 }
 
-function DpscLetterheadHeader({
+export function DpscLetterheadHeader({
   memoText,
   dateText,
   showBlankLines = false,
@@ -846,7 +846,7 @@ function AppointmentLetterDefaultBody({
   );
 }
 
-function OfficeMemorandumAppointmentLetter({
+export function OfficeMemorandumAppointmentLetter({
   candidate,
   school,
   memoNo,

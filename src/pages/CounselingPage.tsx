@@ -13,6 +13,7 @@ import {
   Download,
   ExternalLink,
   FileSpreadsheet,
+  Files,
   FileText,
   ImagePlus,
   KeyRound,
@@ -29,6 +30,7 @@ import {
   RotateCcw,
   ScrollText,
   Search,
+  Send,
   ShieldCheck,
   Trash2,
   Tv,
@@ -83,6 +85,10 @@ import {
   AttendanceSheetPrintModal,
   CandidateInfoSheetPrintModal,
 } from '../components/counseling/CounselingPrintReportsModal';
+import {
+  BulkAppointmentLettersModal,
+  CircleSiForwardingModal,
+} from '../components/counseling/CounselingAdminLettersModal';
 import {
   VerificationDeskPanel,
   type VerificationSavePayload,
@@ -298,6 +304,9 @@ export function CounselingPage({
   // Admin Print Modals: Candidate Attendance Sheet (Signature/Date/Time) & All 29 Info Sheet PDF
   const [attendanceSheetOpen, setAttendanceSheetOpen] = useState(false);
   const [candidateInfoSheetOpen, setCandidateInfoSheetOpen] = useState(false);
+  // Admin Print Modals: Circle-wise S.I./S. Forwarding Letter & Bulk All Appointment Letters PDF
+  const [siForwardOpen, setSiForwardOpen] = useState(false);
+  const [bulkLettersOpen, setBulkLettersOpen] = useState(false);
 
   // BroadcastChannel ref & alert deduplication refs
   const channelRef = useRef<BroadcastChannel | null>(null);
@@ -3269,6 +3278,22 @@ export function CounselingPage({
                   <Printer className="size-3.5" />
                   Self Verification PDF ({state.candidates.length})
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setSiForwardOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 px-3.5 py-2 text-xs font-extrabold text-white cursor-pointer shadow-xs"
+                >
+                  <Send className="size-3.5" />
+                  Circle S.I./S. Forwarding (PDF)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBulkLettersOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 px-3.5 py-2 text-xs font-extrabold text-white cursor-pointer shadow-xs"
+                >
+                  <Files className="size-3.5" />
+                  Bulk All Appt. Letters (PDF)
+                </button>
               </div>
             </div>
 
@@ -3365,6 +3390,22 @@ export function CounselingPage({
                         >
                           <FileSpreadsheet className="size-3.5" />
                           All {state.candidates.length} Info Sheet (PDF)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSiForwardOpen(true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white border border-sky-400/50 text-xs font-extrabold cursor-pointer transition-colors"
+                        >
+                          <Send className="size-3.5" />
+                          Circle S.I./S. Forwarding (PDF)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBulkLettersOpen(true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-950 hover:bg-emerald-900 text-emerald-200 border border-emerald-400/50 text-xs font-extrabold cursor-pointer transition-colors"
+                        >
+                          <Files className="size-3.5" />
+                          Bulk All Appt. Letters (PDF)
                         </button>
                         <button
                           type="button"
@@ -4604,6 +4645,51 @@ export function CounselingPage({
               summary: `Printed All ${count} Candidate Information Sheet (${layout === 'cards' ? 'Detailed Cards' : 'Master Table'} PDF)`,
               details: `Complete ready-reference information dossier containing all available candidate particulars, qualifications, verification, school allotment, and appointment memo details.`,
               steps: [`Printed ${count}-candidate Information Sheet (${layout} layout)`],
+              overrideDesk: 'admin',
+            });
+          }}
+        />
+      )}
+
+      {/* Admin Only: Circle-wise S.I./S. Forwarding Letter on Official DPSC Pad */}
+      {canManage && (
+        <CircleSiForwardingModal
+          open={siForwardOpen}
+          candidates={state.candidates}
+          schools={state.schools}
+          onClose={() => setSiForwardOpen(false)}
+          onPrinted={({ circleLabel, count, mode }) => {
+            void logAuditEvent({
+              action: 'print_letter',
+              summary:
+                mode === 'all'
+                  ? `Printed Circle S.I./S. Forwarding Letters (${circleLabel}, ${count} candidates)`
+                  : `Printed S.I./S. Forwarding Letter for ${circleLabel} Circle (${count} candidates)`,
+              details: `Official DPSC letterhead forwarding letter addressed exclusively to the Sub-Inspector of Schools (S.I./S.) with Chairman forwarding signature.`,
+              steps: [
+                mode === 'all'
+                  ? `Batch printed S.I./S. forwarding letters for ${circleLabel}`
+                  : `Printed S.I./S. forwarding letter for ${circleLabel} Circle`,
+              ],
+              overrideDesk: 'admin',
+            });
+          }}
+        />
+      )}
+
+      {/* Admin Only: Bulk Download / Print ALL Appointment Letters in a Single Click */}
+      {canManage && (
+        <BulkAppointmentLettersModal
+          open={bulkLettersOpen}
+          candidates={state.candidates}
+          schools={state.schools}
+          onClose={() => setBulkLettersOpen(false)}
+          onPrinted={(count, filterMode) => {
+            void logAuditEvent({
+              action: 'print_letter',
+              summary: `Bulk Printed/Downloaded ${count} Appointment Letter${count === 1 ? '' : 's'} (PDF)`,
+              details: `Single-click batch export of official Office Memoranda (${filterMode === 'issued_only' ? 'With Memo No. Only' : 'All Allotted Candidates'}, 1 A4 portrait page each).`,
+              steps: [`Triggered bulk PDF export for ${count} appointment letter${count === 1 ? '' : 's'}`],
               overrideDesk: 'admin',
             });
           }}

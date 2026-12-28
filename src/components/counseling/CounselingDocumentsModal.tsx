@@ -1254,7 +1254,7 @@ export function CounselingDocumentsModal({
               <div className="sm:col-span-3">
                 <button
                   type="button"
-                  onClick={() => void handleSaveLetterMeta(true)}
+                  onClick={() => void handleSaveLetterMeta(false)}
                   disabled={saving}
                   className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-600 text-white text-xs font-bold cursor-pointer disabled:cursor-wait"
                 >

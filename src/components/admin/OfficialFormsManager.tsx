@@ -10,7 +10,6 @@ import {
   Plus,
   Save,
   Trash2,
-  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -20,13 +19,11 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
-  writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError } from '../../lib/firebase';
 import { OperationType, type ActivityLogActionType } from '../../types/sports';
 import {
   downloadPrescribedFormText,
-  PRESCRIBED_FORMS,
   type OfficialFormRecord,
 } from '../../data/dpscPortalData';
 import { isSafeHttpUrl } from '../../lib/driveLink';
@@ -64,7 +61,6 @@ export function OfficialFormsManager({
   const [fieldsText, setFieldsText] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [importingDefaults, setImportingDefaults] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const resetForm = () => {
@@ -168,38 +164,6 @@ export function OfficialFormsManager({
     }
   };
 
-  const handleImportDefaults = async () => {
-    setImportingDefaults(true);
-    try {
-      const batch = writeBatch(db);
-      for (const f of PRESCRIBED_FORMS) {
-        batch.set(doc(db, 'officialForms', f.id), {
-          formCode: f.formCode,
-          title: f.title,
-          titleBn: f.titleBn,
-          department: f.department,
-          fileSize: f.fileSize,
-          updatedOn: f.updatedOn,
-          description: f.description,
-          fileUrl: '',
-          fieldsSummary: f.fieldsSummary.slice(0, 15),
-          isActive: true,
-          updatedBy: actorLabel.slice(0, 128),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      await batch.commit();
-      onLogAction?.('config_updated', 'Imported Default Forms', `Imported ${PRESCRIBED_FORMS.length} starter official proformas.`);
-      onShowToast(`Loaded all ${PRESCRIBED_FORMS.length} default forms into the database so you can edit or delete any of them.`);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'officialForms');
-      onShowToast('Failed to load default forms.');
-    } finally {
-      setImportingDefaults(false);
-    }
-  };
-
   const handleToggleActive = async (f: OfficialFormRecord) => {
     try {
       await updateDoc(doc(db, 'officialForms', f.id), {
@@ -248,17 +212,6 @@ export function OfficialFormsManager({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {forms.length === 0 && (
-              <button
-                type="button"
-                disabled={importingDefaults}
-                onClick={() => void handleImportDefaults()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-xs font-bold text-amber-900 cursor-pointer disabled:opacity-60"
-              >
-                <Upload className="size-3.5" />
-                {importingDefaults ? 'Loading...' : 'Load 6 Default Forms'}
-              </button>
-            )}
             {editingId && (
               <button
                 type="button"
@@ -416,24 +369,15 @@ export function OfficialFormsManager({
             </h3>
             <p className="text-xs text-ink-muted">
               {forms.length === 0
-                ? 'Showing the 6 built-in starter proformas on the website. Add a new form or click "Load 6 Default Forms" above to edit/delete any of them.'
+                ? 'No forms published yet. Only forms you add above will appear in the Official Forms & Proformas section on the website.'
                 : 'Changes here immediately sync with the public Downloads repository on the homepage.'}
             </p>
           </div>
         </div>
 
         {forms.length === 0 ? (
-          <div className="p-8 text-center text-sm text-ink-muted space-y-3">
-            <p>No forms stored in database yet.</p>
-            <button
-              type="button"
-              disabled={importingDefaults}
-              onClick={() => void handleImportDefaults()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-ochre-deep hover:bg-saffron text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-            >
-              <Upload className="size-3.5" />
-              {importingDefaults ? 'Loading Defaults...' : 'Load 6 Default Forms to Manage / Delete'}
-            </button>
+          <div className="p-8 text-center text-sm text-ink-muted">
+            No official forms added yet. Use the form above to publish a form on the website.
           </div>
         ) : (
           <div className="divide-y divide-line">

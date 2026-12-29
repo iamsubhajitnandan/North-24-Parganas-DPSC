@@ -33,7 +33,6 @@ import {
   downloadPrescribedFormText,
   GALLERY_ITEMS,
   PORTAL_TEXT,
-  PRESCRIBED_FORMS,
   type GalleryItem,
   type ServiceModalType,
 } from '../data/dpscPortalData';
@@ -325,7 +324,7 @@ export function HomePage({
     return GALLERY_ITEMS;
   }, [galleryPhotos]);
 
-  const displayForms = officialForms.length > 0 ? officialForms : PRESCRIBED_FORMS;
+  const displayForms = officialForms;
 
   const appDownloadEnabled = portalConfig.appDownloadEnabled !== false;
   const appDownloadUrl = (portalConfig.appDownloadUrl || OFFICIAL_ANDROID_APP_URL).trim();
@@ -1128,6 +1127,21 @@ export function HomePage({
         )}
 
         <div className="mt-7 bg-white hc:bg-zinc-950 border border-amber-200/80 hc:border-amber-400 rounded-lg divide-y divide-amber-100 hc:divide-zinc-800 shadow-xs">
+          {displayForms.length === 0 && downloadableNoticePdfs.length === 0 && (
+            <div className="px-6 py-10 text-center space-y-1.5">
+              <FileText className="size-6 text-amber-700/60 mx-auto" aria-hidden="true" />
+              <p className="text-sm font-semibold text-[#1E293B] hc:text-white">
+                {lang === 'en'
+                  ? 'No official forms published yet'
+                  : 'এখনও কোনো সরকারি ফর্ম প্রকাশিত হয়নি'}
+              </p>
+              <p className="text-xs text-slate-600 hc:text-zinc-300">
+                {lang === 'en'
+                  ? 'Forms uploaded by the DPSC administration will appear here automatically.'
+                  : 'ডিপিএসসি প্রশাসন কর্তৃক আপলোড করা ফর্মগুলো এখানে স্বয়ংক্রিয়ভাবে দেখা যাবে।'}
+              </p>
+            </div>
+          )}
           {displayForms.map((form) => (
             <div
               key={form.id}

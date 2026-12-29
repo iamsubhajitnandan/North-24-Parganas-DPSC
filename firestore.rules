@@ -1840,8 +1840,10 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'officeAddress', 'officeHours', 'helplinePhone', 'officialEmail',
           'helpdeskNote', 'visitingHours', 'totalSchools', 'totalTeachers',
-          'totalStudents', 'rtiOfficers', 'updatedBy', 'updatedAt'
+          'totalStudents', 'rtiOfficers', 'chairmanAppointmentEnabled',
+          'updatedBy', 'updatedAt'
         ])
+        && (!('chairmanAppointmentEnabled' in data) || data.chairmanAppointmentEnabled is bool)
         && data.officeAddress is string && data.officeAddress.size() >= 5 && data.officeAddress.size() <= 300
         && data.officeHours is string && data.officeHours.size() <= 240
         && data.helplinePhone is string && data.helplinePhone.size() <= 80
@@ -2109,10 +2111,17 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isChairmanAppointmentEnabled() {
+      return !exists(/databases/$(database)/documents/settings/portal_details)
+        || !('chairmanAppointmentEnabled' in get(/databases/$(database)/documents/settings/portal_details).data)
+        || get(/databases/$(database)/documents/settings/portal_details).data.chairmanAppointmentEnabled == true;
+    }
+
     match /dpscAppointments/{refId} {
       allow get: if isValidId(refId) && isAdminOrSi();
       allow list: if isAdminOrSi();
       allow create: if isValidId(refId)
+        && isChairmanAppointmentEnabled()
         && isValidDpscAppointment(incoming(), refId)
         && incoming().status == 'Pending Review'
         && incoming().allottedDate == ''
@@ -2688,6 +2697,85 @@ service cloud.firestore {
         );
       allow update: if false;
       allow delete: if false;
+    }
+
+    // 41. Official Photo Gallery (Google Drive share links; active photos public, Admin & SI manage)
+    function isValidGalleryPhoto(data) {
+      return data.keys().hasAll([
+          'title', 'driveUrl', 'imageUrl', 'date', 'location',
+          'displayOrder', 'isActive', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'titleBn', 'caption', 'driveUrl', 'imageUrl', 'date',
+          'location', 'displayOrder', 'isActive', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && (!('titleBn' in data) || (data.titleBn is string && data.titleBn.size() <= 200))
+        && (!('caption' in data) || (data.caption is string && data.caption.size() <= 600))
+        && data.driveUrl is string && data.driveUrl.size() >= 1 && data.driveUrl.size() <= 600 && data.driveUrl.matches('^https?://\\S+$')
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 600 && data.imageUrl.matches('^https?://\\S+$')
+        && data.date is string && data.date.size() <= 40
+        && data.location is string && data.location.size() <= 140
+        && data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 9999
+        && data.isActive is bool
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /photoGallery/{photoId} {
+      allow get: if isValidId(photoId) && (existing().isActive == true || isAdminOrSi());
+      allow list: if resource.data.isActive == true || isAdminOrSi();
+      allow create: if isAdminOrSi()
+        && isValidId(photoId)
+        && isValidGalleryPhoto(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdminOrSi()
+        && isValidId(photoId)
+        && isValidGalleryPhoto(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdminOrSi() && isValidId(photoId);
+    }
+
+    // 42. Official Forms & Proformas Repository (active forms public; Admin & SI add/edit/delete)
+    function isValidOfficialForm(data) {
+      return data.keys().hasAll([
+          'formCode', 'title', 'department', 'updatedOn', 'description',
+          'fieldsSummary', 'isActive', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'formCode', 'title', 'titleBn', 'department', 'fileSize', 'updatedOn',
+          'description', 'fileUrl', 'fieldsSummary', 'isActive', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.formCode is string && data.formCode.size() >= 2 && data.formCode.size() <= 40
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 220
+        && (!('titleBn' in data) || (data.titleBn is string && data.titleBn.size() <= 240))
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 120
+        && (!('fileSize' in data) || (data.fileSize is string && data.fileSize.size() <= 40))
+        && data.updatedOn is string && data.updatedOn.size() >= 2 && data.updatedOn.size() <= 40
+        && data.description is string && data.description.size() <= 700
+        && (!('fileUrl' in data) || (data.fileUrl is string && data.fileUrl.size() <= 600 && (data.fileUrl == '' || data.fileUrl.matches('^https?://\\S+$'))))
+        && data.fieldsSummary is list && data.fieldsSummary.size() <= 15
+        && (data.fieldsSummary.size() == 0 || (data.fieldsSummary[0] is string && data.fieldsSummary[0].size() <= 200))
+        && data.isActive is bool
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /officialForms/{formId} {
+      allow get: if isValidId(formId) && (existing().isActive == true || isAdminOrSi());
+      allow list: if resource.data.isActive == true || isAdminOrSi();
+      allow create: if isAdminOrSi()
+        && isValidId(formId)
+        && isValidOfficialForm(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdminOrSi()
+        && isValidId(formId)
+        && isValidOfficialForm(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdminOrSi() && isValidId(formId);
     }
   }
 }

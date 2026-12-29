@@ -46,6 +46,8 @@ import {
 } from '../data/defaults';
 import {
   DEFAULT_PORTAL_DETAILS,
+  type GalleryPhotoRecord,
+  type OfficialFormRecord,
   type PortalDetailsConfig,
 } from '../data/dpscPortalData';
 import {
@@ -154,6 +156,8 @@ interface FirebaseContextValue {
   publishedResults: EventResultRecord[];
   liveNotices: LiveNotice[];
   dpscNotices: OfficialNoticeRecord[];
+  galleryPhotos: GalleryPhotoRecord[];
+  officialForms: OfficialFormRecord[];
   liveTickerNotices: LiveTickerNotice[];
   guestWelcome: GuestWelcomeConfig | null;
   tvStage: TvStageConfig | null;
@@ -211,6 +215,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       return [];
     }
   });
+  const [galleryPhotos, setGalleryPhotos] = useState<GalleryPhotoRecord[]>([]);
+  const [officialForms, setOfficialForms] = useState<OfficialFormRecord[]>([]);
   const [liveTickerNotices, setLiveTickerNotices] = useState<LiveTickerNotice[]>(() => loadCachedLiveTickerNotices());
   const [guestWelcome, setGuestWelcome] = useState<GuestWelcomeConfig | null>(() => loadCachedGuestWelcome());
   const [tvStage, setTvStage] = useState<TvStageConfig | null>(() => loadCachedTvStage());
@@ -548,6 +554,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
               Array.isArray(raw.rtiOfficers) && raw.rtiOfficers.length > 0
                 ? raw.rtiOfficers
                 : DEFAULT_PORTAL_DETAILS.rtiOfficers,
+            chairmanAppointmentEnabled: raw.chairmanAppointmentEnabled !== false,
             updatedBy: raw.updatedBy,
             updatedAt: raw.updatedAt,
           });
@@ -802,6 +809,51 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       },
       (err) => {
         console.warn('dpscNotices listener offline/error (serving cached notices):', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const q = query(collection(db, 'photoGallery'), where('isActive', '==', true), limit(100));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<GalleryPhotoRecord, 'id'>) }))
+          .sort((a, b) => {
+            if ((a.displayOrder ?? 100) !== (b.displayOrder ?? 100)) {
+              return (a.displayOrder ?? 100) - (b.displayOrder ?? 100);
+            }
+            const aSec = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+            const bSec = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+            return bSec - aSec;
+          });
+        setGalleryPhotos(list);
+      },
+      (err) => {
+        console.warn('photoGallery listener offline/error:', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const q = query(collection(db, 'officialForms'), where('isActive', '==', true), limit(100));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<OfficialFormRecord, 'id'>) }))
+          .sort((a, b) => {
+            const codeDiff = (a.formCode || '').localeCompare(b.formCode || '');
+            if (codeDiff !== 0) return codeDiff;
+            return (a.title || '').localeCompare(b.title || '');
+          });
+        setOfficialForms(list);
+      },
+      (err) => {
+        console.warn('officialForms listener offline/error:', err);
       }
     );
     return () => unsub();
@@ -1605,6 +1657,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         publishedResults,
         liveNotices,
         dpscNotices,
+        galleryPhotos,
+        officialForms,
         liveTickerNotices,
         guestWelcome,
         tvStage,

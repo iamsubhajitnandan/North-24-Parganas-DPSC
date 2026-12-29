@@ -161,10 +161,52 @@
         "totalTeachers": { "type": "string", "maxLength": 24 },
         "totalStudents": { "type": "string", "maxLength": 24 },
         "rtiOfficers": { "type": "array" },
+        "chairmanAppointmentEnabled": { "type": "boolean" },
         "updatedBy": { "type": "string", "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["officeAddress", "officeHours", "helplinePhone", "officialEmail", "helpdeskNote", "visitingHours", "totalSchools", "totalTeachers", "totalStudents", "rtiOfficers", "updatedBy", "updatedAt"]
+    },
+    "GalleryPhoto": {
+      "title": "GalleryPhoto",
+      "description": "Public photo gallery item uploaded by Admin via Google Drive share link or direct HTTPS image URL.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "titleBn": { "type": "string", "maxLength": 200 },
+        "caption": { "type": "string", "maxLength": 600 },
+        "driveUrl": { "type": "string", "minLength": 1, "maxLength": 600, "pattern": "^https?://\\S+$" },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 600, "pattern": "^https?://\\S+$" },
+        "date": { "type": "string", "maxLength": 40 },
+        "location": { "type": "string", "maxLength": 140 },
+        "displayOrder": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "driveUrl", "imageUrl", "date", "location", "displayOrder", "isActive", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "OfficialForm": {
+      "title": "OfficialForm",
+      "description": "Admin-managed Official Forms & Proformas shown in the public Downloads repository (supports Google Drive PDF links or text checklist downloads).",
+      "type": "object",
+      "properties": {
+        "formCode": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "titleBn": { "type": "string", "maxLength": 240 },
+        "department": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "fileSize": { "type": "string", "maxLength": 40 },
+        "updatedOn": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 700 },
+        "fileUrl": { "type": "string", "maxLength": 600, "pattern": "^(|https?://\\S+)$" },
+        "fieldsSummary": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["formCode", "title", "department", "updatedOn", "description", "fieldsSummary", "isActive", "updatedBy", "createdAt", "updatedAt"]
     },
     "Registration": {
       "title": "Registration",
@@ -1302,6 +1344,14 @@
     "/counselingAuditTrail/{logId}": {
       "schema": { "$ref": "#/entities/CounselingAuditLog" },
       "description": "Immutable append-only audit trail recording every counseling action by Verification Desk, Appointment Desk, and Admin (Admin-only read/list; authenticated desks create scoped entries; no update/delete)."
+    },
+    "/photoGallery/{photoId}": {
+      "schema": { "$ref": "#/entities/GalleryPhoto" },
+      "description": "Publicly readable photo gallery entries uploaded via Google Drive links (active items public; Admin & DPSC Official create/update/delete)."
+    },
+    "/officialForms/{formId}": {
+      "schema": { "$ref": "#/entities/OfficialForm" },
+      "description": "Publicly readable Official Forms & Proformas managed by Admin & DPSC Official (active items public; Admin & DPSC Official create/update/delete)."
     }
   }
 }

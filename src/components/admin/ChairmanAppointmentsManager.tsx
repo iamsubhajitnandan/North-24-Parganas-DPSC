@@ -10,10 +10,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { doc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { db, handleFirestoreError } from '../../lib/firebase';
 import { OperationType, type ActivityLogActionType } from '../../types/sports';
-import type { AppointmentSubmission } from '../../data/dpscPortalData';
+import {
+  DEFAULT_PORTAL_DETAILS,
+  type AppointmentSubmission,
+  type PortalDetailsConfig,
+} from '../../data/dpscPortalData';
 
 type AppointmentStatus = AppointmentSubmission['status'];
 const STATUS_OPTIONS: AppointmentStatus[] = ['Pending Review', 'Scheduled', 'Completed'];
@@ -57,12 +61,16 @@ function downloadAppointmentSlip(a: AppointmentSubmission) {
 
 interface ChairmanAppointmentsManagerProps {
   appointments: AppointmentSubmission[];
+  portalDetails: PortalDetailsConfig;
+  actorUid: string;
   onShowToast: (msg: string) => void;
   onLogAction?: (actionType: ActivityLogActionType, title: string, details: string) => void;
 }
 
 export function ChairmanAppointmentsManager({
   appointments,
+  portalDetails,
+  actorUid,
   onShowToast,
   onLogAction,
 }: ChairmanAppointmentsManagerProps) {
@@ -73,7 +81,52 @@ export function ChairmanAppointmentsManager({
   const [draftAllottedDate, setDraftAllottedDate] = useState('');
   const [draftRemarks, setDraftRemarks] = useState('');
   const [saving, setSaving] = useState(false);
+  const [togglingBooking, setTogglingBooking] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const isBookingEnabled = portalDetails.chairmanAppointmentEnabled !== false;
+
+  const handleToggleBooking = async () => {
+    const nextEnabled = !isBookingEnabled;
+    setTogglingBooking(true);
+    try {
+      await setDoc(doc(db, 'settings', 'portal_details'), {
+        officeAddress: (portalDetails.officeAddress || DEFAULT_PORTAL_DETAILS.officeAddress).slice(0, 300),
+        officeHours: (portalDetails.officeHours || DEFAULT_PORTAL_DETAILS.officeHours).slice(0, 240),
+        helplinePhone: (portalDetails.helplinePhone || DEFAULT_PORTAL_DETAILS.helplinePhone).slice(0, 80),
+        officialEmail: (portalDetails.officialEmail || DEFAULT_PORTAL_DETAILS.officialEmail).slice(0, 160),
+        helpdeskNote: (portalDetails.helpdeskNote || DEFAULT_PORTAL_DETAILS.helpdeskNote).slice(0, 300),
+        visitingHours: (portalDetails.visitingHours || DEFAULT_PORTAL_DETAILS.visitingHours).slice(0, 200),
+        totalSchools: (portalDetails.totalSchools || DEFAULT_PORTAL_DETAILS.totalSchools).slice(0, 24),
+        totalTeachers: (portalDetails.totalTeachers || DEFAULT_PORTAL_DETAILS.totalTeachers).slice(0, 24),
+        totalStudents: (portalDetails.totalStudents || DEFAULT_PORTAL_DETAILS.totalStudents).slice(0, 24),
+        rtiOfficers:
+          portalDetails.rtiOfficers && portalDetails.rtiOfficers.length > 0
+            ? portalDetails.rtiOfficers.slice(0, 10)
+            : DEFAULT_PORTAL_DETAILS.rtiOfficers,
+        chairmanAppointmentEnabled: nextEnabled,
+        updatedBy: (actorUid || 'admin').slice(0, 128),
+        updatedAt: serverTimestamp(),
+      });
+      onLogAction?.(
+        'config_updated',
+        nextEnabled ? 'Enabled Chairman Appointments' : 'Disabled Chairman Appointments',
+        nextEnabled
+          ? 'Re-opened public Chairman Appointment booking on the official website.'
+          : 'Closed public Chairman Appointment booking on the official website.'
+      );
+      onShowToast(
+        nextEnabled
+          ? 'Chairman Appointment booking is now ENABLED on the website.'
+          : 'Chairman Appointment booking is now DISABLED on the website.'
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'settings/portal_details');
+      onShowToast('Could not update Chairman Appointment status. Please try again.');
+    } finally {
+      setTogglingBooking(false);
+    }
+  };
 
   const counts = useMemo(() => {
     let pending = 0;
@@ -169,6 +222,49 @@ export function ChairmanAppointmentsManager({
 
   return (
     <div className="space-y-6">
+      {/* Enable / Disable Public Chairman Appointment Toggle */}
+      <div
+        className={`rounded-xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+          isBookingEnabled
+            ? 'bg-emerald-50 border-emerald-300'
+            : 'bg-red-50 border-red-300'
+        }`}
+      >
+        <div className="space-y-0.5">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+            Public Website Booking Control
+          </p>
+          <p
+            className={`text-sm font-bold ${
+              isBookingEnabled ? 'text-emerald-900' : 'text-red-900'
+            }`}
+          >
+            {isBookingEnabled
+              ? 'Chairman Appointment Booking is ENABLED (open to teachers & citizens)'
+              : 'Chairman Appointment Booking is DISABLED (new bookings are closed on the website)'}
+          </p>
+          <p className="text-xs text-slate-600">
+            Existing applicants can still track their appointment status using their Reference ID.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={togglingBooking}
+          onClick={() => void handleToggleBooking()}
+          className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold text-white whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 transition-colors ${
+            isBookingEnabled
+              ? 'bg-red-700 hover:bg-red-800'
+              : 'bg-emerald-700 hover:bg-emerald-800'
+          }`}
+        >
+          {togglingBooking
+            ? 'Updating...'
+            : isBookingEnabled
+              ? 'Disable Appointment Option'
+              : 'Enable Appointment Option'}
+        </button>
+      </div>
+
       {/* Header Summary */}
       <div className="bg-white border border-line rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">

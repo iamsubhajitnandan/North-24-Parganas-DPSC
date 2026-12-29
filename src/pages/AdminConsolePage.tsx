@@ -16,6 +16,7 @@ import {
   FileSpreadsheet,
   FileText,
   Hash,
+  Images,
   KeyRound,
   Lock,
   LogIn,
@@ -103,7 +104,14 @@ import { DpscNoticesManager } from '../components/admin/DpscNoticesManager';
 import { ChairmanAppointmentsManager } from '../components/admin/ChairmanAppointmentsManager';
 import { GrievancesManager } from '../components/admin/GrievancesManager';
 import { PortalDetailsManager } from '../components/admin/PortalDetailsManager';
-import type { AppointmentSubmission, GrievanceSubmission } from '../data/dpscPortalData';
+import { PhotoGalleryManager } from '../components/admin/PhotoGalleryManager';
+import { OfficialFormsManager } from '../components/admin/OfficialFormsManager';
+import type {
+  AppointmentSubmission,
+  GalleryPhotoRecord,
+  GrievanceSubmission,
+  OfficialFormRecord,
+} from '../data/dpscPortalData';
 import { PreSportsArrangementsPanel } from '../components/admin/PreSportsArrangementsPanel';
 import { ReportingDayManagerPanel } from '../components/admin/ReportingDayManagerPanel';
 import { SchoolModal, StudentModal } from '../components/admin/SchoolStudentModals';
@@ -207,7 +215,7 @@ export function AdminConsolePage({
   } = useFirebase();
 
   const [activeAdminSection, setActiveAdminSection] = useState<
-    'menu' | 'notices' | 'appointments' | 'grievances' | 'dignitaries' | 'details' | 'sports'
+    'menu' | 'notices' | 'gallery' | 'forms' | 'appointments' | 'grievances' | 'dignitaries' | 'details' | 'sports'
   >('menu');
   const [activeTab, setActiveTab] = useState<AdminTab>(() => {
     try {
@@ -238,6 +246,8 @@ export function AdminConsolePage({
   const [coAdmins, setCoAdmins] = useState<AdminUserRecord[]>([]);
   const [adminLiveNotices, setAdminLiveNotices] = useState<LiveNotice[]>([]);
   const [adminDpscNotices, setAdminDpscNotices] = useState<OfficialNoticeRecord[]>([]);
+  const [adminGalleryPhotos, setAdminGalleryPhotos] = useState<GalleryPhotoRecord[]>([]);
+  const [adminOfficialForms, setAdminOfficialForms] = useState<OfficialFormRecord[]>([]);
   const [adminAppointments, setAdminAppointments] = useState<AppointmentSubmission[]>([]);
   const [adminGrievances, setAdminGrievances] = useState<GrievanceSubmission[]>([]);
   const [districtOfficials, setDistrictOfficials] = useState<DistrictOfficialRecord[]>([]);
@@ -500,6 +510,39 @@ export function AdminConsolePage({
           );
         },
         (err) => handleFirestoreError(err, OperationType.LIST, 'dpscNotices')
+      ),
+      onSnapshot(
+        query(collection(db, 'photoGallery'), limit(150)),
+        (snap) => {
+          setAdminGalleryPhotos(
+            snap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<GalleryPhotoRecord, 'id'>) }))
+              .sort((a, b) => {
+                if ((a.displayOrder ?? 100) !== (b.displayOrder ?? 100)) {
+                  return (a.displayOrder ?? 100) - (b.displayOrder ?? 100);
+                }
+                const aSec = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+                const bSec = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+                return bSec - aSec;
+              })
+          );
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'photoGallery')
+      ),
+      onSnapshot(
+        query(collection(db, 'officialForms'), limit(150)),
+        (snap) => {
+          setAdminOfficialForms(
+            snap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<OfficialFormRecord, 'id'>) }))
+              .sort((a, b) => {
+                const codeDiff = (a.formCode || '').localeCompare(b.formCode || '');
+                if (codeDiff !== 0) return codeDiff;
+                return (a.title || '').localeCompare(b.title || '');
+              })
+          );
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'officialForms')
       ),
       onSnapshot(
         collection(db, 'districtOfficials'),
@@ -3400,13 +3443,36 @@ export function AdminConsolePage({
         badge: '',
       },
       {
+        id: 'gallery' as const,
+        icon: Images,
+        eyebrow: 'Google Drive Photo Links',
+        title: 'Photo Gallery Manager',
+        desc: 'Add, edit, hide, or delete official photos on the website by pasting any Google Drive share link.',
+        meta: `${adminGalleryPhotos.filter((p) => p.isActive).length} Live · ${adminGalleryPhotos.length} Total`,
+        badge: '',
+      },
+      {
+        id: 'forms' as const,
+        icon: FileSpreadsheet,
+        eyebrow: 'Downloads Repository',
+        title: 'Official Forms & Proformas',
+        desc: 'Add new downloadable forms/PDF links, edit details, or delete proformas shown on the public Downloads section.',
+        meta: `${adminOfficialForms.filter((f) => f.isActive !== false).length} Live · ${adminOfficialForms.length} Total`,
+        badge: '',
+      },
+      {
         id: 'appointments' as const,
         icon: Calendar,
         eyebrow: "Hon'ble Chairman Chamber",
         title: 'Chairman Appointments',
-        desc: 'Review incoming booking requests, allot meeting dates & time slots, add chamber remarks, and download slips.',
+        desc: 'Enable or disable public booking, review incoming requests, allot slots, and download slips.',
         meta: `${adminAppointments.length} Total Request(s)`,
-        badge: pendingAppointments > 0 ? `${pendingAppointments} Pending` : '',
+        badge:
+          portalDetails.chairmanAppointmentEnabled === false
+            ? 'Booking Disabled'
+            : pendingAppointments > 0
+              ? `${pendingAppointments} Pending`
+              : '',
       },
       {
         id: 'grievances' as const,
@@ -3589,7 +3655,7 @@ export function AdminConsolePage({
 
   if (activeAdminSection !== 'sports') {
     const sectionMeta: Record<
-      'notices' | 'appointments' | 'grievances' | 'dignitaries' | 'details',
+      'notices' | 'gallery' | 'forms' | 'appointments' | 'grievances' | 'dignitaries' | 'details',
       { title: string; subtitle: string; breadcrumb: string }
     > = {
       notices: {
@@ -3597,10 +3663,20 @@ export function AdminConsolePage({
         title: 'Notice Upload & Official Circulars',
         subtitle: 'Publish official notices, memo numbers, and PDF download links directly to the public homepage.',
       },
+      gallery: {
+        breadcrumb: 'Photo Gallery Manager',
+        title: 'Official Photo Gallery (Google Drive Links)',
+        subtitle: 'Upload, edit, hide, or delete website gallery photos using any Google Drive share link.',
+      },
+      forms: {
+        breadcrumb: 'Official Forms & Proformas',
+        title: 'Official Forms & Proformas Manager',
+        subtitle: 'Add new downloadable forms/PDF links, edit entries, or delete proformas from the public Downloads section.',
+      },
       appointments: {
         breadcrumb: 'Chairman Appointments',
         title: 'Chairman Appointment Desk',
-        subtitle: 'Review, schedule, add chamber remarks, and manage appointment requests from teachers and citizens.',
+        subtitle: 'Enable/disable public booking, review, schedule, add chamber remarks, and manage appointment requests.',
       },
       grievances: {
         breadcrumb: 'Online Grievances',
@@ -3672,9 +3748,29 @@ export function AdminConsolePage({
           />
         )}
 
+        {activeAdminSection === 'gallery' && (
+          <PhotoGalleryManager
+            photos={adminGalleryPhotos}
+            actorLabel={adminActorLabel}
+            onShowToast={(msg) => showToast(msg)}
+            onLogAction={(actionType, title, details) => logAdminAction(actionType, title, details)}
+          />
+        )}
+
+        {activeAdminSection === 'forms' && (
+          <OfficialFormsManager
+            forms={adminOfficialForms}
+            actorLabel={adminActorLabel}
+            onShowToast={(msg) => showToast(msg)}
+            onLogAction={(actionType, title, details) => logAdminAction(actionType, title, details)}
+          />
+        )}
+
         {activeAdminSection === 'appointments' && (
           <ChairmanAppointmentsManager
             appointments={adminAppointments}
+            portalDetails={portalDetails}
+            actorUid={user?.uid || adminActorLabel}
             onShowToast={(msg) => showToast(msg)}
             onLogAction={(actionType, title, details) => logAdminAction(actionType, title, details)}
           />

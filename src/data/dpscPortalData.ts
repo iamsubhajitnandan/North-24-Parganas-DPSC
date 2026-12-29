@@ -41,18 +41,47 @@ export interface PrescribedForm {
   fileSize: string;
   updatedOn: string;
   description: string;
+  fileUrl?: string;
   fieldsSummary: string[];
+  isActive?: boolean;
+  updatedBy?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export interface GalleryItem {
   id: string;
   src: string;
+  driveUrl?: string;
   title: string;
   titleBn: string;
   caption: string;
   date: string;
   location: string;
+  displayOrder?: number;
+  isActive?: boolean;
+  updatedBy?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
+
+export interface GalleryPhotoRecord {
+  id: string;
+  title: string;
+  titleBn?: string;
+  caption?: string;
+  driveUrl: string;
+  imageUrl: string;
+  date: string;
+  location: string;
+  displayOrder: number;
+  isActive: boolean;
+  updatedBy?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type OfficialFormRecord = PrescribedForm;
 
 export interface GrievanceSubmission {
   id: string;
@@ -133,6 +162,7 @@ export interface PortalDetailsConfig {
   totalTeachers: string;
   totalStudents: string;
   rtiOfficers: RtiOfficerInfo[];
+  chairmanAppointmentEnabled?: boolean;
   updatedBy?: string;
   updatedAt?: unknown;
 }
@@ -350,6 +380,7 @@ export const DEFAULT_PORTAL_DETAILS: PortalDetailsConfig = {
   totalTeachers: '14,890+',
   totalStudents: '4,18,500+',
   rtiOfficers: RTI_OFFICERS,
+  chairmanAppointmentEnabled: true,
 };
 
 export const PORTAL_TEXT = {
@@ -371,6 +402,7 @@ export const PORTAL_TEXT = {
       teachers: "Teachers' Corner",
       circles: 'Circles (CLRC)',
       downloads: 'Downloads',
+      gallery: 'Photo Gallery',
       rti: 'RTI',
       sports2026: '42nd Sports 2026',
       contact: 'Contact',
@@ -454,6 +486,7 @@ export const PORTAL_TEXT = {
       teachers: 'শিক্ষক কর্নার',
       circles: 'চক্র (CLRC)',
       downloads: 'ডাউনলোড',
+      gallery: 'ফটো গ্যালারি',
       rti: 'আরটিআই',
       sports2026: '৪২তম বার্ষিক ক্রীড়া ২০২৬',
       contact: 'যোগাযোগ',

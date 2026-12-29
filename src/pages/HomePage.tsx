@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Bell,
@@ -31,14 +31,64 @@ import dpscPortalHeroImg from '../assets/images/dpsc_portal_hero_1798128585863.j
 import { OFFICIAL_ANDROID_APP_URL, OFFICIAL_FACEBOOK_PAGE_URL } from '../data/defaults';
 import {
   downloadPrescribedFormText,
+  GALLERY_ITEMS,
   PORTAL_TEXT,
   PRESCRIBED_FORMS,
+  type GalleryItem,
   type ServiceModalType,
 } from '../data/dpscPortalData';
+import { getGoogleDriveImageFallbacks } from '../lib/driveLink';
 import { useFirebase } from '../context/FirebaseContext';
 import { usePortalUi } from '../context/PortalUiContext';
 import type { ScheduleTabMode } from './ScheduleResultsPage';
 import type { AppRoute, OfficialNoticeCategory, PanchayatId } from '../types/sports';
+
+function HomeGalleryImage({
+  src,
+  driveUrl,
+  alt,
+}: {
+  src: string;
+  driveUrl?: string;
+  alt: string;
+}) {
+  const candidates = useMemo(
+    () => getGoogleDriveImageFallbacks(src, driveUrl),
+    [src, driveUrl]
+  );
+  const [idx, setIdx] = useState(0);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setIdx(0);
+    setFailed(false);
+  }, [src, driveUrl]);
+
+  if (failed || candidates.length === 0) {
+    return (
+      <div className="w-full aspect-[4/3] bg-amber-50 flex flex-col items-center justify-center text-amber-800 p-4 text-center">
+        <Images className="size-7 opacity-60 mb-1" />
+        <span className="text-xs font-semibold">Photo Preview Unavailable</span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={candidates[idx]}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (idx + 1 < candidates.length) {
+          setIdx((p) => p + 1);
+        } else {
+          setFailed(true);
+        }
+      }}
+      className="w-full aspect-[4/3] object-cover group-hover:scale-[1.03] transition-transform duration-300"
+    />
+  );
+}
 
 const NOTICE_CATEGORIES: Array<'All' | OfficialNoticeCategory> = [
   'All',
@@ -74,7 +124,16 @@ export function HomePage({
     scheduleTab?: ScheduleTabMode
   ) => void;
 }) {
-  const { portalConfig, portalDetails, publishedResults, dpscNotices, homeDignitaries } = useFirebase();
+  const {
+    portalConfig,
+    portalDetails,
+    publishedResults,
+    dpscNotices,
+    galleryPhotos,
+    officialForms,
+    homeDignitaries,
+  } = useFirebase();
+  const isAppointmentEnabled = portalDetails.chairmanAppointmentEnabled !== false;
   const {
     lang,
     globalSearch,
@@ -190,8 +249,14 @@ export function HomePage({
       id: 'appointment',
       title: "Appointment with Hon'ble Chairman",
       titleBn: 'সভাপতির সাথে সাক্ষাতের আবেদন',
-      desc: 'Book a formal meeting slot with the Hon’ble Chairman at Sikshabhaban, Barasat and track confirmation status using your Reference ID.',
-      meta: appointments.length > 0 ? `${appointments.length} Request(s) · Live Tracking` : 'Mon–Fri Visiting Hours · Slip Download',
+      desc: isAppointmentEnabled
+        ? 'Book a formal meeting slot with the Hon’ble Chairman at Sikshabhaban, Barasat and track confirmation status using your Reference ID.'
+        : 'Online booking is currently closed. Existing applicants may still track their meeting confirmation status using their Reference ID.',
+      meta: !isAppointmentEnabled
+        ? 'Currently Closed · Track Status Only'
+        : appointments.length > 0
+          ? `${appointments.length} Request(s) · Live Tracking`
+          : 'Mon–Fri Visiting Hours · Slip Download',
       icon: Calendar,
     },
     {
@@ -243,6 +308,24 @@ export function HomePage({
       icon: Images,
     },
   ];
+
+  const displayGallery: GalleryItem[] = useMemo(() => {
+    if (galleryPhotos.length > 0) {
+      return galleryPhotos.map((p) => ({
+        id: p.id,
+        src: p.imageUrl,
+        driveUrl: p.driveUrl,
+        title: p.title,
+        titleBn: p.titleBn || p.title,
+        caption: p.caption || '',
+        date: p.date || '',
+        location: p.location || '',
+      }));
+    }
+    return GALLERY_ITEMS;
+  }, [galleryPhotos]);
+
+  const displayForms = officialForms.length > 0 ? officialForms : PRESCRIBED_FORMS;
 
   const appDownloadEnabled = portalConfig.appDownloadEnabled !== false;
   const appDownloadUrl = (portalConfig.appDownloadUrl || OFFICIAL_ANDROID_APP_URL).trim();
@@ -363,20 +446,15 @@ export function HomePage({
                   <span>{t.heroPrimaryCta}</span>
                   <ArrowRight className="size-4" aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => openServiceModal('appointment')}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-md border border-amber-300/80 bg-amber-500/15 hover:bg-amber-500/25 text-amber-100 hc:border-amber-400 hc:bg-black hc:text-amber-300 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span>{t.heroAppointmentCta}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('counseling')}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-md border border-orange-300 bg-orange-600/90 hover:bg-orange-500 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span>Live Counseling 2026</span>
-                </button>
+                {isAppointmentEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => openServiceModal('appointment')}
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-md border border-amber-300/80 bg-amber-500/15 hover:bg-amber-500/25 text-amber-100 hc:border-amber-400 hc:bg-black hc:text-amber-300 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>{t.heroAppointmentCta}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onNavigate('sports-2026')}
@@ -785,7 +863,7 @@ export function HomePage({
                   </blockquote>
                 </div>
 
-                {person.id === 'chairman' && (
+                {person.id === 'chairman' && isAppointmentEnabled && (
                   <div className="mt-4 pt-3 border-t border-amber-100 hc:border-zinc-800">
                     <button
                       type="button"
@@ -962,6 +1040,66 @@ export function HomePage({
         </div>
       </section>
 
+      {/* 7B. Official Photo Gallery Section */}
+      <section
+        id="gallery"
+        aria-labelledby="gallery-heading"
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 scroll-mt-16"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-amber-200/80 hc:border-amber-400">
+          <div>
+            <p className="text-xs font-semibold tracking-wide text-[#E65100] hc:text-amber-300">
+              {lang === 'en' ? 'District Archives & Events' : 'জেলার স্মৃতি ও অনুষ্ঠান'}
+            </p>
+            <h2
+              id="gallery-heading"
+              className="mt-1 font-serif text-2xl sm:text-3xl font-bold text-[#1E293B] hc:text-white tracking-tight"
+            >
+              {lang === 'en' ? 'Official Photo Gallery' : 'অফিসিয়াল ফটো গ্যালারি'}
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-600 hc:text-zinc-300 max-w-2xl">
+              {lang === 'en'
+                ? 'Highlights of academic programs, textbook distribution, primary school initiatives, and district events across North 24 Parganas.'
+                : 'উত্তর ২৪ পরগনা জুড়ে শিক্ষা কর্মসূচি, বই বিতরণ, বিদ্যালয় উদ্যোগ ও জেলা অনুষ্ঠানের চিত্র।'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => openServiceModal('gallery')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-[#E65100] text-[#E65100] hover:bg-[#E65100] hover:text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          >
+            <Images className="size-3.5" aria-hidden="true" />
+            <span>{lang === 'en' ? `View All (${displayGallery.length})` : `সব দেখুন (${displayGallery.length})`}</span>
+          </button>
+        </div>
+
+        <div className="mt-7 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {displayGallery.slice(0, 6).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => openServiceModal('gallery')}
+              className="group text-left bg-white hc:bg-zinc-950 border border-amber-200/80 hc:border-amber-400 rounded-lg overflow-hidden shadow-xs hover:border-[#E65100] hover:shadow-md transition-all cursor-pointer flex flex-col"
+            >
+              <div className="w-full overflow-hidden bg-amber-50">
+                <HomeGalleryImage src={item.src} driveUrl={item.driveUrl} alt={item.title} />
+              </div>
+              <div className="p-4 space-y-1 flex-1">
+                <p className="font-mono text-[11px] text-[#BF360C] hc:text-amber-300">
+                  {item.date}
+                </p>
+                <h3 className="font-serif text-sm sm:text-base font-bold text-[#1E293B] hc:text-white leading-snug group-hover:text-[#E65100] transition-colors">
+                  {lang === 'bn' ? item.titleBn : item.title}
+                </h3>
+                {item.location && (
+                  <p className="text-xs text-slate-500 hc:text-zinc-400">{item.location}</p>
+                )}
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
       {/* 8. Official Forms & Proformas Repository */}
       <section
         id="downloads"
@@ -990,7 +1128,7 @@ export function HomePage({
         )}
 
         <div className="mt-7 bg-white hc:bg-zinc-950 border border-amber-200/80 hc:border-amber-400 rounded-lg divide-y divide-amber-100 hc:divide-zinc-800 shadow-xs">
-          {PRESCRIBED_FORMS.map((form) => (
+          {displayForms.map((form) => (
             <div
               key={form.id}
               className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[#FFFBF5] hc:hover:bg-zinc-900/60 transition-colors"
@@ -1008,30 +1146,49 @@ export function HomePage({
                     <span>{form.department}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono tabular-nums">Updated {form.updatedOn}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums">{form.fileSize}</span>
+                    {form.fileSize && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">{form.fileSize}</span>
+                      </>
+                    )}
                   </div>
                   <h3 className="mt-1 text-sm sm:text-base font-semibold text-[#1E293B] hc:text-white leading-snug">
-                    {lang === 'bn' ? form.titleBn : form.title}
+                    {lang === 'bn' ? form.titleBn || form.title : form.title}
                   </h3>
-                  <p className="mt-1 text-xs sm:text-sm text-slate-600 hc:text-zinc-300 max-w-3xl">
-                    {form.description}
-                  </p>
+                  {form.description && (
+                    <p className="mt-1 text-xs sm:text-sm text-slate-600 hc:text-zinc-300 max-w-3xl">
+                      {form.description}
+                    </p>
+                  )}
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  downloadPrescribedFormText(form);
-                  setDownloadToast(`Downloaded ${form.formCode} checklist proforma.`);
-                  window.setTimeout(() => setDownloadToast(''), 3500);
-                }}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md border border-[#E65100] text-[#E65100] hover:bg-[#E65100] hover:text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Download className="size-3.5" aria-hidden="true" />
-                <span>{lang === 'en' ? 'Download Proforma' : 'ডাউনলোড করুন'}</span>
-              </button>
+              {form.fileUrl ? (
+                <a
+                  href={form.fileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-[#E65100] hover:bg-[#BF360C] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Download className="size-3.5" aria-hidden="true" />
+                  <span>{lang === 'en' ? 'Download Form / PDF' : 'ডাউনলোড করুন'}</span>
+                  <ExternalLink className="size-3" aria-hidden="true" />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadPrescribedFormText(form);
+                    setDownloadToast(`Downloaded ${form.formCode} checklist proforma.`);
+                    window.setTimeout(() => setDownloadToast(''), 3500);
+                  }}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md border border-[#E65100] text-[#E65100] hover:bg-[#E65100] hover:text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Download className="size-3.5" aria-hidden="true" />
+                  <span>{lang === 'en' ? 'Download Proforma' : 'ডাউনলোড করুন'}</span>
+                </button>
+              )}
             </div>
           ))}
 
@@ -1120,7 +1277,7 @@ export function HomePage({
               </h3>
               <p className="text-xs text-slate-600 hc:text-zinc-300 mt-0.5">
                 {lang === 'en'
-                  ? 'Like and follow our official Facebook page for latest notices, circulars, counseling announcements, and council updates.'
+                  ? 'Like and follow our official Facebook page for latest notices, circulars, and council updates.'
                   : 'সাম্প্রতিক বিজ্ঞপ্তি, সার্কুলার এবং সংসদের সমস্ত আপডেট পেতে আমাদের অফিসিয়াল ফেসবুক পেজে লাইক ও ফলো করুন।'}
               </p>
             </div>

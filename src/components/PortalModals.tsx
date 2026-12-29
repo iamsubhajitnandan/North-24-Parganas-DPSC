@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Building2,
   Calendar,
   CheckCircle2,
@@ -26,12 +27,61 @@ import {
   SUB_DIVISIONS,
   type AppointmentStatusPublic,
   type AppointmentSubmission,
+  type GalleryItem,
   type GrievanceStatusPublic,
   type GrievanceSubmission,
 } from '../data/dpscPortalData';
 import { useFirebase } from '../context/FirebaseContext';
 import { usePortalUi } from '../context/PortalUiContext';
+import { getGoogleDriveImageFallbacks, isSafeHttpUrl } from '../lib/driveLink';
 import type { OfficialNoticeRecord } from '../types/sports';
+
+function ModalGalleryImage({
+  item,
+  className,
+}: {
+  item: GalleryItem;
+  className: string;
+}) {
+  const candidates = useMemo(() => {
+    const driveList = item.driveUrl ? getGoogleDriveImageFallbacks(item.driveUrl) : [];
+    const merged = [item.src, ...driveList].filter(Boolean);
+    return Array.from(new Set(merged));
+  }, [item.src, item.driveUrl]);
+
+  const [idx, setIdx] = useState(0);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setIdx(0);
+    setFailed(false);
+  }, [item.id, item.src, item.driveUrl]);
+
+  if (failed || !candidates[idx]) {
+    return (
+      <div className={`${className} flex flex-col items-center justify-center bg-amber-50 text-amber-800/70 gap-1.5`}>
+        <Images className="size-7" />
+        <span className="text-[11px] font-medium px-3 text-center">Preview unavailable</span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={candidates[idx]}
+      alt={item.title}
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (idx + 1 < candidates.length) {
+          setIdx(idx + 1);
+        } else {
+          setFailed(true);
+        }
+      }}
+      className={className}
+    />
+  );
+}
 
 function formatNiceDate(isoDate?: string): string {
   if (!isoDate) return '';
@@ -174,7 +224,23 @@ function downloadSlipText(title: string, lines: string[], filename: string) {
 }
 
 export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void }) {
-  const { portalDetails } = useFirebase();
+  const { portalDetails, galleryPhotos } = useFirebase();
+  const isAppointmentEnabled = portalDetails.chairmanAppointmentEnabled !== false;
+  const displayGallery: GalleryItem[] = useMemo(() => {
+    if (galleryPhotos.length > 0) {
+      return galleryPhotos.map((p) => ({
+        id: p.id,
+        src: p.imageUrl,
+        driveUrl: p.driveUrl,
+        title: p.title,
+        titleBn: p.titleBn || p.title,
+        date: p.date || '',
+        location: p.location || 'North 24 Parganas',
+        caption: p.caption || '',
+      }));
+    }
+    return GALLERY_ITEMS;
+  }, [galleryPhotos]);
   const {
     activeServiceModal,
     closeServiceModal,
@@ -254,6 +320,18 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
     });
   }, [circleSubDiv, circleQuery]);
 
+  useEffect(() => {
+    if (activeServiceModal === 'appointment' && !isAppointmentEnabled) {
+      setAptTab('track');
+    }
+  }, [activeServiceModal, isAppointmentEnabled]);
+
+  useEffect(() => {
+    if (lightboxIdx !== null && lightboxIdx >= displayGallery.length) {
+      setLightboxIdx(null);
+    }
+  }, [lightboxIdx, displayGallery.length]);
+
   if (!activeServiceModal) return null;
 
   const modalTitle: Record<Exclude<typeof activeServiceModal, null>, { en: string; bn: string }> = {
@@ -289,6 +367,14 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
 
   const handleBookAppointment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAppointmentEnabled) {
+      onNotify(
+        lang === 'en'
+          ? 'Online Chairman appointment booking is currently disabled by the administration.'
+          : 'প্রশাসনের নির্দেশে অনলাইন সাক্ষাৎ বুকিং বর্তমানে বন্ধ রয়েছে।'
+      );
+      return;
+    }
     if (!aptForm.applicantName.trim() || !aptForm.phone.trim() || aptSaving) return;
     setAptSaving(true);
     try {
@@ -434,6 +520,33 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
               </div>
 
               {aptTab === 'book' ? (
+                !isAppointmentEnabled ? (
+                  <div className="bg-amber-50 border border-amber-300 rounded-lg p-6 text-center space-y-3">
+                    <div className="size-10 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
+                      <AlertCircle className="size-5" />
+                    </div>
+                    <h3 className="font-serif text-lg font-bold text-[#1E293B]">
+                      {lang === 'en'
+                        ? 'Chairman Appointment Booking Temporarily Closed'
+                        : 'সভাপতির সাক্ষাতের অনলাইন আবেদন সাময়িকভাবে বন্ধ'}
+                    </h3>
+                    <p className="text-sm text-slate-700 max-w-lg mx-auto leading-relaxed">
+                      {lang === 'en'
+                        ? 'New online appointment requests are currently disabled by the DPSC Administration. Applicants who have already submitted a request can still check their status using their Reference ID.'
+                        : 'ডিপিএসসি প্রশাসনের নির্দেশে নতুন অনলাইন সাক্ষাৎ আবেদন বর্তমানে বন্ধ আছে। যাঁরা আগে আবেদন করেছেন তাঁরা রেফারেন্স আইডি দিয়ে স্ট্যাটাস দেখতে পারবেন।'}
+                    </p>
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setAptTab('track')}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#1E293B] hover:bg-[#E65100] text-white text-xs sm:text-sm font-semibold cursor-pointer"
+                      >
+                        <Search className="size-4" />
+                        {lang === 'en' ? 'Track Existing Appointment' : 'পূর্ববর্তী আবেদনের স্ট্যাটাস দেখুন'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
                 <div className="space-y-4">
                   {lastApt && (
                     <div className="bg-emerald-50 border border-emerald-300 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -577,6 +690,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                     </div>
                   </form>
                 </div>
+                )
               ) : (
                 <div className="space-y-4">
                   <div className="flex flex-col sm:flex-row gap-2">
@@ -1060,54 +1174,80 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
           {/* 7. PHOTO GALLERY */}
           {activeServiceModal === 'gallery' && (
             <div className="space-y-4">
-              {lightboxIdx !== null ? (
-                <div className="space-y-3">
-                  <button
-                    type="button"
-                    onClick={() => setLightboxIdx(null)}
-                    className="text-xs font-semibold text-[#E65100] hover:underline cursor-pointer"
-                  >
-                    ← Back to Gallery Grid
-                  </button>
-                  <div className="bg-white border border-amber-200 rounded-lg overflow-hidden">
-                    <img
-                      src={GALLERY_ITEMS[lightboxIdx].src}
-                      alt={GALLERY_ITEMS[lightboxIdx].title}
-                      className="w-full max-h-[55vh] object-cover"
-                    />
-                    <div className="p-5 space-y-1.5">
-                      <p className="text-xs font-mono text-[#E65100]">
-                        {GALLERY_ITEMS[lightboxIdx].date} · {GALLERY_ITEMS[lightboxIdx].location}
-                      </p>
-                      <h3 className="font-serif text-lg font-bold text-[#1E293B]">
-                        {lang === 'bn' ? GALLERY_ITEMS[lightboxIdx].titleBn : GALLERY_ITEMS[lightboxIdx].title}
-                      </h3>
-                      <p className="text-sm text-slate-600 leading-relaxed">
-                        {GALLERY_ITEMS[lightboxIdx].caption}
-                      </p>
+              {lightboxIdx !== null && displayGallery[lightboxIdx] ? (
+                (() => {
+                  const activeItem = displayGallery[lightboxIdx];
+                  const safeDriveHref =
+                    activeItem.driveUrl && isSafeHttpUrl(activeItem.driveUrl)
+                      ? activeItem.driveUrl
+                      : '';
+                  return (
+                    <div className="space-y-3">
+                      <button
+                        type="button"
+                        onClick={() => setLightboxIdx(null)}
+                        className="text-xs font-semibold text-[#E65100] hover:underline cursor-pointer"
+                      >
+                        ← {lang === 'en' ? 'Back to Gallery Grid' : 'গ্যালারিতে ফিরে যান'}
+                      </button>
+                      <div className="bg-white border border-amber-200 rounded-lg overflow-hidden">
+                        <ModalGalleryImage
+                          item={activeItem}
+                          className="w-full max-h-[55vh] object-cover"
+                        />
+                        <div className="p-5 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-mono text-[#E65100]">
+                              {[activeItem.date, activeItem.location].filter(Boolean).join(' · ')}
+                            </p>
+                            {safeDriveHref && (
+                              <a
+                                href={safeDriveHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E293B] hover:text-[#E65100]"
+                              >
+                                <ExternalLink className="size-3.5" />
+                                {lang === 'en' ? 'Open Original on Drive' : 'গুগল ড্রাইভে খুলুন'}
+                              </a>
+                            )}
+                          </div>
+                          <h3 className="font-serif text-lg font-bold text-[#1E293B]">
+                            {lang === 'bn' ? activeItem.titleBn : activeItem.title}
+                          </h3>
+                          {activeItem.caption && (
+                            <p className="text-sm text-slate-600 leading-relaxed">
+                              {activeItem.caption}
+                            </p>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
+                  );
+                })()
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {GALLERY_ITEMS.map((item, idx) => (
+                  {displayGallery.map((item, idx) => (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => setLightboxIdx(idx)}
                       className="text-left bg-white border border-amber-200/80 rounded-lg overflow-hidden hover:border-[#E65100] transition-colors cursor-pointer group flex flex-col"
                     >
-                      <img
-                        src={item.src}
-                        alt={item.title}
+                      <ModalGalleryImage
+                        item={item}
                         className="w-full aspect-[4/3] object-cover group-hover:scale-[1.03] transition-transform duration-300"
                       />
                       <div className="p-4 space-y-1 flex-1">
-                        <p className="font-mono text-[11px] text-[#BF360C]">{item.date}</p>
+                        {item.date && (
+                          <p className="font-mono text-[11px] text-[#BF360C]">{item.date}</p>
+                        )}
                         <h3 className="font-serif text-sm font-bold text-[#1E293B] leading-snug">
                           {lang === 'bn' ? item.titleBn : item.title}
                         </h3>
-                        <p className="text-xs text-slate-500">{item.location}</p>
+                        {item.location && (
+                          <p className="text-xs text-slate-500">{item.location}</p>
+                        )}
                       </div>
                     </button>
                   ))}

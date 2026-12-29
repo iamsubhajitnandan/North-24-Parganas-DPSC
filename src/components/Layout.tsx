@@ -100,6 +100,7 @@ export function Header({
     isActiveJudge,
     isActiveReportingOfficer,
     isActiveSubdivisionUser,
+    portalDetails,
   } = useFirebase();
   const {
     lang,
@@ -117,14 +118,19 @@ export function Header({
   const [activeNav, setActiveNav] = useState<string>('home');
   const t = PORTAL_TEXT[lang];
 
+  const isAppointmentEnabled = portalDetails.chairmanAppointmentEnabled !== false;
+
   const navItems: CivicNavItem[] = [
     { id: 'home', label: t.nav.home, type: 'route', route: 'home' },
     { id: 'about', label: t.nav.about, type: 'scroll', sectionId: 'about' },
     { id: 'notices', label: t.nav.notices, type: 'scroll', sectionId: 'notices' },
-    { id: 'appointment', label: t.nav.appointment, type: 'modal', modal: 'appointment' },
+    ...(isAppointmentEnabled
+      ? [{ id: 'appointment', label: t.nav.appointment, type: 'modal' as const, modal: 'appointment' as const }]
+      : []),
     { id: 'teachers', label: t.nav.teachers, type: 'modal', modal: 'teachers' },
     { id: 'circles', label: t.nav.circles, type: 'modal', modal: 'circles' },
     { id: 'downloads', label: t.nav.downloads, type: 'scroll', sectionId: 'downloads' },
+    { id: 'gallery', label: t.nav.gallery, type: 'scroll', sectionId: 'gallery' },
     { id: 'rti', label: t.nav.rti, type: 'modal', modal: 'rti' },
     { id: 'sports-2026', label: t.nav.sports2026, type: 'route', route: 'sports-2026' },
     { id: 'contact', label: t.nav.contact, type: 'scroll', sectionId: 'contact' },

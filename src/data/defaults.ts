@@ -37,6 +37,7 @@ export const DEFAULT_SUBMISSION_DEADLINE_LABEL = '15 December 2026 at 11:59 PM';
 
 export const OFFICIAL_DPSC_LOGO_URL = '/assets/aistudio/1797143755217_79312f79.png';
 export const OFFICIAL_ANDROID_APP_URL = 'https://drive.google.com/file/d/1qdhUNqKHswspaCnlSaOt8Lvmr8pqBWkC/view?usp=drivesdk';
+export const OFFICIAL_FACEBOOK_PAGE_URL = 'https://www.facebook.com/share/1EnBpXtNQ8/';
 
 export function normalizeJudgeLoginId(raw: string): string {
   return raw

@@ -15,9 +15,14 @@ import {
   Search,
   ShieldCheck,
   Smartphone,
+  ThumbsUp,
   X,
 } from 'lucide-react';
-import { ASSET_IMAGES, OFFICIAL_ANDROID_APP_URL } from '../data/defaults';
+import {
+  ASSET_IMAGES,
+  OFFICIAL_ANDROID_APP_URL,
+  OFFICIAL_FACEBOOK_PAGE_URL,
+} from '../data/defaults';
 import { PORTAL_TEXT, WB_GOVT_LINKS, type ServiceModalType } from '../data/dpscPortalData';
 import { useFirebase } from '../context/FirebaseContext';
 import { usePortalUi } from '../context/PortalUiContext';
@@ -619,6 +624,35 @@ export function Footer({
                 <MessageSquareWarning className="size-4 shrink-0" aria-hidden="true" />
                 <span>{lang === 'en' ? 'Lodge Online Grievance' : 'অনলাইন অভিযোগ নথিভুক্ত করুন'}</span>
               </button>
+
+              <div className="pt-0.5 flex flex-wrap items-center gap-2">
+                <a
+                  href={OFFICIAL_FACEBOOK_PAGE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="size-3.5 fill-current shrink-0"
+                    aria-hidden="true"
+                  >
+                    <path d="M13.5 21v-8.1h2.72l.41-3.16H13.5V7.72c0-.91.25-1.54 1.56-1.54h1.67V3.35A22.3 22.3 0 0 0 14.3 3.2c-2.4 0-4.05 1.47-4.05 4.16v2.38H7.53v3.16h2.72V21h3.25Z" />
+                  </svg>
+                  <span>{lang === 'en' ? 'Official Facebook Page' : 'ফেসবুক পেজ'}</span>
+                  <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+                </a>
+                <a
+                  href={OFFICIAL_FACEBOOK_PAGE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Like North 24 Parganas DPSC on Facebook"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-blue-400/70 bg-blue-500/15 hover:bg-[#1877F2] text-blue-200 hover:text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                >
+                  <ThumbsUp className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{lang === 'en' ? 'Like' : 'লাইক'}</span>
+                </a>
+              </div>
 
               {portalConfig.appDownloadEnabled !== false &&
                 (portalConfig.appDownloadUrl || OFFICIAL_ANDROID_APP_URL) && (

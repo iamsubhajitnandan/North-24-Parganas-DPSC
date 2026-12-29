@@ -21,13 +21,14 @@ import {
   Search,
   ShieldCheck,
   Smartphone,
+  ThumbsUp,
   Trophy,
   UserCheck,
   Users,
   Utensils,
 } from 'lucide-react';
 import dpscPortalHeroImg from '../assets/images/dpsc_portal_hero_1798128585863.jpg';
-import { OFFICIAL_ANDROID_APP_URL } from '../data/defaults';
+import { OFFICIAL_ANDROID_APP_URL, OFFICIAL_FACEBOOK_PAGE_URL } from '../data/defaults';
 import {
   downloadPrescribedFormText,
   PORTAL_TEXT,
@@ -1099,6 +1100,52 @@ export function HomePage({
             </a>
           </div>
         )}
+        {/* Official Facebook Page Compact Bar */}
+        <div className="mt-4 bg-white hc:bg-zinc-950 border border-blue-200 hc:border-amber-400 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="size-10 rounded-md bg-[#1877F2] text-white flex items-center justify-center shrink-0">
+              <svg
+                viewBox="0 0 24 24"
+                className="size-5 fill-current"
+                aria-hidden="true"
+              >
+                <path d="M13.5 21v-8.1h2.72l.41-3.16H13.5V7.72c0-.91.25-1.54 1.56-1.54h1.67V3.35A22.3 22.3 0 0 0 14.3 3.2c-2.4 0-4.05 1.47-4.05 4.16v2.38H7.53v3.16h2.72V21h3.25Z" />
+              </svg>
+            </div>
+            <div>
+              <h3 className="font-serif text-base font-bold text-[#1E293B] hc:text-white">
+                {lang === 'en'
+                  ? 'Official Facebook Page — North 24 Parganas DPSC'
+                  : 'অফিসিয়াল ফেসবুক পেজ — উত্তর ২৪ পরগনা জেলা প্রাথমিক বিদ্যালয় সংসদ'}
+              </h3>
+              <p className="text-xs text-slate-600 hc:text-zinc-300 mt-0.5">
+                {lang === 'en'
+                  ? 'Like and follow our official Facebook page for latest notices, circulars, counseling announcements, and council updates.'
+                  : 'সাম্প্রতিক বিজ্ঞপ্তি, সার্কুলার এবং সংসদের সমস্ত আপডেট পেতে আমাদের অফিসিয়াল ফেসবুক পেজে লাইক ও ফলো করুন।'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <a
+              href={OFFICIAL_FACEBOOK_PAGE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+            >
+              <ThumbsUp className="size-3.5" aria-hidden="true" />
+              <span>{lang === 'en' ? 'Like Page' : 'পেজ লাইক করুন'}</span>
+            </a>
+            <a
+              href={OFFICIAL_FACEBOOK_PAGE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-md border border-[#1877F2] text-[#1877F2] hover:bg-blue-50 hc:border-amber-400 hc:text-amber-300 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+            >
+              <span>{lang === 'en' ? 'Visit Page' : 'পেজ দেখুন'}</span>
+              <ExternalLink className="size-3" aria-hidden="true" />
+            </a>
+          </div>
+        </div>
       </section>
     </div>
   );

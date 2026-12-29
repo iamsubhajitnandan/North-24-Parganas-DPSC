@@ -32,6 +32,33 @@ import {
 import { db } from '../../lib/firebase';
 import type { CounselingCandidate } from '../../data/counselingData';
 
+const AUDIT_REPORT_SIGNATURES = [
+  {
+    src: '/assets/aistudio/VERIFICATION_DESK_2_a724cdf9.jpg',
+    label: 'Verification Desk',
+    sublabel: 'District Primary School Council, N24P',
+    alt: 'Signature of Verification Desk Officer',
+  },
+  {
+    src: '/assets/aistudio/VERIFICATION_DESK_2_86ebb571.jpg',
+    label: 'Verification Desk',
+    sublabel: 'District Primary School Council, N24P',
+    alt: 'Signature of Verification Desk Officer',
+  },
+  {
+    src: '/assets/aistudio/SECRETARY_78c88bd4.png',
+    label: 'Secretary',
+    sublabel: 'District Primary School Council, N24P',
+    alt: 'Signature of Secretary, North 24 Parganas District Primary School Council',
+  },
+  {
+    src: '/assets/aistudio/CHAIRMAN_026dc25f.jpg',
+    label: 'Chairman',
+    sublabel: 'District Primary School Council, N24P',
+    alt: 'Signature of Chairman, North 24 Parganas District Primary School Council',
+  },
+] as const;
+
 export type CounselingAuditDesk = 'verification' | 'appointment' | 'admin';
 
 export type CounselingAuditAction =
@@ -405,6 +432,14 @@ export function CounselingAuditReportPanel({
     return () => unsub();
   }, [refreshTick]);
 
+  // Preload official signature images so they render instantly in Print-to-PDF
+  useEffect(() => {
+    AUDIT_REPORT_SIGNATURES.forEach((sig) => {
+      const img = new Image();
+      img.src = sig.src;
+    });
+  }, []);
+
   // Clean up print portal when browser print dialog closes
   useEffect(() => {
     if (!printMode) return;
@@ -615,7 +650,7 @@ export function CounselingAuditReportPanel({
     setPrintMode(true);
     window.setTimeout(() => {
       window.print();
-    }, 150);
+    }, 350);
   };
 
   const handleExportCsv = () => {
@@ -1527,26 +1562,25 @@ export function CounselingAuditReportPanel({
                 </tbody>
               </table>
 
-              {/* Signature Footer */}
-              <div className="audit-sign-row mt-8 pt-4 grid grid-cols-3 gap-8 text-[8pt] text-center">
-                <div>
-                  <div className="border-t border-slate-900 pt-1 font-bold">
-                    Verification Desk Officer / Nodal Officer
+              {/* Signature Footer (4 Official Signatures) */}
+              <div className="audit-sign-row mt-8 pt-3 grid grid-cols-4 gap-5 text-[7.8pt] text-center items-end">
+                {AUDIT_REPORT_SIGNATURES.map((sig) => (
+                  <div key={sig.src} className="flex flex-col items-center">
+                    <div className="h-[16mm] w-full flex items-end justify-center pb-1">
+                      <img
+                        src={sig.src}
+                        alt={sig.alt}
+                        className="max-h-full max-w-full w-auto object-contain mix-blend-multiply select-none pointer-events-none"
+                      />
+                    </div>
+                    <div className="w-full border-t border-slate-900 pt-1 font-bold leading-tight">
+                      {sig.label}
+                    </div>
+                    <div className="text-[6.5pt] text-slate-600 leading-tight mt-0.5">
+                      {sig.sublabel}
+                    </div>
                   </div>
-                  <div className="text-[6.8pt] text-slate-600">Date &amp; Signature</div>
-                </div>
-                <div>
-                  <div className="border-t border-slate-900 pt-1 font-bold">
-                    Appointment Desk / Secretary
-                  </div>
-                  <div className="text-[6.8pt] text-slate-600">District Primary School Council, N24P</div>
-                </div>
-                <div>
-                  <div className="border-t border-slate-900 pt-1 font-bold">
-                    Chairman / System Administrator
-                  </div>
-                  <div className="text-[6.8pt] text-slate-600">District Primary School Council, N24P</div>
-                </div>
+                ))}
               </div>
               <div className="mt-3 text-[6.6pt] text-slate-500 flex items-center justify-between border-t border-slate-300 pt-1">
                 <span>

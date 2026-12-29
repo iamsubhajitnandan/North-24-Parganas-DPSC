@@ -127,6 +127,12 @@ const DEFAULT_SI_SUBJECT =
   'Forwarding of newly appointed Special Educator (Assistant Teacher) candidates with school allotment details.';
 const DEFAULT_AUTHORITIES_SUBJECT =
   'Submission of list of allotted Special Educator (Assistant Teacher) candidates along with Absent list.';
+const DEFAULT_COMMISSIONER_MEMO = '8033/Admin/1(3)';
+const COMMISSIONER_COPY_FORWARDED_TO: string[] = [
+  'The President, West Bengal Board of Primary Education, DK – 7/1, Sector – II, Salt Lake, Kolkata – 700091.',
+  'The Secretary, West Bengal Board of Primary Education, DK – 7/1, Sector – II, Salt Lake, Kolkata – 700091.',
+  'The District Inspector of Schools (PE), North 24 Parganas.',
+];
 
 interface CircleSiForwardingSheetProps {
   recipientMode: ForwardingRecipientMode;
@@ -484,15 +490,53 @@ function CircleSiForwardingSheet({
           </div>
         </div>
 
+        {/* Copy Forwarded Endorsement (Commissioner letter only) */}
+        {isAuthorities && authoritySelection === 'commissioner' && (
+          <div className="mt-5 print:mt-4 pt-3 border-t border-slate-400 break-inside-avoid text-[12.4px] print:text-[9pt] leading-snug">
+            <div className="flex items-baseline justify-between gap-4 font-bold mb-2">
+              <p className="whitespace-nowrap">
+                Memo No.:{' '}
+                <span className="font-mono font-bold">{trimmedMemo || DEFAULT_COMMISSIONER_MEMO}</span>
+              </p>
+              <p className="whitespace-nowrap">
+                Date: <span className="font-mono font-bold">{displayDate}</span>
+              </p>
+            </div>
+            <p className="font-bold mb-1.5">
+              Copy forwarded for kind information and necessary action to:
+            </p>
+            <ol className="list-decimal pl-5 space-y-1 font-semibold">
+              {COMMISSIONER_COPY_FORWARDED_TO.map((line, idx) => (
+                <li key={idx} className="leading-snug">
+                  {line}
+                </li>
+              ))}
+            </ol>
+            <div className="flex justify-end pt-4 print:pt-3 pr-2 pb-1">
+              <div className="text-center w-80 space-y-0.5 text-[12.6px] print:text-[9.4pt]">
+                <img
+                  src={CHAIRMAN_SIGNATURE_SRC}
+                  alt="Signature of Chairman, North 24 Parganas District Primary School Council"
+                  className="mx-auto h-12 print:h-[12mm] w-auto object-contain mix-blend-multiply -mb-1 select-none pointer-events-none"
+                />
+                <p className="font-bold">Chairman</p>
+                <p className="font-bold leading-snug">North 24 Parganas District Primary School Council</p>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Minimal Reference Footer */}
         <div className="mt-5 print:mt-4 pt-2 border-t border-slate-300 text-[10px] print:text-[7.4pt] text-slate-700 flex flex-wrap items-center justify-between gap-2">
           <span>
             {isAuthorities
-              ? `Submitted to: ${
-                  authoritySelection === 'all'
-                    ? 'Commissioner of School Education, Secretary WBBPE & DI of Schools (PE)'
-                    : selectedAuthorities[0]?.shortLabel || ''
-                }`
+              ? authoritySelection === 'commissioner'
+                ? 'Submitted to: Commissioner of School Education · Copy forwarded to: President WBBPE, Secretary WBBPE & DI (PE)'
+                : `Submitted to: ${
+                    authoritySelection === 'all'
+                      ? 'Commissioner of School Education, Secretary WBBPE & DI of Schools (PE)'
+                      : selectedAuthorities[0]?.shortLabel || ''
+                  }`
               : `Forwarded exclusively to: Sub-Inspector of Schools (S.I./S.), ${
                   isCombinedAll
                     ? `${circleCount} concerned circle${circleCount === 1 ? '' : 's'}`
@@ -531,7 +575,7 @@ export function CircleSiForwardingModal({
   }) => void;
 }) {
   const [recipientMode, setRecipientMode] = useState<ForwardingRecipientMode>('si');
-  const [authoritySelection, setAuthoritySelection] = useState<'all' | 'commissioner' | 'wbbpe' | 'dipe'>('all');
+  const [authoritySelection, setAuthoritySelection] = useState<'all' | 'commissioner' | 'wbbpe' | 'dipe'>('commissioner');
   const [includeAbsentList, setIncludeAbsentList] = useState<boolean>(true);
   const [selectedCircleKey, setSelectedCircleKey] = useState<string>(ALL_CIRCLES_KEY);
   const [sortOrder, setSortOrder] = useState<'circle' | 'sl'>('circle');
@@ -554,10 +598,20 @@ export function CircleSiForwardingModal({
 
   const switchRecipientMode = (next: ForwardingRecipientMode) => {
     setRecipientMode(next);
-    if (next === 'authorities' && subjectLine === DEFAULT_SI_SUBJECT) {
-      setSubjectLine(DEFAULT_AUTHORITIES_SUBJECT);
-    } else if (next === 'si' && subjectLine === DEFAULT_AUTHORITIES_SUBJECT) {
-      setSubjectLine(DEFAULT_SI_SUBJECT);
+    if (next === 'authorities') {
+      if (subjectLine === DEFAULT_SI_SUBJECT) {
+        setSubjectLine(DEFAULT_AUTHORITIES_SUBJECT);
+      }
+      if (!memoSuffix.trim() && authoritySelection === 'commissioner') {
+        setMemoSuffix(DEFAULT_COMMISSIONER_MEMO);
+      }
+    } else if (next === 'si') {
+      if (subjectLine === DEFAULT_AUTHORITIES_SUBJECT) {
+        setSubjectLine(DEFAULT_SI_SUBJECT);
+      }
+      if (memoSuffix.trim() === DEFAULT_COMMISSIONER_MEMO) {
+        setMemoSuffix('');
+      }
     }
   };
 
@@ -649,9 +703,11 @@ export function CircleSiForwardingModal({
     try {
       onPrinted?.({
         circleLabel: isAuthorities
-          ? authoritySelection === 'all'
-            ? 'Commissioner, Secretary WBBPE & DI (PE)'
-            : HIGHER_AUTHORITIES.find((a) => a.id === authoritySelection)?.shortLabel || 'Higher Authority'
+          ? authoritySelection === 'commissioner'
+            ? 'Commissioner (Copy fwd: President WBBPE, Secretary WBBPE & DI PE)'
+            : authoritySelection === 'all'
+              ? 'Commissioner, Secretary WBBPE & DI (PE)'
+              : HIGHER_AUTHORITIES.find((a) => a.id === authoritySelection)?.shortLabel || 'Higher Authority'
           : isCombinedAll
             ? `Single Combined Letter (${concernedCircleNames.length} Circles)`
             : activeGroup?.label || '',
@@ -844,18 +900,20 @@ export function CircleSiForwardingModal({
                         </label>
                         <select
                           value={authoritySelection}
-                          onChange={(e) =>
-                            setAuthoritySelection(
-                              e.target.value as 'all' | 'commissioner' | 'wbbpe' | 'dipe'
-                            )
-                          }
+                          onChange={(e) => {
+                            const nextAuth = e.target.value as 'all' | 'commissioner' | 'wbbpe' | 'dipe';
+                            setAuthoritySelection(nextAuth);
+                            if (nextAuth === 'commissioner' && !memoSuffix.trim()) {
+                              setMemoSuffix(DEFAULT_COMMISSIONER_MEMO);
+                            }
+                          }}
                           className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
                         >
+                          <option value="commissioner">
+                            To Commissioner (Copy fwd: President, Secretary WBBPE &amp; DI PE)
+                          </option>
                           <option value="all">
                             All 3 Authorities (Commissioner, Secretary WBBPE &amp; DI PE)
-                          </option>
-                          <option value="commissioner">
-                            Commissioner of School Education Only
                           </option>
                           <option value="wbbpe">
                             Secretary, West Bengal Board of Primary Education Only

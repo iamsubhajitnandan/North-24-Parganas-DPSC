@@ -249,7 +249,7 @@ export function HomePage({
       title: "Appointment with Hon'ble Chairman",
       titleBn: 'সভাপতির সাথে সাক্ষাতের আবেদন',
       desc: isAppointmentEnabled
-        ? 'Book a formal meeting slot with the Hon’ble Chairman at Sikshabhaban, Barasat and track confirmation status using your Reference ID.'
+        ? 'Book a formal meeting slot with the Hon’ble Chairman at N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124 and track confirmation status using your Reference ID.'
         : 'Online booking is currently closed. Existing applicants may still track their meeting confirmation status using their Reference ID.',
       meta: !isAppointmentEnabled
         ? 'Currently Closed · Track Status Only'
@@ -286,7 +286,7 @@ export function HomePage({
       id: 'grievance',
       title: 'Online Grievance Redressal Form',
       titleBn: 'অনলাইন অভিযোগ নিষ্পত্তি ফর্ম',
-      desc: 'Register service, salary, transfer, or school infrastructure grievances directly with DPSC Sikshabhaban and receive an instant tracking ID.',
+      desc: 'Register service, salary, transfer, or school infrastructure grievances directly with DPSC Barasat (N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124) and receive an instant tracking ID.',
       meta: grievances.length > 0 ? `${grievances.length} Submitted · Live Tracking` : 'Instant Tracking ID · 15-Day SLA',
       icon: MessageSquareWarning,
     },
@@ -396,8 +396,8 @@ export function HomePage({
           ) : (
             <p className="text-xs sm:text-sm text-slate-700 hc:text-zinc-200 truncate">
               {lang === 'en'
-                ? 'Office of the North 24 Parganas District Primary School Council · Sikshabhaban, 97/97A K.N.C. Road, Barasat, Kolkata – 700124'
-                : 'উত্তর ২৪ পরগনা জেলা প্রাথমিক বিদ্যালয় সংসদ · শিক্ষাভবন, ৯৭/৯৭এ কে.এন.সি. রোড, বারাসাত, কলকাতা – ৭০০১২৪'}
+                ? 'Office of the North 24 Parganas District Primary School Council · N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124'
+                : 'উত্তর ২৪ পরগনা জেলা প্রাথমিক বিদ্যালয় সংসদ · এন/৭, কে.কে. মিত্র রোড, চাঁপাডালি, বনমালীপুর, বারাসাত, কলকাতা, পশ্চিমবঙ্গ ৭০০১২৪'}
             </p>
           )}
         </div>
@@ -411,7 +411,7 @@ export function HomePage({
           ) : (
             <img
               src={dpscPortalHeroImg}
-              alt="District Primary School Council (DPSC), North 24 Parganas Sikshabhaban campus in Barasat"
+              alt="District Primary School Council (DPSC), North 24 Parganas office at N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124"
               onError={() => setHeroErr(true)}
               className="absolute inset-0 w-full h-full object-cover object-center"
             />
@@ -793,7 +793,7 @@ export function HomePage({
               </h3>
               <p className="text-sm text-slate-600 hc:text-zinc-300 max-w-md mx-auto">
                 {dpscNotices.length === 0
-                  ? 'Official notices, circulars, and PDF documents issued from Sikshabhaban, Barasat will appear here immediately.'
+                  ? 'Official notices, circulars, and PDF documents issued from N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124 will appear here immediately.'
                   : 'Try resetting your search query or switching to All categories.'}
               </p>
             </div>

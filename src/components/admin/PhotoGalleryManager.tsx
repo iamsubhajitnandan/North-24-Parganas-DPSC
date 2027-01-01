@@ -101,7 +101,7 @@ export function PhotoGalleryManager({
   const [driveUrl, setDriveUrl] = useState('');
   const [title, setTitle] = useState('');
   const [titleBn, setTitleBn] = useState('');
-  const [location, setLocation] = useState('Sikshabhaban, Barasat');
+  const [location, setLocation] = useState('N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [caption, setCaption] = useState('');
   const [displayOrder, setDisplayOrder] = useState('1');
@@ -118,7 +118,7 @@ export function PhotoGalleryManager({
     setDriveUrl('');
     setTitle('');
     setTitleBn('');
-    setLocation('Sikshabhaban, Barasat');
+    setLocation('N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124');
     setDate(new Date().toISOString().slice(0, 10));
     setCaption('');
     setDisplayOrder(String(photos.length + 1));

@@ -156,8 +156,8 @@ export function NoticePreviewModal() {
           ) : (
             <p className="text-sm text-slate-600 hc:text-zinc-300">
               {lang === 'en'
-                ? 'Official notice issued by the Office of the District Primary School Council, North 24 Parganas, Sikshabhaban, Barasat.'
-                : 'শিক্ষাভবন, বারাসাত থেকে উত্তর ২৪ পরগনা জেলা প্রাথমিক বিদ্যালয় সংসদ কর্তৃক প্রকাশিত সরকারি বিজ্ঞপ্তি।'}
+                ? 'Official notice issued by the Office of the District Primary School Council, North 24 Parganas, N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124.'
+                : 'এন/৭, কে.কে. মিত্র রোড, চাঁপাডালি, বনমালীপুর, বারাসাত, কলকাতা, পশ্চিমবঙ্গ ৭০০১২৪ থেকে উত্তর ২৪ পরগনা জেলা প্রাথমিক বিদ্যালয় সংসদ কর্তৃক প্রকাশিত সরকারি বিজ্ঞপ্তি।'}
             </p>
           )}
 
@@ -555,7 +555,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                         <div className="text-sm text-emerald-950">
                           <p className="font-bold">Appointment Request Submitted — {lastApt.refId}</p>
                           <p className="text-xs text-emerald-800 mt-0.5">
-                            Chamber: Sikshabhaban, Barasat · Keep this Reference ID for status verification.
+                            Chamber: N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124 · Keep this Reference ID for status verification.
                           </p>
                         </div>
                       </div>
@@ -573,7 +573,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                               `Preferred Date : ${lastApt.preferredDate || 'To be allotted'}`,
                               `Purpose        : ${lastApt.purpose}`,
                               `Status         : ${lastApt.status}`,
-                              `Venue          : Chamber of Hon'ble Chairman, Sikshabhaban, Barasat`,
+                              `Venue          : Chamber of Hon'ble Chairman, N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124`,
                             ],
                             `${lastApt.refId}.txt`
                           )
@@ -907,7 +907,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                   <ul className="space-y-2 list-disc pl-5">
                     <li>Retiring teachers are advised to initiate <strong>e-Pension</strong> bundles at least 12 months prior to superannuation.</li>
                     <li>Keep original Service Book, ROPA 1998/2009/2019 option sheets, nominee declarations, and LPC verified by the SI of Schools.</li>
-                    <li><strong>Dedicated Helpdesk:</strong> Tuesdays &amp; Thursdays, 11:30 AM – 4:00 PM at Room No. 108, Sikshabhaban, Barasat.</li>
+                    <li><strong>Dedicated Helpdesk:</strong> Tuesdays &amp; Thursdays, 11:30 AM – 4:00 PM at Room No. 108, N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124.</li>
                   </ul>
                 </div>
               )}

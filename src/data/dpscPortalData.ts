@@ -241,37 +241,39 @@ export const MDM_WEEKLY_MENU = [
   { day: 'Saturday', menu: 'Steamed Rice, Cholar Dal / Mixed Curry & Seasonal Fruit (as per grant)' },
 ];
 
+export const DPSC_OFFICE_ADDRESS =
+  'N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124';
+
 export const RTI_OFFICERS: RtiOfficerInfo[] = [
   {
     role: 'First Appellate Authority (FAA)',
     designation: 'Chairman, North 24 Parganas DPSC',
-    room: 'Room No. 201, Sikshabhaban, 97/97A K.N.C. Road, Barasat – 700124',
+    room: `Room No. 201, ${DPSC_OFFICE_ADDRESS}`,
     phone: '033-2552-3194',
   },
   {
     role: 'State Public Information Officer (SPIO)',
     designation: 'Secretary, North 24 Parganas DPSC',
-    room: 'Room No. 104, Sikshabhaban, Barasat – 700124',
+    room: `Room No. 104, ${DPSC_OFFICE_ADDRESS}`,
     phone: '033-2552-3195',
   },
   {
     role: 'Assistant Public Information Officer (APIO)',
     designation: 'Head Assistant (Establishment), N24P DPSC',
-    room: 'Room No. 102, RTI Counter, Sikshabhaban, Barasat – 700124',
+    room: `Room No. 102, RTI Counter, ${DPSC_OFFICE_ADDRESS}`,
     phone: '033-2552-3195 (Ext. 12)',
   },
 ];
 
 export const DEFAULT_PORTAL_DETAILS: PortalDetailsConfig = {
-  officeAddress:
-    'Sikshabhaban, 97/97A, K.N.C. Road, Barasat, Kolkata – 700124, North 24 Parganas, West Bengal',
+  officeAddress: DPSC_OFFICE_ADDRESS,
   officeHours:
     'Office Hours: Monday – Friday, 10:30 AM to 5:30 PM (Closed on Saturdays, Sundays & WB Govt. Holidays)',
   helplinePhone: '033-2552-3194 / 3195',
   officialEmail: 'dpscn24pgs@wb.gov.in',
   helpdeskNote:
-    'Pension & GPF Helpdesk: Tuesdays & Thursdays, 11:30 AM – 4:00 PM at Room No. 108, Sikshabhaban.',
-  visitingHours: 'Mon–Fri, 12:30 PM – 4:00 PM at Sikshabhaban, Barasat.',
+    `Pension & GPF Helpdesk: Tuesdays & Thursdays, 11:30 AM – 4:00 PM at Room No. 108, ${DPSC_OFFICE_ADDRESS}.`,
+  visitingHours: `Mon–Fri, 12:30 PM – 4:00 PM at ${DPSC_OFFICE_ADDRESS}.`,
   totalSchools: '3,642',
   totalTeachers: '14,890+',
   totalStudents: '4,18,500+',
@@ -341,7 +343,7 @@ export const PORTAL_TEXT = {
     },
     noticeBoardTitle: 'Official Notice & Circular Board',
     noticeBoardSub:
-      'Authentic district orders, memos, transfer notifications, and statutory circulars issued from Sikshabhaban, Barasat.',
+      'Authentic district orders, memos, transfer notifications, and statutory circulars issued from N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124.',
     noticeSearchPlaceholder: 'Filter by Memo No., subject, or keyword...',
     viewPdf: 'View / Download PDF',
     leadershipTitle: 'Council Leadership & Institutional Overview',
@@ -349,7 +351,7 @@ export const PORTAL_TEXT = {
       'Guided by statutory accountability and dedicated to strengthening foundational education in every block and municipality of North 24 Parganas.',
     aboutTitle: 'About North 24 Parganas DPSC',
     aboutBody1:
-      'Constituted under the West Bengal Primary Education Act, 1973, the North 24 Parganas District Primary School Council (headquartered at Sikshabhaban, Barasat) oversees primary education administration across four sub-divisions: Barasat, Barrackpore, Basirhat, and Bongaon.',
+      'Constituted under the West Bengal Primary Education Act, 1973, the North 24 Parganas District Primary School Council (headquartered at N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124) oversees primary education administration across four sub-divisions: Barasat, Barrackpore, Basirhat, and Bongaon.',
     aboutBody2:
       'Working in close coordination with the Department of School Education, West Bengal Board of Primary Education (WBBPE), and 57 Circle Level Resource Centres (CLRCs), the Council manages school recognition, teacher establishment, service welfare, pension sanction, textbook distribution, and PM POSHAN monitoring.',
     servicesTitle: 'Official Services & Public Works',
@@ -425,7 +427,7 @@ export const PORTAL_TEXT = {
     },
     noticeBoardTitle: 'সরকারি বিজ্ঞপ্তি ও সার্কুলার বোর্ড',
     noticeBoardSub:
-      'শিক্ষাভবন, বারাসাত থেকে প্রকাশিত প্রামাণ্য জেলা নির্দেশ, মেমো, বদলি বিজ্ঞপ্তি ও সার্কুলার।',
+      'এন/৭, কে.কে. মিত্র রোড, চাঁপাডালি, বনমালীপুর, বারাসাত, কলকাতা, পশ্চিমবঙ্গ ৭০০১২৪ থেকে প্রকাশিত প্রামাণ্য জেলা নির্দেশ, মেমো, বদলি বিজ্ঞপ্তি ও সার্কুলার।',
     noticeSearchPlaceholder: 'মেমো নম্বর, বিষয় বা কীওয়ার্ড দিয়ে খুঁজুন...',
     viewPdf: 'পিডিএফ দেখুন / ডাউনলোড',
     leadershipTitle: 'সংসদ নেতৃত্ব ও প্রাতিষ্ঠানিক পরিচিতি',
@@ -433,7 +435,7 @@ export const PORTAL_TEXT = {
       'উত্তর ২৪ পরগনার প্রতিটি ব্লক ও পুরসভায় প্রাথমিক শিক্ষার বুনিয়াদ সুদৃঢ় করতে স্বচ্ছ ও দায়িত্বশীল প্রশাসন।',
     aboutTitle: 'উত্তর ২৪ পরগনা জেলা প্রাথমিক বিদ্যালয় সংসদ সম্পর্কে',
     aboutBody1:
-      'পশ্চিমবঙ্গ প্রাথমিক শিক্ষা আইন, ১৯৭৩ অনুসারে গঠিত উত্তর ২৪ পরগনা জেলা প্রাথমিক বিদ্যালয় সংসদ (সদর দপ্তর: শিক্ষাভবন, বারাসাত) জেলার ৪টি মহকুমা—বারাসাত, ব্যারাকপুর, বসিরহাট ও বনগাঁ-তে প্রাথমিক শিক্ষা প্রশাসন পরিচালনা করে।',
+      'পশ্চিমবঙ্গ প্রাথমিক শিক্ষা আইন, ১৯৭৩ অনুসারে গঠিত উত্তর ২৪ পরগনা জেলা প্রাথমিক বিদ্যালয় সংসদ (সদর দপ্তর: এন/৭, কে.কে. মিত্র রোড, চাঁপাডালি, বনমালীপুর, বারাসাত, কলকাতা, পশ্চিমবঙ্গ ৭০০১২৪) জেলার ৪টি মহকুমা—বারাসাত, ব্যারাকপুর, বসিরহাট ও বনগাঁ-তে প্রাথমিক শিক্ষা প্রশাসন পরিচালনা করে।',
     aboutBody2:
       'বিদ্যালয় শিক্ষা বিভাগ, পশ্চিমবঙ্গ প্রাথমিক শিক্ষা পর্ষদ (WBBPE) এবং ৫৭টি চক্রের (CLRC) সমন্বয়ে বিদ্যালয় অনুমোদন, শিক্ষক নিয়োগ ও বদলি, বেতন-পেনশন নিষ্পত্তি, পাঠ্যপুস্তক বিতরণ এবং পিএম পোষণ তদারকি করা হয়।',
     servicesTitle: 'সরকারি পরিষেবা ও জনকল্যাণমূলক কাজ',
@@ -454,7 +456,7 @@ export function downloadPrescribedFormText(form: PrescribedForm): void {
   const lines = [
     '================================================================',
     '  NORTH 24 PARGANAS DISTRICT PRIMARY SCHOOL COUNCIL (DPSC)',
-    '  Sikshabhaban, 97/97A K.N.C. Road, Barasat, Kolkata - 700124',
+    '  N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124',
     '  Department of School Education, Government of West Bengal',
     '================================================================',
     '',

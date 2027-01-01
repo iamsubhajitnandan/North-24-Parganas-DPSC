@@ -540,19 +540,26 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       (snap) => {
         if (snap.exists()) {
           const raw = snap.data() as Partial<PortalDetailsConfig>;
+          const replaceLegacyAddr = (val?: string) =>
+            (val || '')
+              .replace(/Sikshabhaban,\s*97\/97A,?\s*K\.?N\.?C\.?\s*Road,\s*Barasat,\s*Kolkata\s*[–-]\s*700124,\s*North 24 Parganas,\s*West Bengal/gi, DEFAULT_PORTAL_DETAILS.officeAddress)
+              .replace(/Sikshabhaban,\s*97\/97A,?\s*K\.?N\.?C\.?\s*Road,\s*Barasat\s*[–-]\s*700124/gi, DEFAULT_PORTAL_DETAILS.officeAddress)
+              .replace(/Sikshabhaban,\s*Barasat\s*[–-]\s*700124/gi, DEFAULT_PORTAL_DETAILS.officeAddress)
+              .replace(/Sikshabhaban,\s*Barasat/gi, DEFAULT_PORTAL_DETAILS.officeAddress)
+              .replace(/Sikshabhaban/gi, DEFAULT_PORTAL_DETAILS.officeAddress);
           setPortalDetails({
-            officeAddress: raw.officeAddress || DEFAULT_PORTAL_DETAILS.officeAddress,
+            officeAddress: replaceLegacyAddr(raw.officeAddress) || DEFAULT_PORTAL_DETAILS.officeAddress,
             officeHours: raw.officeHours || DEFAULT_PORTAL_DETAILS.officeHours,
             helplinePhone: raw.helplinePhone || DEFAULT_PORTAL_DETAILS.helplinePhone,
             officialEmail: raw.officialEmail || DEFAULT_PORTAL_DETAILS.officialEmail,
-            helpdeskNote: raw.helpdeskNote || DEFAULT_PORTAL_DETAILS.helpdeskNote,
-            visitingHours: raw.visitingHours || DEFAULT_PORTAL_DETAILS.visitingHours,
+            helpdeskNote: replaceLegacyAddr(raw.helpdeskNote) || DEFAULT_PORTAL_DETAILS.helpdeskNote,
+            visitingHours: replaceLegacyAddr(raw.visitingHours) || DEFAULT_PORTAL_DETAILS.visitingHours,
             totalSchools: raw.totalSchools || DEFAULT_PORTAL_DETAILS.totalSchools,
             totalTeachers: raw.totalTeachers || DEFAULT_PORTAL_DETAILS.totalTeachers,
             totalStudents: raw.totalStudents || DEFAULT_PORTAL_DETAILS.totalStudents,
             rtiOfficers:
               Array.isArray(raw.rtiOfficers) && raw.rtiOfficers.length > 0
-                ? raw.rtiOfficers
+                ? raw.rtiOfficers.map((o) => ({ ...o, room: replaceLegacyAddr(o.room) }))
                 : DEFAULT_PORTAL_DETAILS.rtiOfficers,
             chairmanAppointmentEnabled: raw.chairmanAppointmentEnabled !== false,
             updatedBy: raw.updatedBy,

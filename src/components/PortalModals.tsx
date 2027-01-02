@@ -226,6 +226,7 @@ function downloadSlipText(title: string, lines: string[], filename: string) {
 export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void }) {
   const { portalDetails, galleryPhotos } = useFirebase();
   const isAppointmentEnabled = portalDetails.chairmanAppointmentEnabled !== false;
+  const isGrievanceEnabled = portalDetails.grievanceEnabled !== false;
   const displayGallery: GalleryItem[] = useMemo(() => {
     if (galleryPhotos.length > 0) {
       return galleryPhotos.map((p) => ({
@@ -324,7 +325,10 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
     if (activeServiceModal === 'appointment' && !isAppointmentEnabled) {
       setAptTab('track');
     }
-  }, [activeServiceModal, isAppointmentEnabled]);
+    if (activeServiceModal === 'grievance' && !isGrievanceEnabled) {
+      setGrvTab('track');
+    }
+  }, [activeServiceModal, isAppointmentEnabled, isGrievanceEnabled]);
 
   useEffect(() => {
     if (lightboxIdx !== null && lightboxIdx >= displayGallery.length) {
@@ -410,6 +414,14 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
 
   const handleSubmitGrievance = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isGrievanceEnabled) {
+      onNotify(
+        lang === 'en'
+          ? 'Online grievance submission is currently disabled by the administration.'
+          : 'প্রশাসনের নির্দেশে অনলাইন অভিযোগ জমা বর্তমানে বন্ধ রয়েছে।'
+      );
+      return;
+    }
     if (!grvForm.applicantName.trim() || !grvForm.subject.trim() || !grvForm.phone.trim() || grvSaving) return;
     setGrvSaving(true);
     try {
@@ -977,6 +989,33 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
               </div>
 
               {grvTab === 'lodge' ? (
+                !isGrievanceEnabled ? (
+                  <div className="bg-amber-50 border border-amber-300 rounded-lg p-6 text-center space-y-3">
+                    <div className="size-10 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
+                      <AlertCircle className="size-5" />
+                    </div>
+                    <h3 className="font-serif text-lg font-bold text-[#1E293B]">
+                      {lang === 'en'
+                        ? 'Online Grievance Submissions Temporarily Closed'
+                        : 'অনলাইন অভিযোগ জমা সাময়িকভাবে বন্ধ রয়েছে'}
+                    </h3>
+                    <p className="text-sm text-slate-700 max-w-lg mx-auto leading-relaxed">
+                      {lang === 'en'
+                        ? 'New grievance submissions are currently disabled by the DPSC Administration. Applicants who have already submitted a grievance can still check their live status and read official replies using their Tracking ID.'
+                        : 'ডিপিএসসি প্রশাসনের নির্দেশে নতুন অনলাইন অভিযোগ জমা বর্তমানে বন্ধ আছে। যাঁরা আগে অভিযোগ জানিয়েছেন তাঁরা ট্র্যাকিং আইডি দিয়ে স্ট্যাটাস ও সরকারি উত্তর দেখতে পারবেন।'}
+                    </p>
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setGrvTab('track')}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#1E293B] hover:bg-[#E65100] text-white text-xs sm:text-sm font-semibold cursor-pointer"
+                      >
+                        <Search className="size-4" />
+                        {lang === 'en' ? 'Track Existing Grievance' : 'পূর্ববর্তী অভিযোগের স্ট্যাটাস দেখুন'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
                 <div className="space-y-4">
                   {lastGrv && (
                     <div className="bg-emerald-50 border border-emerald-300 rounded-lg p-4 flex items-start gap-2.5">
@@ -984,7 +1023,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                       <div className="text-sm text-emerald-950">
                         <p className="font-bold">Grievance Registered — {lastGrv.trackingId}</p>
                         <p className="text-xs text-emerald-800 mt-0.5">
-                          Target Disposal SLA: 15 working days. Keep this tracking ID to check updates.
+                          Target Disposal SLA: 15 working days. Keep this tracking ID to check updates and official replies.
                         </p>
                       </div>
                     </div>
@@ -996,6 +1035,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                       <input
                         type="text"
                         required
+                        maxLength={120}
                         value={grvForm.applicantName}
                         onChange={(e) => setGrvForm({ ...grvForm, applicantName: e.target.value })}
                         className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm focus:border-[#E65100] focus:outline-none"
@@ -1006,8 +1046,20 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                       <input
                         type="tel"
                         required
+                        maxLength={24}
                         value={grvForm.phone}
                         onChange={(e) => setGrvForm({ ...grvForm, phone: e.target.value })}
+                        className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm focus:border-[#E65100] focus:outline-none"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-700">Email Address (optional, for reply)</label>
+                      <input
+                        type="email"
+                        maxLength={160}
+                        value={grvForm.email}
+                        onChange={(e) => setGrvForm({ ...grvForm, email: e.target.value })}
+                        placeholder="you@example.com"
                         className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm focus:border-[#E65100] focus:outline-none"
                       />
                     </div>
@@ -1028,7 +1080,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                         ))}
                       </select>
                     </div>
-                    <div className="space-y-1">
+                    <div className="sm:col-span-2 space-y-1">
                       <label className="text-xs font-semibold text-slate-700">Category</label>
                       <select
                         value={grvForm.category}
@@ -1048,6 +1100,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                       <input
                         type="text"
                         required
+                        maxLength={200}
                         value={grvForm.subject}
                         onChange={(e) => setGrvForm({ ...grvForm, subject: e.target.value })}
                         className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm focus:border-[#E65100] focus:outline-none"
@@ -1058,6 +1111,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                       <label className="text-xs font-semibold text-slate-700">Detailed Description</label>
                       <textarea
                         rows={3}
+                        maxLength={1200}
                         value={grvForm.description}
                         onChange={(e) => setGrvForm({ ...grvForm, description: e.target.value })}
                         className="w-full px-3 py-2 rounded-md border border-slate-300 text-sm focus:border-[#E65100] focus:outline-none"
@@ -1075,6 +1129,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                     </div>
                   </form>
                 </div>
+                )
               ) : (
                 <div className="space-y-4">
                   <div className="flex flex-col sm:flex-row gap-2">
@@ -1103,17 +1158,40 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
 
                   {grvLookupResult !== undefined && (
                     grvLookupResult ? (
-                      <div className="bg-emerald-50 border border-emerald-300 rounded-lg p-4 space-y-1">
+                      <div className="bg-emerald-50 border border-emerald-300 rounded-lg p-4 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-mono text-xs font-bold text-[#BF360C]">{grvLookupResult.trackingId}</span>
-                          <span className="text-xs font-bold text-emerald-800">{grvLookupResult.status}</span>
+                          <span
+                            className={`text-xs font-bold ${
+                              grvLookupResult.status === 'Resolved'
+                                ? 'text-emerald-800'
+                                : grvLookupResult.status === 'Action Taken'
+                                  ? 'text-blue-800'
+                                  : grvLookupResult.status === 'Closed'
+                                    ? 'text-slate-700'
+                                    : 'text-amber-800'
+                            }`}
+                          >
+                            {grvLookupResult.status}
+                          </span>
                         </div>
                         <p className="text-xs text-slate-600">
                           {grvLookupResult.category} · {grvLookupResult.subDivision}
                           {grvLookupResult.circle ? ` · ${grvLookupResult.circle}` : ''} · Submitted {formatNiceDate(grvLookupResult.submittedAt)}
                         </p>
-                        {grvLookupResult.adminRemarks && (
-                          <p className="text-xs text-slate-800 pt-1">{grvLookupResult.adminRemarks}</p>
+                        {grvLookupResult.adminRemarks ? (
+                          <div className="rounded-md bg-white border border-emerald-200 p-3 space-y-1">
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800">
+                              Official Reply / Action Taken
+                            </p>
+                            <p className="text-xs sm:text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
+                              {grvLookupResult.adminRemarks}
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-600 italic">
+                            No official reply recorded yet. Please check back later.
+                          </p>
                         )}
                       </div>
                     ) : (
@@ -1125,7 +1203,7 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
 
                   {matchedGrievances.length === 0 ? (
                     <p className="text-sm text-slate-600 text-center py-8 bg-white border border-amber-200 rounded-lg">
-                      Enter your Tracking ID above to check live grievance status from any device.
+                      Enter your Tracking ID above to check live grievance status and official replies from any device.
                     </p>
                   ) : (
                     <div className="space-y-3">
@@ -1133,7 +1211,24 @@ export function ServiceModalHub({ onNotify }: { onNotify: (msg: string) => void 
                         <div key={g.id} className="bg-white border border-amber-200 rounded-lg p-4 space-y-1.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-mono text-xs font-bold text-[#BF360C]">{g.trackingId}</span>
-                            <span className="text-xs font-semibold text-emerald-700">{g.status}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setGrvTrackQuery(g.trackingId);
+                                void (async () => {
+                                  setGrvLookupBusy(true);
+                                  try {
+                                    const res = await lookupGrievanceStatus(g.trackingId);
+                                    setGrvLookupResult(res);
+                                  } finally {
+                                    setGrvLookupBusy(false);
+                                  }
+                                })();
+                              }}
+                              className="text-xs font-semibold text-[#E65100] hover:underline cursor-pointer"
+                            >
+                              Check Live Reply
+                            </button>
                           </div>
                           <p className="text-sm font-bold text-[#1E293B]">{g.subject}</p>
                           <p className="text-xs text-slate-600">

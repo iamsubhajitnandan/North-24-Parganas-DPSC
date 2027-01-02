@@ -3428,7 +3428,9 @@ export function AdminConsolePage({
   if (activeAdminSection === 'menu') {
     const pendingJudgeAlerts = judgeSubmissions.filter((s) => s.status === 'pending');
     const pendingAppointments = adminAppointments.filter((a) => a.status === 'Pending Review').length;
-    const openGrievances = adminGrievances.filter((g) => g.status !== 'Resolved').length;
+    const openGrievances = adminGrievances.filter(
+      (g) => g.status !== 'Resolved' && g.status !== 'Closed'
+    ).length;
     const activeNoticesCount = adminDpscNotices.filter((n) => n.isActive).length;
     const activeDignitariesCount = homeDignitaries.filter((d) => d.active).length;
 
@@ -3479,9 +3481,14 @@ export function AdminConsolePage({
         icon: MessageSquareWarning,
         eyebrow: 'Public Redressal Desk',
         title: 'Online Grievances',
-        desc: 'View citizen & teacher complaints, update verification or resolution status, and publish action remarks.',
+        desc: 'Enable or disable public submissions, take action, and reply to citizen & teacher grievances.',
         meta: `${adminGrievances.length} Total Submission(s)`,
-        badge: openGrievances > 0 ? `${openGrievances} Open` : '',
+        badge:
+          portalDetails.grievanceEnabled === false
+            ? 'Grievance Disabled'
+            : openGrievances > 0
+              ? `${openGrievances} Open`
+              : '',
       },
       {
         id: 'dignitaries' as const,
@@ -3779,6 +3786,8 @@ export function AdminConsolePage({
         {activeAdminSection === 'grievances' && (
           <GrievancesManager
             grievances={adminGrievances}
+            portalDetails={portalDetails}
+            actorUid={user?.uid || adminActorLabel}
             onShowToast={(msg) => showToast(msg)}
             onLogAction={(actionType, title, details) => logAdminAction(actionType, title, details)}
           />

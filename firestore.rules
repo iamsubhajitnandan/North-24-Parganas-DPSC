@@ -1841,9 +1841,10 @@ service cloud.firestore {
           'officeAddress', 'officeHours', 'helplinePhone', 'officialEmail',
           'helpdeskNote', 'visitingHours', 'totalSchools', 'totalTeachers',
           'totalStudents', 'rtiOfficers', 'chairmanAppointmentEnabled',
-          'updatedBy', 'updatedAt'
+          'grievanceEnabled', 'updatedBy', 'updatedAt'
         ])
         && (!('chairmanAppointmentEnabled' in data) || data.chairmanAppointmentEnabled is bool)
+        && (!('grievanceEnabled' in data) || data.grievanceEnabled is bool)
         && data.officeAddress is string && data.officeAddress.size() >= 5 && data.officeAddress.size() <= 300
         && data.officeHours is string && data.officeHours.size() <= 240
         && data.helplinePhone is string && data.helplinePhone.size() <= 80
@@ -2175,8 +2176,8 @@ service cloud.firestore {
         && data.category is string && data.category.size() >= 2 && data.category.size() <= 100
         && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 200
         && data.description is string && data.description.size() <= 1200
-        && data.status in ['Registered & Forwarded', 'Under Verification', 'Resolved']
-        && data.adminRemarks is string && data.adminRemarks.size() <= 500
+        && data.status in ['Registered & Forwarded', 'Under Verification', 'Action Taken', 'Resolved', 'Closed']
+        && data.adminRemarks is string && data.adminRemarks.size() <= 1000
         && data.submittedAt is string && data.submittedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
@@ -2193,19 +2194,26 @@ service cloud.firestore {
         ])
         && data.trackingId == trackingId
         && data.trackingId is string && data.trackingId.size() >= 10 && data.trackingId.size() <= 32 && data.trackingId.matches('^N24P-GRV-[0-9]{4}-[0-9]{3,6}$')
-        && data.status in ['Registered & Forwarded', 'Under Verification', 'Resolved']
+        && data.status in ['Registered & Forwarded', 'Under Verification', 'Action Taken', 'Resolved', 'Closed']
         && data.category is string && data.category.size() <= 100
         && data.subDivision is string && data.subDivision.size() <= 60
         && data.circle is string && data.circle.size() <= 100
-        && data.adminRemarks is string && data.adminRemarks.size() <= 500
+        && data.adminRemarks is string && data.adminRemarks.size() <= 1000
         && data.submittedAt is string && data.submittedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.updatedAt == request.time;
+    }
+
+    function isGrievanceEnabled() {
+      return !exists(/databases/$(database)/documents/settings/portal_details)
+        || !('grievanceEnabled' in get(/databases/$(database)/documents/settings/portal_details).data)
+        || get(/databases/$(database)/documents/settings/portal_details).data.grievanceEnabled == true;
     }
 
     match /dpscGrievances/{trackingId} {
       allow get: if isValidId(trackingId) && isAdminOrSi();
       allow list: if isAdminOrSi();
       allow create: if isValidId(trackingId)
+        && isGrievanceEnabled()
         && isValidDpscGrievance(incoming(), trackingId)
         && incoming().status == 'Registered & Forwarded'
         && incoming().adminRemarks == ''

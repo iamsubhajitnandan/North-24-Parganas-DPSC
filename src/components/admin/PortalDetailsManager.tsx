@@ -48,6 +48,9 @@ export function PortalDetailsManager({
   const [chairmanAppointmentEnabled, setChairmanAppointmentEnabled] = useState<boolean>(
     portalDetails.chairmanAppointmentEnabled !== false
   );
+  const [grievanceEnabled, setGrievanceEnabled] = useState<boolean>(
+    portalDetails.grievanceEnabled !== false
+  );
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -64,6 +67,7 @@ export function PortalDetailsManager({
       portalDetails.rtiOfficers.length > 0 ? portalDetails.rtiOfficers : DEFAULT_PORTAL_DETAILS.rtiOfficers
     );
     setChairmanAppointmentEnabled(portalDetails.chairmanAppointmentEnabled !== false);
+    setGrievanceEnabled(portalDetails.grievanceEnabled !== false);
   }, [portalDetails]);
 
   const handleResetDefaults = () => {
@@ -129,6 +133,7 @@ export function PortalDetailsManager({
         totalStudents: totalStudents.trim().slice(0, 24),
         rtiOfficers: cleanOfficers,
         chairmanAppointmentEnabled,
+        grievanceEnabled,
         updatedBy: actorUid.slice(0, 128),
         updatedAt: serverTimestamp(),
       });
@@ -182,22 +187,40 @@ export function PortalDetailsManager({
         <h3 className="font-display text-base font-bold text-ochre-deep border-b border-line pb-2.5">
           Headquarters Contact &amp; Visiting Hours
         </h3>
-        <label className="flex items-start gap-3 p-3.5 rounded-lg border border-amber-200 bg-amber-50/70 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={chairmanAppointmentEnabled}
-            onChange={(e) => setChairmanAppointmentEnabled(e.target.checked)}
-            className="size-4 accent-saffron mt-0.5 cursor-pointer"
-          />
-          <span className="text-xs">
-            <strong className="text-ochre-deep block">
-              Enable Public Chairman Appointment Option on Website
-            </strong>
-            <span className="text-ink-muted">
-              Uncheck to temporarily close new appointment bookings while keeping status tracking open.
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <label className="flex items-start gap-3 p-3.5 rounded-lg border border-amber-200 bg-amber-50/70 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={chairmanAppointmentEnabled}
+              onChange={(e) => setChairmanAppointmentEnabled(e.target.checked)}
+              className="size-4 accent-saffron mt-0.5 cursor-pointer"
+            />
+            <span className="text-xs">
+              <strong className="text-ochre-deep block">
+                Enable Public Chairman Appointment Option on Website
+              </strong>
+              <span className="text-ink-muted">
+                Uncheck to temporarily close new appointment bookings while keeping status tracking open.
+              </span>
             </span>
-          </span>
-        </label>
+          </label>
+          <label className="flex items-start gap-3 p-3.5 rounded-lg border border-amber-200 bg-amber-50/70 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={grievanceEnabled}
+              onChange={(e) => setGrievanceEnabled(e.target.checked)}
+              className="size-4 accent-saffron mt-0.5 cursor-pointer"
+            />
+            <span className="text-xs">
+              <strong className="text-ochre-deep block">
+                Enable Public Online Grievance Option on Website
+              </strong>
+              <span className="text-ink-muted">
+                Uncheck to temporarily close new grievance submissions while keeping status &amp; reply tracking open.
+              </span>
+            </span>
+          </label>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="md:col-span-2 space-y-1">
             <label className="block text-xs font-bold text-ochre-deep">Headquarters Address *</label>

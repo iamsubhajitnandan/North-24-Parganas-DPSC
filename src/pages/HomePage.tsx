@@ -133,6 +133,7 @@ export function HomePage({
     homeDignitaries,
   } = useFirebase();
   const isAppointmentEnabled = portalDetails.chairmanAppointmentEnabled !== false;
+  const isGrievanceEnabled = portalDetails.grievanceEnabled !== false;
   const {
     lang,
     globalSearch,
@@ -286,8 +287,14 @@ export function HomePage({
       id: 'grievance',
       title: 'Online Grievance Redressal Form',
       titleBn: 'অনলাইন অভিযোগ নিষ্পত্তি ফর্ম',
-      desc: 'Register service, salary, transfer, or school infrastructure grievances directly with DPSC Barasat (N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124) and receive an instant tracking ID.',
-      meta: grievances.length > 0 ? `${grievances.length} Submitted · Live Tracking` : 'Instant Tracking ID · 15-Day SLA',
+      desc: isGrievanceEnabled
+        ? 'Register service, salary, transfer, or school infrastructure grievances directly with DPSC Barasat (N/7, KK Mitra Road, Champadali, Banamalipur, Barasat, Kolkata, West Bengal 700124) and receive an instant tracking ID.'
+        : 'New online grievance submissions are currently closed. Existing applicants may still track status and view official replies using their Tracking ID.',
+      meta: !isGrievanceEnabled
+        ? 'Currently Closed · Track Status Only'
+        : grievances.length > 0
+          ? `${grievances.length} Submitted · Live Tracking`
+          : 'Instant Tracking ID · 15-Day SLA',
       icon: MessageSquareWarning,
     },
     {
@@ -473,7 +480,11 @@ export function HomePage({
         aria-label="Quick Access Services"
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8 relative z-20"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div
+          className={`grid grid-cols-1 sm:grid-cols-2 ${
+            isGrievanceEnabled ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
+          } gap-4`}
+        >
           {[
             {
               id: 'qa-notices',
@@ -492,13 +503,17 @@ export function HomePage({
               icon: Trophy,
               onClick: () => onNavigate('sports-2026'),
             },
-            {
-              id: 'qa-grievance',
-              title: t.quickActions.grievance.title,
-              desc: t.quickActions.grievance.desc,
-              icon: MessageSquareWarning,
-              onClick: () => openServiceModal('grievance'),
-            },
+            ...(isGrievanceEnabled
+              ? [
+                  {
+                    id: 'qa-grievance',
+                    title: t.quickActions.grievance.title,
+                    desc: t.quickActions.grievance.desc,
+                    icon: MessageSquareWarning,
+                    onClick: () => openServiceModal('grievance'),
+                  },
+                ]
+              : []),
             {
               id: 'qa-downloads',
               title: t.quickActions.downloads.title,

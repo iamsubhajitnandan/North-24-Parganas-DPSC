@@ -105,6 +105,7 @@ export function ChairmanAppointmentsManager({
             ? portalDetails.rtiOfficers.slice(0, 10)
             : DEFAULT_PORTAL_DETAILS.rtiOfficers,
         chairmanAppointmentEnabled: nextEnabled,
+        grievanceEnabled: portalDetails.grievanceEnabled !== false,
         updatedBy: (actorUid || 'admin').slice(0, 128),
         updatedAt: serverTimestamp(),
       });

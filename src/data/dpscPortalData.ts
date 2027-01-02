@@ -95,7 +95,7 @@ export interface GrievanceSubmission {
   category: string;
   subject: string;
   description: string;
-  status: 'Registered & Forwarded' | 'Under Verification' | 'Resolved';
+  status: 'Registered & Forwarded' | 'Under Verification' | 'Action Taken' | 'Resolved' | 'Closed';
   adminRemarks?: string;
   submittedAt: string;
   createdAt?: unknown;
@@ -104,7 +104,7 @@ export interface GrievanceSubmission {
 
 export interface GrievanceStatusPublic {
   trackingId: string;
-  status: 'Registered & Forwarded' | 'Under Verification' | 'Resolved';
+  status: 'Registered & Forwarded' | 'Under Verification' | 'Action Taken' | 'Resolved' | 'Closed';
   category: string;
   subDivision: string;
   circle: string;
@@ -163,6 +163,7 @@ export interface PortalDetailsConfig {
   totalStudents: string;
   rtiOfficers: RtiOfficerInfo[];
   chairmanAppointmentEnabled?: boolean;
+  grievanceEnabled?: boolean;
   updatedBy?: string;
   updatedAt?: unknown;
 }
@@ -279,6 +280,7 @@ export const DEFAULT_PORTAL_DETAILS: PortalDetailsConfig = {
   totalStudents: '4,18,500+',
   rtiOfficers: RTI_OFFICERS,
   chairmanAppointmentEnabled: true,
+  grievanceEnabled: true,
 };
 
 export const PORTAL_TEXT = {

@@ -562,6 +562,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
                 ? raw.rtiOfficers.map((o) => ({ ...o, room: replaceLegacyAddr(o.room) }))
                 : DEFAULT_PORTAL_DETAILS.rtiOfficers,
             chairmanAppointmentEnabled: raw.chairmanAppointmentEnabled !== false,
+            grievanceEnabled: raw.grievanceEnabled !== false,
             updatedBy: raw.updatedBy,
             updatedAt: raw.updatedAt,
           });

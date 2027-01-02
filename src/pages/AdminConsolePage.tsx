@@ -3655,6 +3655,36 @@ export function AdminConsolePage({
               <span className="font-bold text-amber-400">Launch →</span>
             </div>
           </a>
+
+          {/* Willing Surplus Teacher Transfer Module */}
+          <a
+            href="/#/admin/transfer"
+            className="group text-left bg-gradient-to-br from-amber-50 via-white to-orange-50 border border-amber-400 hover:border-[#B45309] rounded-2xl p-6 flex flex-col justify-between gap-5 shadow-xs hover:shadow-md transition-all"
+          >
+            <div className="space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="size-11 rounded-xl bg-[#D97706] text-white flex items-center justify-center shrink-0">
+                  <FileSpreadsheet className="size-5" />
+                </div>
+                <ArrowRight className="size-4 text-[#B45309] group-hover:translate-x-0.5 transition-all shrink-0 mt-1" />
+              </div>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#B45309]">
+                  Transfer Portal · Spark-Plan Mode
+                </p>
+                <h2 className="font-display text-lg font-extrabold text-ochre-deep group-hover:text-[#B45309] transition-colors mt-0.5 leading-snug">
+                  Surplus Teacher Transfer
+                </h2>
+                <p className="text-xs text-ink-muted leading-relaxed mt-1.5">
+                  Configure deadlines &amp; custom fields, upload Excel master lists, export applications, and run seniority auto-allotment.
+                </p>
+              </div>
+            </div>
+            <div className="pt-3 border-t border-amber-200 flex items-center justify-between text-xs">
+              <span className="font-mono text-[#92400E]">Portal: /#/transfer</span>
+              <span className="font-bold text-[#B45309]">Open Module →</span>
+            </div>
+          </a>
         </div>
       </div>
     );

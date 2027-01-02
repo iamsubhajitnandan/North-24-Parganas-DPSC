@@ -22,9 +22,12 @@ import { ScheduleResultsPage, type ScheduleTabMode } from './pages/ScheduleResul
 import { Sports2026Page } from './pages/Sports2026Page';
 import { StaffPortalPage } from './pages/StaffPortalPage';
 import { TrackPage } from './pages/TrackPage';
+import { TransferAdminPage } from './pages/TransferAdminPage';
+import { TransferPortalPage } from './pages/TransferPortalPage';
+import { TransferVerifyPage } from './pages/TransferVerifyPage';
 import type { AppRoute, PanchayatId } from './types/sports';
 
-const VALID_ROUTES: AppRoute[] = ['home', 'sports-2026', 'counseling', 'counseling-tv', 'register', 'track', 'schedule', 'guide', 'staff', 'judges', 'reporting', 'verify-coupon', 'verify-certificate', 'coupon-sheet-12x18', 'authorized-login', 'admin'];
+const VALID_ROUTES: AppRoute[] = ['home', 'sports-2026', 'counseling', 'counseling-tv', 'register', 'track', 'schedule', 'guide', 'staff', 'judges', 'reporting', 'verify-coupon', 'verify-certificate', 'coupon-sheet-12x18', 'authorized-login', 'admin', 'transfer', 'verify-transfer', 'admin-transfer'];
 
 function isAdminHashLocation(): { isAdminTrigger: boolean; loginMode: 'admin' | 'si' } {
   if (typeof window === 'undefined') return { isAdminTrigger: false, loginMode: 'admin' };
@@ -51,9 +54,25 @@ function isTvModeFromLocation(): boolean {
   return false;
 }
 
-function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si'; scheduleTab: ScheduleTabMode } {
+function resolveRouteFromLocation(): {
+  route: AppRoute;
+  loginMode: 'admin' | 'si';
+  scheduleTab: ScheduleTabMode;
+  verifyIosmsId?: string;
+} {
   if (typeof window === 'undefined') return { route: 'home', loginMode: 'admin', scheduleTab: 'schedule' };
-  const hashClean = window.location.hash.split('?')[0].replace(/^#\/?/, '').trim().toLowerCase();
+  const rawHash = window.location.hash.split('?')[0].replace(/^#\/?/, '').trim();
+  const hashClean = rawHash.toLowerCase();
+  if (hashClean === 'admin/transfer' || hashClean === 'admin-transfer' || hashClean === 'transfer-admin') {
+    return { route: 'admin-transfer', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
+  if (hashClean.startsWith('verify/')) {
+    const idPart = decodeURIComponent(rawHash.slice('verify/'.length)).split('/')[0].trim();
+    return { route: 'verify-transfer', loginMode: 'admin', scheduleTab: 'schedule', verifyIosmsId: idPart };
+  }
+  if (hashClean === 'transfer' || hashClean === 'surplus-transfer') {
+    return { route: 'transfer', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
   if (hashClean === 'si-login' || hashClean === 'si') {
     return { route: 'admin', loginMode: 'si', scheduleTab: 'schedule' };
   }
@@ -121,7 +140,18 @@ function resolveRouteFromLocation(): { route: AppRoute; loginMode: 'admin' | 'si
   if (VALID_ROUTES.includes(hashClean as AppRoute)) {
     return { route: hashClean as AppRoute, loginMode: 'admin', scheduleTab: 'schedule' };
   }
-  const pathClean = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  const rawPath = window.location.pathname.replace(/^\/+|\/+$/g, '').trim();
+  const pathClean = rawPath.toLowerCase();
+  if (pathClean === 'admin/transfer' || pathClean === 'admin-transfer' || pathClean === 'transfer-admin') {
+    return { route: 'admin-transfer', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
+  if (pathClean.startsWith('verify/')) {
+    const idPart = decodeURIComponent(rawPath.slice('verify/'.length)).split('/')[0].trim();
+    return { route: 'verify-transfer', loginMode: 'admin', scheduleTab: 'schedule', verifyIosmsId: idPart };
+  }
+  if (pathClean === 'transfer' || pathClean === 'surplus-transfer') {
+    return { route: 'transfer', loginMode: 'admin', scheduleTab: 'schedule' };
+  }
   if (pathClean === 'si-login' || pathClean === 'si') {
     return { route: 'admin', loginMode: 'si', scheduleTab: 'schedule' };
   }
@@ -273,6 +303,7 @@ function AppShell() {
     initialAdminTrigger.isAdminTrigger ? 'home' : initialLoc.route,
   ]);
   const [trackRefCode, setTrackRefCode] = useState<string>('');
+  const [verifyIosmsId, setVerifyIosmsId] = useState<string>(() => initialLoc.verifyIosmsId || '');
   const [preselectedPanchayatId, setPreselectedPanchayatId] = useState<PanchayatId | ''>('');
 
   const handleToggleTvMode = useCallback((next?: boolean) => {
@@ -330,6 +361,9 @@ function AppShell() {
       setAdminModalOpen(false);
       const next = resolveRouteFromLocation();
       setActiveRoute(next.route);
+      if (next.route === 'verify-transfer') {
+        setVerifyIosmsId(next.verifyIosmsId || '');
+      }
       if (next.route === 'schedule') {
         setScheduleTab(next.scheduleTab);
         setTvMode(isTvModeFromLocation());
@@ -404,11 +438,17 @@ function AppShell() {
           ? '/'
           : route === 'admin' && loginMode === 'si'
             ? '/#si-login'
-            : route === 'schedule' && nextScheduleTab === 'results'
-              ? '/result'
-              : route === 'schedule' && nextScheduleTab === 'tally'
-                ? '/#tally'
-                : `/#${route}`;
+            : route === 'admin-transfer'
+              ? '/#/admin/transfer'
+              : route === 'transfer'
+                ? '/#/transfer'
+                : route === 'verify-transfer'
+                  ? `/#/verify/${encodeURIComponent(refCode || verifyIosmsId || '')}`
+                  : route === 'schedule' && nextScheduleTab === 'results'
+                    ? '/result'
+                    : route === 'schedule' && nextScheduleTab === 'tally'
+                      ? '/#tally'
+                      : `/#${route}`;
 
       if (
         route !== activeRoute ||
@@ -512,6 +552,14 @@ function AppShell() {
         {activeRoute === 'coupon-sheet-12x18' && <CouponSheet12x18Page onNavigate={handleNavigate} />}
         {activeRoute === 'authorized-login' && <AuthorizedLoginPage onNavigate={handleNavigate} />}
         {activeRoute === 'admin' && <AdminConsolePage initialLoginMode={adminLoginMode} />}
+        {activeRoute === 'transfer' && <TransferPortalPage />}
+        {activeRoute === 'verify-transfer' && <TransferVerifyPage iosmsId={verifyIosmsId} />}
+        {activeRoute === 'admin-transfer' && (
+          <TransferAdminPage
+            onBackToMainAdmin={() => handleNavigate('admin')}
+            onOpenPublicPortal={() => handleNavigate('transfer')}
+          />
+        )}
       </main>
       {!hideChromeForFullScreen && <Footer activeRoute={activeRoute} onNavigate={handleNavigate} />}
       {!hideChromeForFullScreen && (

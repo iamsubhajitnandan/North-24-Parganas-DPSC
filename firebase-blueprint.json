@@ -209,6 +209,81 @@
       },
       "required": ["formCode", "title", "department", "updatedOn", "description", "fieldsSummary", "isActive", "updatedBy", "createdAt", "updatedAt"]
     },
+    "TransferConfig": {
+      "title": "TransferConfig",
+      "description": "Configuration for the Willing Surplus Teacher Transfer window and dynamic form fields stored at settings/transfer_config.",
+      "type": "object",
+      "properties": {
+        "submissionOpen": { "type": "boolean" },
+        "submissionDeadline": { "type": "string", "maxLength": 40 },
+        "acceptanceOpen": { "type": "boolean" },
+        "acceptanceDeadline": { "type": "string", "maxLength": 40 },
+        "customFields": { "type": "array" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["submissionOpen", "submissionDeadline", "acceptanceOpen", "acceptanceDeadline", "customFields", "updatedBy", "updatedAt"]
+    },
+    "SchoolsBlob": {
+      "title": "SchoolsBlob",
+      "description": "Packed single-document master list of schools and vacancies stored at settings/schools_blob.",
+      "type": "object",
+      "properties": {
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "schools": { "type": "array" }
+      },
+      "required": ["updatedAt", "schools"]
+    },
+    "MasterTeacher": {
+      "title": "MasterTeacher",
+      "description": "Master record of surplus primary teachers keyed by uppercase IOSMS ID.",
+      "type": "object",
+      "properties": {
+        "iosmsId": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9_-]{3,40}$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "dob": { "type": "string", "maxLength": 20 },
+        "panNo": { "type": "string", "maxLength": 20 },
+        "circle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "presentSchool": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "presentDise": { "type": "string", "maxLength": 32 },
+        "joiningDate": { "type": "string", "maxLength": 20 },
+        "mobile": { "type": "string", "maxLength": 24 },
+        "isSurplus": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["iosmsId", "name", "dob", "panNo", "circle", "presentSchool", "presentDise", "joiningDate", "mobile", "isSurplus", "updatedAt"]
+    },
+    "TransferApplication": {
+      "title": "TransferApplication",
+      "description": "Willing Surplus Teacher Transfer application and allotment record keyed by uppercase IOSMS ID.",
+      "type": "object",
+      "properties": {
+        "iosmsId": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9_-]{3,40}$" },
+        "applicationNo": { "type": "string", "minLength": 10, "maxLength": 60 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "dob": { "type": "string", "maxLength": 20 },
+        "circle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "presentSchool": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "presentDise": { "type": "string", "maxLength": 32 },
+        "joiningDate": { "type": "string", "maxLength": 20 },
+        "mobile": { "type": "string", "maxLength": 24 },
+        "pref1": { "type": "object" },
+        "pref2": { "type": "object" },
+        "pref3": { "type": "object" },
+        "customAnswers": { "type": "object" },
+        "status": { "type": "string", "enum": ["SUBMITTED", "ALLOTTED", "UNALLOTTED", "OWN_MOTION"] },
+        "allotmentPublished": { "type": "boolean" },
+        "allottedSchool": { "type": "string", "maxLength": 200 },
+        "allottedCircle": { "type": "string", "maxLength": 120 },
+        "allottedDise": { "type": "string", "maxLength": 32 },
+        "allottedPrefNo": { "type": "number" },
+        "acceptanceStatus": { "type": "string", "enum": ["", "PENDING", "ACCEPTED", "DECLINED", "OWN_MOTION"] },
+        "acceptedAt": { "type": "string", "format": "date-time" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["iosmsId", "applicationNo", "name", "dob", "circle", "presentSchool", "presentDise", "joiningDate", "mobile", "pref1", "pref2", "pref3", "customAnswers", "status", "allotmentPublished", "submittedAt", "updatedAt"]
+    },
     "Registration": {
       "title": "Registration",
       "description": "Participating Circle participant batch submission (direct Circle Convenor creation when open; District Admin & DPSC Official read, approval, edit, and delete).",
@@ -1353,6 +1428,22 @@
     "/officialForms/{formId}": {
       "schema": { "$ref": "#/entities/OfficialForm" },
       "description": "Publicly readable Official Forms & Proformas managed by Admin & DPSC Official (active items public; Admin & DPSC Official create/update/delete)."
+    },
+    "/settings/transfer_config": {
+      "schema": { "$ref": "#/entities/TransferConfig" },
+      "description": "Willing Surplus Teacher Transfer window flags, deadlines, and dynamic custom form fields (public get, Admin/SI write)."
+    },
+    "/settings/schools_blob": {
+      "schema": { "$ref": "#/entities/SchoolsBlob" },
+      "description": "Single-document packed master schools and vacancies list for Spark-plan quota efficiency (public get, Admin/SI write)."
+    },
+    "/master_teachers/{iosmsId}": {
+      "schema": { "$ref": "#/entities/MasterTeacher" },
+      "description": "Master list of surplus teachers keyed by uppercase IOSMS ID (single-doc get for verification; Admin/SI list/create/update/delete)."
+    },
+    "/applications/{iosmsId}": {
+      "schema": { "$ref": "#/entities/TransferApplication" },
+      "description": "Willing Surplus Teacher Transfer applications keyed by uppercase IOSMS ID (single-doc get for receipt/QR verify; public create when submissionOpen; acceptance update when allotmentPublished; Admin/SI list/update/delete)."
     }
   }
 }

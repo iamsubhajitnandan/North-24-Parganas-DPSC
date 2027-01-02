@@ -266,15 +266,30 @@
 }
 
 @media print {
-  .no-print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  .no-print,
+  header,
+  footer,
+  nav {
     display: none !important;
   }
+  html,
   body {
     background: #ffffff !important;
     color: #111111 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   .print-card {
     box-shadow: none !important;
     border: 1px solid #d4c5b0 !important;
+    break-inside: avoid;
+  }
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
   }
 }

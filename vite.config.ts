@@ -63,7 +63,7 @@ export default defineConfig(({command}) => {
           ],
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
           globPatterns: isBuild ? ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'] : [],
           globIgnores: [
             'assets/aistudio/IMG_20261219_191911_4a116357.png',

@@ -9,6 +9,7 @@ export interface TransferCustomField {
 }
 
 export interface TransferConfig {
+  portalEnabled: boolean;
   submissionOpen: boolean;
   submissionDeadline: string;
   acceptanceOpen: boolean;
@@ -110,6 +111,7 @@ export interface AllotmentPreviewSummary {
 }
 
 export const DEFAULT_TRANSFER_CONFIG: TransferConfig = {
+  portalEnabled: true,
   submissionOpen: true,
   submissionDeadline: '',
   acceptanceOpen: false,

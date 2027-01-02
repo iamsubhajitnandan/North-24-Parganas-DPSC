@@ -1869,7 +1869,8 @@ service cloud.firestore {
     }
 
     match /settings/{settingId} {
-      allow get: if settingId in ['guest_welcome', 'tv_stage', 'student_cert_layout', 'teacher_cert_layout', 'portal_details', 'transfer_config', 'schools_blob'];
+      allow get: if settingId in ['guest_welcome', 'tv_stage', 'student_cert_layout', 'teacher_cert_layout', 'portal_details', 'transfer_config']
+        || (settingId == 'schools_blob' && (isAdminOrSi() || isTransferPortalEnabled()));
       allow list: if isAdminOrSi();
       allow create, update: if isAdminOrSi()
         && (
@@ -2795,9 +2796,10 @@ service cloud.firestore {
           'acceptanceDeadline', 'customFields', 'updatedBy', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'submissionOpen', 'submissionDeadline', 'acceptanceOpen',
+          'portalEnabled', 'submissionOpen', 'submissionDeadline', 'acceptanceOpen',
           'acceptanceDeadline', 'customFields', 'updatedBy', 'updatedAt'
         ])
+        && (!('portalEnabled' in data) || data.portalEnabled is bool)
         && data.submissionOpen is bool
         && data.submissionDeadline is string && data.submissionDeadline.size() <= 40
         && data.acceptanceOpen is bool
@@ -2910,18 +2912,26 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
-    function isTransferSubmissionOpen() {
+    function isTransferPortalEnabled() {
       return !exists(/databases/$(database)/documents/settings/transfer_config)
-        || get(/databases/$(database)/documents/settings/transfer_config).data.submissionOpen == true;
+        || !('portalEnabled' in get(/databases/$(database)/documents/settings/transfer_config).data)
+        || get(/databases/$(database)/documents/settings/transfer_config).data.portalEnabled == true;
+    }
+
+    function isTransferSubmissionOpen() {
+      return isTransferPortalEnabled()
+        && (!exists(/databases/$(database)/documents/settings/transfer_config)
+          || get(/databases/$(database)/documents/settings/transfer_config).data.submissionOpen == true);
     }
 
     function isTransferAcceptanceOpen() {
-      return exists(/databases/$(database)/documents/settings/transfer_config)
+      return isTransferPortalEnabled()
+        && exists(/databases/$(database)/documents/settings/transfer_config)
         && get(/databases/$(database)/documents/settings/transfer_config).data.acceptanceOpen == true;
     }
 
     match /master_teachers/{iosmsId} {
-      allow get: if isValidTransferIosmsId(iosmsId);
+      allow get: if isValidTransferIosmsId(iosmsId) && (isAdminOrSi() || isTransferPortalEnabled());
       allow list: if isAdminOrSi();
       allow create, update: if isAdminOrSi()
         && isValidTransferIosmsId(iosmsId)
@@ -2930,7 +2940,7 @@ service cloud.firestore {
     }
 
     match /applications/{iosmsId} {
-      allow get: if isValidTransferIosmsId(iosmsId);
+      allow get: if isValidTransferIosmsId(iosmsId) && (isAdminOrSi() || isTransferPortalEnabled());
       allow list: if isAdminOrSi();
       allow create: if isValidTransferIosmsId(iosmsId)
         && isTransferSubmissionOpen()

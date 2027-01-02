@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ShieldCheck, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Lock, ShieldCheck, XCircle } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
+import { useFirebase } from '../context/FirebaseContext';
 import { db } from '../lib/firebase';
 import { DPSC_OFFICE_ADDRESS } from '../data/dpscPortalData';
-import { formatDisplayDate, normalizeIosmsId } from '../lib/transferHelpers';
+import { fetchTransferConfigCached, formatDisplayDate, normalizeIosmsId } from '../lib/transferHelpers';
 import type { TransferApplication } from '../lib/transferTypes';
 
 export function TransferVerifyPage({ iosmsId }: { iosmsId: string }) {
+  const { hasAdminConsoleAccess, authReady, roleLoading } = useFirebase();
   const cleanId = normalizeIosmsId(iosmsId);
   const [loading, setLoading] = useState(true);
+  const [portalDisabled, setPortalDisabled] = useState(false);
   const [app, setApp] = useState<TransferApplication | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!authReady || roleLoading) return;
     let mounted = true;
     (async () => {
       if (!cleanId || cleanId.length < 3) {
@@ -21,6 +25,14 @@ export function TransferVerifyPage({ iosmsId }: { iosmsId: string }) {
         return;
       }
       try {
+        const cfg = await fetchTransferConfigCached();
+        if (!mounted) return;
+        if (cfg.portalEnabled === false && !hasAdminConsoleAccess) {
+          setPortalDisabled(true);
+          setLoading(false);
+          return;
+        }
+        setPortalDisabled(cfg.portalEnabled === false);
         // Strictly 1 single getDoc() read!
         const snap = await getDoc(doc(db, 'applications', cleanId));
         if (!mounted) return;
@@ -30,6 +42,15 @@ export function TransferVerifyPage({ iosmsId }: { iosmsId: string }) {
           setApp(null);
         }
       } catch (err) {
+        const code = (err as { code?: string })?.code || '';
+        if (code === 'permission-denied') {
+          const fresh = await fetchTransferConfigCached(true).catch(() => null);
+          if (mounted && fresh && fresh.portalEnabled === false && !hasAdminConsoleAccess) {
+            setPortalDisabled(true);
+            setError('');
+            return;
+          }
+        }
         console.warn('Verification read failed:', err);
         if (mounted) setError('Could not verify record right now. Please try again.');
       } finally {
@@ -39,7 +60,7 @@ export function TransferVerifyPage({ iosmsId }: { iosmsId: string }) {
     return () => {
       mounted = false;
     };
-  }, [cleanId]);
+  }, [cleanId, authReady, roleLoading, hasAdminConsoleAccess]);
 
   const badgeStatus = (() => {
     if (!app) return 'NOT_FOUND';
@@ -68,6 +89,14 @@ export function TransferVerifyPage({ iosmsId }: { iosmsId: string }) {
             <p className="text-sm text-slate-600 text-center py-8">
               Verifying application record for <strong className="font-mono">{cleanId}</strong>…
             </p>
+          ) : portalDisabled && !hasAdminConsoleAccess ? (
+            <div className="rounded-xl bg-amber-50 border border-amber-300 p-6 text-center space-y-2">
+              <Lock className="size-8 text-[#B45309] mx-auto" />
+              <h2 className="font-serif text-lg font-bold text-slate-900">Portal Currently Disabled</h2>
+              <p className="text-xs text-slate-600">
+                Verification is temporarily unavailable while the transfer portal is disabled by DPSC Administration.
+              </p>
+            </div>
           ) : error ? (
             <div className="rounded-xl bg-red-50 border border-red-300 p-5 text-center space-y-2">
               <XCircle className="size-8 text-red-700 mx-auto" />

@@ -62,6 +62,7 @@ export async function fetchTransferConfigCached(forceRefresh = false): Promise<T
   const snap = await getDoc(doc(db, 'settings', 'transfer_config'));
   const data: TransferConfig = snap.exists()
     ? {
+        portalEnabled: snap.data().portalEnabled !== false,
         submissionOpen: snap.data().submissionOpen !== false,
         submissionDeadline: String(snap.data().submissionDeadline || ''),
         acceptanceOpen: snap.data().acceptanceOpen === true,

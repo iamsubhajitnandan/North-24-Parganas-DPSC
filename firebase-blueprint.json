@@ -214,6 +214,7 @@
       "description": "Configuration for the Willing Surplus Teacher Transfer window and dynamic form fields stored at settings/transfer_config.",
       "type": "object",
       "properties": {
+        "portalEnabled": { "type": "boolean" },
         "submissionOpen": { "type": "boolean" },
         "submissionDeadline": { "type": "string", "maxLength": 40 },
         "acceptanceOpen": { "type": "boolean" },

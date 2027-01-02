@@ -7,6 +7,7 @@ import {
   Lock,
   LogOut,
   Printer,
+  RefreshCw,
   School,
   ShieldCheck,
   UserCheck,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { QRCodeSVG } from 'qrcode.react';
+import { useFirebase } from '../context/FirebaseContext';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { OperationType } from '../types/sports';
 import { DPSC_OFFICE_ADDRESS } from '../data/dpscPortalData';
@@ -37,9 +39,11 @@ import type {
 import { SearchableSchoolSelect } from '../components/transfer/SearchableSchoolSelect';
 
 export function TransferPortalPage() {
+  const { hasAdminConsoleAccess } = useFirebase();
   const [config, setConfig] = useState<TransferConfig | null>(null);
   const [schools, setSchools] = useState<MasterSchoolEntry[]>([]);
   const [loadingConfig, setLoadingConfig] = useState(true);
+  const [recheckingStatus, setRecheckingStatus] = useState(false);
 
   // Step A: Verification inputs
   const [iosmsInput, setIosmsInput] = useState('');
@@ -161,6 +165,14 @@ export function TransferPortalPage() {
 
     setVerifying(true);
     try {
+      // Ensure portal has not been disabled by admin
+      const liveCfg = config || (await fetchTransferConfigCached());
+      setConfig(liveCfg);
+      if (liveCfg.portalEnabled === false && !hasAdminConsoleAccess) {
+        setAuthError('This transfer portal is currently disabled by DPSC Administration.');
+        return;
+      }
+
       const [teacherSnap, appSnap] = await Promise.all([
         getDoc(doc(db, 'master_teachers', iosmsId)),
         getDoc(doc(db, 'applications', iosmsId)),
@@ -187,8 +199,6 @@ export function TransferPortalPage() {
       }
 
       // No existing application — check if submission window is open
-      const liveCfg = config || (await fetchTransferConfigCached());
-      setConfig(liveCfg);
       if (!liveCfg.submissionOpen || isDeadlinePassed(liveCfg.submissionDeadline)) {
         setAuthError(
           liveCfg.submissionDeadline
@@ -211,6 +221,17 @@ export function TransferPortalPage() {
       }
       setCustomAnswers(initAnswers);
     } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'permission-denied') {
+        const refreshed = await fetchTransferConfigCached(true).catch(() => null);
+        if (refreshed) {
+          setConfig(refreshed);
+          if (refreshed.portalEnabled === false && !hasAdminConsoleAccess) {
+            setAuthError('This transfer portal has been disabled by DPSC Administration.');
+            return;
+          }
+        }
+      }
       handleFirestoreError(err, OperationType.GET, `master_teachers/${iosmsId}`);
       setAuthError('Unable to verify credentials right now. Please check your internet connection and try again.');
     } finally {
@@ -444,9 +465,71 @@ export function TransferPortalPage() {
   const submissionClosedNoLogin =
     config && (!config.submissionOpen || isDeadlinePassed(config.submissionDeadline));
 
+  const portalDisabled = config?.portalEnabled === false;
+
+  const handleRecheckPortalStatus = async () => {
+    setRecheckingStatus(true);
+    try {
+      const fresh = await fetchTransferConfigCached(true);
+      setConfig(fresh);
+    } finally {
+      setRecheckingStatus(false);
+    }
+  };
+
+  if (loadingConfig) {
+    return (
+      <div className="min-h-[60vh] bg-[#FFFBF5] flex items-center justify-center px-4">
+        <div className="flex flex-col items-center gap-3 text-[#B45309]">
+          <RefreshCw className="size-6 animate-spin" />
+          <p className="text-sm font-semibold">Loading Transfer Portal…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (portalDisabled && !hasAdminConsoleAccess) {
+    return (
+      <div className="min-h-[75vh] bg-[#FFFBF5] py-14 px-4 sm:px-6 flex items-center justify-center">
+        <div className="max-w-lg w-full bg-white border border-amber-300 rounded-2xl shadow-sm overflow-hidden text-center">
+          <div className="bg-gradient-to-r from-[#B45309] via-[#D97706] to-[#B45309] px-6 py-6 text-white">
+            <Lock className="size-9 mx-auto text-amber-100 mb-2" />
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-amber-100">
+              District Primary School Council · North 24 Parganas
+            </p>
+            <h1 className="font-serif text-2xl font-bold mt-1">
+              Transfer Portal Currently Disabled
+            </h1>
+          </div>
+          <div className="p-6 sm:p-8 space-y-4">
+            <p className="text-sm text-slate-600 leading-relaxed">
+              The Willing Surplus Teacher Transfer Portal is currently turned off by DPSC Administration. Access is restricted until the portal is re-enabled.
+            </p>
+            <button
+              type="button"
+              disabled={recheckingStatus}
+              onClick={() => void handleRecheckPortalStatus()}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#D97706] hover:bg-[#B45309] disabled:opacity-60 text-white text-sm font-bold transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`size-4 ${recheckingStatus ? 'animate-spin' : ''}`} />
+              {recheckingStatus ? 'Checking…' : 'Check Status Again'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-[80vh] bg-[#FFFBF5] py-6 sm:py-10 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto space-y-6">
+        {portalDisabled && hasAdminConsoleAccess && (
+          <div className="no-print rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs sm:text-sm text-red-900 font-semibold flex items-center gap-2">
+            <Lock className="size-4 text-red-700 shrink-0" />
+            Portal is currently DISABLED for teachers. You are viewing this page in Admin mode.
+          </div>
+        )}
+
         {/* Institutional Banner Header (hidden in print receipt view) */}
         <header className="no-print bg-gradient-to-r from-[#B45309] via-[#D97706] to-[#B45309] text-white rounded-2xl p-5 sm:p-7 shadow-md border border-[#F59E0B]/50">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

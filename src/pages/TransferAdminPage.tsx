@@ -5,10 +5,13 @@ import {
   ArrowRight,
   ArrowUp,
   CalendarClock,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
   FileSpreadsheet,
+  Link2,
   Lock,
   LogIn,
   Play,
@@ -178,7 +181,10 @@ export function TransferAdminPage({
   // Tab 1: Config & Custom Fields
   const [configLoading, setConfigLoading] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
+  const [togglingPortal, setTogglingPortal] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [refreshingCache, setRefreshingCache] = useState(false);
+  const [portalEnabled, setPortalEnabled] = useState(DEFAULT_TRANSFER_CONFIG.portalEnabled);
   const [submissionOpen, setSubmissionOpen] = useState(DEFAULT_TRANSFER_CONFIG.submissionOpen);
   const [submissionDeadlineLocal, setSubmissionDeadlineLocal] = useState('');
   const [acceptanceOpen, setAcceptanceOpen] = useState(DEFAULT_TRANSFER_CONFIG.acceptanceOpen);
@@ -237,6 +243,7 @@ export function TransferAdminPage({
         fetchSchoolsBlobCached(forceRefresh),
       ]);
       setSavedConfig(cfg);
+      setPortalEnabled(cfg.portalEnabled !== false);
       setSubmissionOpen(cfg.submissionOpen);
       setSubmissionDeadlineLocal(toDatetimeLocalValue(cfg.submissionDeadline));
       setAcceptanceOpen(cfg.acceptanceOpen);
@@ -350,6 +357,50 @@ export function TransferAdminPage({
     setCustomFields((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const handleTogglePortalEnabled = async () => {
+    if (!user) return;
+    const nextEnabled = !savedConfig.portalEnabled;
+    setTogglingPortal(true);
+    try {
+      const payload = {
+        portalEnabled: nextEnabled,
+        submissionOpen: Boolean(savedConfig.submissionOpen),
+        submissionDeadline: String(savedConfig.submissionDeadline || '').slice(0, 40),
+        acceptanceOpen: Boolean(savedConfig.acceptanceOpen),
+        acceptanceDeadline: String(savedConfig.acceptanceDeadline || '').slice(0, 40),
+        customFields: savedConfig.customFields || [],
+        updatedBy: (user.email || user.uid || 'admin').slice(0, 128),
+        updatedAt: serverTimestamp(),
+      };
+      await setDoc(doc(db, 'settings', 'transfer_config'), payload);
+      clearTransferCaches();
+      setPortalEnabled(nextEnabled);
+      setSavedConfig({ ...savedConfig, portalEnabled: nextEnabled, updatedBy: payload.updatedBy });
+      showMsg(
+        nextEnabled ? 'success' : 'info',
+        nextEnabled
+          ? 'Transfer Portal is now ENABLED (accessible only via direct link and Admin).'
+          : 'Transfer Portal is now DISABLED. Teachers cannot access or verify records until re-enabled.'
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'settings/transfer_config');
+      showMsg('error', 'Failed to update portal enabled status.');
+    } finally {
+      setTogglingPortal(false);
+    }
+  };
+
+  const handleCopyPortalLink = async () => {
+    const url = typeof window !== 'undefined' ? `${window.location.origin}/#/transfer` : '/#/transfer';
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      showMsg('info', `Copy this direct portal link: ${url}`);
+    }
+  };
+
   const handleSaveConfig = async () => {
     if (!user) return;
     setSavingConfig(true);
@@ -371,6 +422,7 @@ export function TransferAdminPage({
       });
 
       const payload = {
+        portalEnabled: Boolean(portalEnabled),
         submissionOpen: Boolean(submissionOpen),
         submissionDeadline: fromDatetimeLocalValue(submissionDeadlineLocal).slice(0, 40),
         acceptanceOpen: Boolean(acceptanceOpen),
@@ -383,6 +435,7 @@ export function TransferAdminPage({
       await setDoc(doc(db, 'settings', 'transfer_config'), payload);
       clearTransferCaches();
       setSavedConfig({
+        portalEnabled: payload.portalEnabled,
         submissionOpen: payload.submissionOpen,
         submissionDeadline: payload.submissionDeadline,
         acceptanceOpen: payload.acceptanceOpen,
@@ -933,13 +986,13 @@ export function TransferAdminPage({
 
       {/* Quick KPI Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white border border-amber-200 rounded-xl p-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Submission Portal</p>
-          <p className={`text-lg font-extrabold mt-1 ${savedConfig.submissionOpen ? 'text-emerald-700' : 'text-red-700'}`}>
-            {savedConfig.submissionOpen ? 'OPEN' : 'CLOSED'}
+        <div className={`border rounded-xl p-4 ${savedConfig.portalEnabled ? 'bg-white border-amber-200' : 'bg-red-50 border-red-300'}`}>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Portal Access</p>
+          <p className={`text-lg font-extrabold mt-1 ${savedConfig.portalEnabled ? 'text-emerald-700' : 'text-red-700'}`}>
+            {savedConfig.portalEnabled ? 'ENABLED' : 'DISABLED'}
           </p>
           <p className="text-xs text-slate-500 truncate mt-0.5">
-            {savedConfig.submissionDeadline ? `Due: ${formatDisplayDate(savedConfig.submissionDeadline)}` : 'No deadline set'}
+            {savedConfig.portalEnabled ? 'Unlisted · Direct link only' : 'Blocked for teachers · Admin only'}
           </p>
         </div>
         <div className="bg-white border border-amber-200 rounded-xl p-4">
@@ -997,6 +1050,63 @@ export function TransferAdminPage({
       {/* TAB 1: Control Center & Settings */}
       {activeTab === 'settings' && (
         <div className="space-y-6">
+          {/* Master Portal Enable / Disable & Private Link Panel */}
+          <div
+            className={`rounded-2xl border-2 p-5 sm:p-6 shadow-xs space-y-4 ${
+              savedConfig.portalEnabled
+                ? 'bg-emerald-50/60 border-emerald-300'
+                : 'bg-red-50/70 border-red-300'
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                  Unlisted Module · Master Switch
+                </p>
+                <h2 className="font-serif text-xl font-bold text-slate-900 flex items-center gap-2">
+                  <Lock className={`size-5 ${savedConfig.portalEnabled ? 'text-emerald-700' : 'text-red-700'}`} />
+                  Transfer Portal is {savedConfig.portalEnabled ? 'ENABLED' : 'DISABLED'}
+                </h2>
+                <p className="text-xs text-slate-700">
+                  This portal is completely hidden from public website navigation. Only users with the direct link can open it while enabled; Admins can always access it.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={togglingPortal}
+                onClick={() => void handleTogglePortalEnabled()}
+                className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-white transition-colors cursor-pointer disabled:opacity-60 shrink-0 ${
+                  savedConfig.portalEnabled
+                    ? 'bg-red-600 hover:bg-red-700'
+                    : 'bg-emerald-700 hover:bg-emerald-800'
+                }`}
+              >
+                {togglingPortal
+                  ? 'Updating…'
+                  : savedConfig.portalEnabled
+                    ? 'Disable Portal'
+                    : 'Enable Portal'}
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-amber-300 bg-white p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <Link2 className="size-4 text-[#B45309] shrink-0" />
+                <code className="text-xs font-mono font-semibold text-slate-800 truncate">
+                  {typeof window !== 'undefined' ? `${window.location.origin}/#/transfer` : '/#/transfer'}
+                </code>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyPortalLink()}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-[#92400E] text-xs font-bold shrink-0 cursor-pointer"
+              >
+                {copiedLink ? <Check className="size-3.5 text-emerald-700" /> : <Copy className="size-3.5" />}
+                {copiedLink ? 'Copied!' : 'Copy Direct Link'}
+              </button>
+            </div>
+          </div>
+
           <div className="bg-white border border-amber-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>

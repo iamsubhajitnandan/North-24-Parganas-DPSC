@@ -132,7 +132,6 @@ export function Header({
     { id: 'downloads', label: t.nav.downloads, type: 'scroll', sectionId: 'downloads' },
     { id: 'gallery', label: t.nav.gallery, type: 'scroll', sectionId: 'gallery' },
     { id: 'rti', label: t.nav.rti, type: 'modal', modal: 'rti' },
-    { id: 'transfer', label: lang === 'en' ? 'Transfer' : 'বদলি', type: 'route', route: 'transfer' },
     { id: 'sports-2026', label: t.nav.sports2026, type: 'route', route: 'sports-2026' },
     { id: 'contact', label: t.nav.contact, type: 'scroll', sectionId: 'contact' },
   ];
@@ -172,9 +171,6 @@ export function Header({
   })();
 
   const isActive = (item: CivicNavItem) => {
-    if (item.id === 'transfer') {
-      return activeRoute === 'transfer' || activeRoute === 'verify-transfer';
-    }
     if (item.id === 'sports-2026') {
       return (
         activeRoute === 'sports-2026' ||
